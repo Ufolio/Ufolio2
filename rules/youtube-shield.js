@@ -1,4 +1,4 @@
-// Ufolio: YouTube shield. Version: 2026120101
+// Ufolio: YouTube shield. Version: 2026120201
 // Runs inside YouTube's own page (youtube.com only), before YouTube's code, so YouTube's player never
 // learns an ad was planned. Ported from uBlock Origin's YouTube filters (uAssets, GPL-3.0), the same
 // rules Brave's blocker runs. Updated and signed like youtube-ads.js; Ufolio refuses an unsigned copy.
@@ -133,9 +133,27 @@
   //    Only the FIRST player request is marked. Heavily-marked responses (`#reloadxhr` in the
   //    referer, `reloadxhr` in `videostatsPlaybackUrl`) are skipped so a heartbeat or seek doesn't
   //    re-add the mark and trip the server's "this was already reloaded, treat as suspicious" path.
-  let marks = isEmbed ? ['channel', 'eafg'] : ['channel', 'oaeb', 'eafg'];
+  //    What's been tried is remembered across reloads (this tab's sessionStorage, for 30 minutes):
+  //    a reload starts this script afresh, and when it forgot, a mark that failed was tried again,
+  //    failed again and reloaded again, for ever. Reloads are also capped: one per video, three in
+  //    ten minutes. After that the marks are dropped and the video plays as YouTube sends it
+  //    (youtube-ads.js still skips any ad).
+  const ALL_MARKS = isEmbed ? ['channel', 'eafg'] : ['channel', 'oaeb', 'eafg'];
+  const STATE_KEY = '__ufolioShield';
+  function loadState() {
+    try {
+      const s = realParse(sessionStorage.getItem(STATE_KEY) || 'null');
+      if (s && Date.now() - s.t < 30 * 60_000 && Array.isArray(s.marks) && Array.isArray(s.reloads)) return s;
+    } catch (e) {}
+    return { t: Date.now(), marks: ALL_MARKS.slice(), reloads: [] };
+  }
+  const state = loadState();
+  function saveState() {
+    try { sessionStorage.setItem(STATE_KEY, realStringify({ t: state.t, marks, reloads: state.reloads })); } catch (e) {}
+  }
+  let marks = state.marks.filter(m => ALL_MARKS.includes(m));
+  function dropMark() { marks = marks.slice(1); saveState(); }
   let stalled = false;
-  let lastReload = 0;
   function isAlreadyMarked(ua) {
     return typeof ua === 'string' && /; (channel|oaeb|eafg|yaf4)\b/.test(ua);
   }
@@ -184,20 +202,39 @@
       progress: player?.getProgressState?.(), buffering: player?.getPlayerStateObject?.()?.isBuffering,
     };
   }
-  const stuck = (buffering, stats) => buffering && stats?.buffer_health_seconds === '0.00 s' && stats?.resolution === '0x0' && marks.length > 0;
+  // Nothing loaded and buffering. Every video looks like this for its first moment, so it only
+  // counts as stuck once it has stayed that way for 8 seconds without any playback progress.
+  const looksStuck = (buffering, stats) => buffering && stats?.buffer_health_seconds === '0.00 s' && stats?.resolution === '0x0' && marks.length > 0;
+  let stuckSince = 0;
+  let stuckVideo = '';
+  function stuckLong(buffering, stats, progress) {
+    const vid = new URLSearchParams(location.search).get('v') || '';
+    if (!looksStuck(buffering, stats) || (progress && progress.current > 0.5) || vid !== stuckVideo) {
+      stuckSince = looksStuck(buffering, stats) ? Date.now() : 0;
+      stuckVideo = vid;
+      return false;
+    }
+    return stuckSince > 0 && Date.now() - stuckSince > 8_000;
+  }
   function noteTrouble() {
-    const { player, response, stats, buffering } = playerState();
-    if (!stalled && player && stuck(buffering, stats)) {
-      if (response?.playbackTracking?.videostatsPlaybackUrl?.baseUrl?.includes?.('reloadxhr')) marks = marks.slice(1);
+    const { player, response, stats, buffering, progress } = playerState();
+    if (!stalled && player && stuckLong(buffering, stats, progress)) {
+      if (response?.playbackTracking?.videostatsPlaybackUrl?.baseUrl?.includes?.('reloadxhr')) dropMark();
       stalled = true;
     }
   }
   function safeReload() {
-    // Backoff: never reload more than once every 4s. The page has just been marked, so the user
-    // sees the same content again at most twice in a row.
+    const vid = new URLSearchParams(location.search).get('v') || location.pathname;
     const now = Date.now();
-    if (now - lastReload < 4_000) return;
-    lastReload = now;
+    state.reloads = state.reloads.filter(r => r && now - r.t < 10 * 60_000);
+    // Already reloaded for this video, or too often lately: stop marking and leave the page alone.
+    if (state.reloads.some(r => r.v === vid) || state.reloads.length >= 3) {
+      marks = [];
+      saveState();
+      return;
+    }
+    state.reloads.push({ v: vid, t: now });
+    saveState();
     try {
       const u = new URL(location.href);
       u.hash = '';
@@ -224,15 +261,16 @@
         screen?.playerInterstitialRenderer?.content?.interstitialViewModel?.description?.commandRuns) || '';
       if (response?.playabilityStatus?.status === 'UNPLAYABLE' && !screen?.playerErrorMessageRenderer?.playerCaptchaViewModel &&
           why.includes('WEB_PAGE_TYPE_UNKNOWN') && why.includes('https://support.google.com/youtube/answer/3037019')) {
-        marks = marks.slice(1); stalled = false;
+        dropMark(); stalled = false;
         // WebKit-safe recovery: reload the page with the mark dropped. `player.loadVideoById`
         // exists here, but WebKit exposes it on a different element than Chromium; in this
         // WebView the call silently no-ops and the user stays stuck.
         safeReload();
       } else if (marks.length === 0) {
         stalled = false;
-      } else if (stuck(buffering, stats) && stalled) {
+      } else if (stalled && stuckLong(buffering, stats, progress)) {
         stalled = false;
+        dropMark();
         safeReload();
       }
       return;
