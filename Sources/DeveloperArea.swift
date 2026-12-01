@@ -52,11 +52,8 @@ struct DeveloperSection: View {
     var body: some View {
         if unlocked {
             Section {
-                DescribedToggle(title: "Start Receiving Experimental Builds",
-                                detail: "Very early versions, before beta. Each one is checked exactly like a regular update before it installs.",
-                                isOn: Binding(get: { experimental }, set: { wanted in
-                                    if wanted { askToAgree() } else { experimental = false }
-                                }))
+                Text(experimental ? "You’re on the Experimental channel." : "Choose Experimental under Update channel to receive experimental builds.")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
                 Button("Hide Developer Area") { DeveloperArea.lock() }
                     .buttonStyle(.link)
             } header: { SectionTitle("Developer") }
@@ -64,7 +61,7 @@ struct DeveloperSection: View {
     }
 
     /// Experimental builds only start once you've agreed to the terms.
-    private func askToAgree() {
+    static func askToAgree() {
         DialogHost.settings.present(HushDialog(
             art: .symbol("flask.fill"), theme: .caution,
             title: "Receive experimental builds?",
@@ -73,7 +70,7 @@ struct DeveloperSection: View {
             choices: [.init(title: "Cancel", role: .cancel), .init(title: "I Agree", role: .primary)],
             completion: { choice, _ in
                 guard choice == 1 else { return }
-                experimental = true
+                Updater.channel = .experimental
                 Task { await Updater.shared.check(userInitiated: false) }
             }))
     }

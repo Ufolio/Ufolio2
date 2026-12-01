@@ -111,7 +111,7 @@ final class Updater: ObservableObject {
             // Experimental builds (the hidden developer area) are a channel above beta: they see
             // every release; the beta channel never offers an experimental build.
             let experimental = Self.experimentalChannel
-            let beta = experimental || Prefs.bool(Prefs.betaUpdates)
+            let beta = Self.channel != .stable
             var found: Found?
             // GitHub's API allows 60 questions an hour per network; when it's said no, it isn't
             // asked again until it said it would answer (github.com itself answers meanwhile).
@@ -260,9 +260,43 @@ final class Updater: ObservableObject {
     /// An experimental build ("0.53.0-exp.1"): only offered on the experimental channel.
     static func isExperimental(_ version: String) -> Bool { version.contains("-exp") }
 
-    /// Experimental builds: switched on in the developer area, after agreeing to the terms.
+    /// Experimental builds: chosen in the channel picker once the developer area is unlocked,
+    /// after agreeing to the terms.
     static var experimentalChannel: Bool {
         Prefs.bool(Prefs.developerUnlocked) && Prefs.bool(Prefs.experimentalUpdates)
+    }
+
+    /// Which builds this copy is offered. Stored as the two switches older versions used
+    /// (`betaUpdates`, `experimentalUpdates`), so a copy keeps its channel across the update.
+    enum Channel: String, CaseIterable, Identifiable {
+        case stable, beta, experimental
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .stable: return "Stable"
+            case .beta: return "Beta"
+            case .experimental: return "Experimental"
+            }
+        }
+        var detail: String {
+            switch self {
+            case .stable: return "Finished releases only. Recommended for everyday browsing."
+            case .beta: return "New versions early, before everyone else. They may have rough edges, and if one won’t start, Ufolio offers to go back."
+            case .experimental: return "Very early builds, before beta. Expect bugs: for developers and testers giving feedback."
+            }
+        }
+    }
+
+    static var channel: Channel {
+        get {
+            if experimentalChannel { return .experimental }
+            return Prefs.bool(Prefs.betaUpdates) ? .beta : .stable
+        }
+        set {
+            let defaults = UserDefaults.standard
+            defaults.set(newValue != .stable, forKey: Prefs.betaUpdates)
+            defaults.set(newValue == .experimental && Prefs.bool(Prefs.developerUnlocked), forKey: Prefs.experimentalUpdates)
+        }
     }
 
     /// "0.51.4" or "0.52.0-beta.4", and nothing else.

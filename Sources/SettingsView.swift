@@ -1534,7 +1534,23 @@ private struct UpdateSettings: View {
     @State private var timelineChoice: String?
     @AppStorage(Prefs.autoCheckUpdates) private var autoCheck = true
     @AppStorage(Prefs.autoInstallUpdates) private var autoInstall = true
+    // Watched so the channel picker redraws when any of them changes (the developer area too).
     @AppStorage(Prefs.betaUpdates) private var betaUpdates = false
+    @AppStorage(Prefs.experimentalUpdates) private var experimentalUpdates = false
+    @AppStorage(Prefs.developerUnlocked) private var developerUnlocked = false
+
+    private var channels: [Updater.Channel] {
+        developerUnlocked ? Updater.Channel.allCases : [.stable, .beta]
+    }
+    private var channelBinding: Binding<Updater.Channel> {
+        Binding(get: { _ = (betaUpdates, experimentalUpdates, developerUnlocked); return Updater.channel },
+                set: { wanted in
+                    guard wanted != Updater.channel else { return }
+                    if wanted == .experimental { DeveloperSection.askToAgree(); return }
+                    Updater.channel = wanted
+                    Task { await Updater.shared.check(userInitiated: false) }
+                })
+    }
 
     var body: some View {
         Form {
@@ -1595,11 +1611,18 @@ private struct UpdateSettings: View {
                                 detail: "New versions download in the background and install the next time you quit Ufolio.",
                                 isOn: $autoInstall)
                     .disabled(!autoCheck)
-                DescribedToggle(title: "Get beta versions",
-                                detail: "Try new versions early, before everyone else. They may have rough edges. They’re checked exactly like regular updates, and if one won’t start, Ufolio offers to go back.",
-                                isOn: $betaUpdates)
-            } header: { SectionTitle("Automatic updates") } footer: {
-                Text("Updates come from github.com/\(Updater.repo). Each download is checked against GitHub’s fingerprint before it’s installed.")
+            } header: { SectionTitle("Automatic updates") }
+
+            Section {
+                Picker("Update channel", selection: channelBinding) {
+                    ForEach(channels) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(channelBinding.wrappedValue.detail)
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } header: { SectionTitle("Update channel") } footer: {
+                Text("Updates come from github.com/\(Updater.repo). Every channel’s downloads are checked against Ufolio’s signature and GitHub’s fingerprint before they’re installed.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

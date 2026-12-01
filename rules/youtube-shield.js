@@ -1,4 +1,4 @@
-// Ufolio: YouTube shield. Version: 2026113001
+// Ufolio: YouTube shield. Version: 2026120101
 // Runs inside YouTube's own page (youtube.com only), before YouTube's code, so YouTube's player never
 // learns an ad was planned. Ported from uBlock Origin's YouTube filters (uAssets, GPL-3.0), the same
 // rules Brave's blocker runs. Updated and signed like youtube-ads.js; Ufolio refuses an unsigned copy.
@@ -8,6 +8,7 @@
   if (window.__ufolioShield) return;
   window.__ufolioShield = true;
 
+  const realStringify = JSON.stringify;
   const href = () => location.href;
   const isEmbed = href().startsWith('https://www.youtube.com/embed/');
   const isTV = href().startsWith('https://www.youtube.com/tv');
@@ -18,22 +19,61 @@
 
   // 1. The video's details: the parts that plan ads are renamed, so the player has none to play.
   //    (Renamed rather than removed: taking them out altogether left the player waiting on a black screen.)
-  const AD_URL = /\/youtubei\/v1\/(player|get_watch)|\/watch\?|\/playlist\?list=/;
+  //    As uBlock Origin does it (uAssets filters.txt and quick-fixes.txt, December 2026):
+  //    - /youtubei/v1/player, /get_watch, /watch?, /playlist?list=: the video's own details.
+  //    - /youtubei/v1/navigation/resolve_url: a video opened from Home, Search or a link arrives
+  //      with its details already fetched (endpoint.watchEndpoint.unserializedPrefetchData.playerResponse),
+  //      ads included. This was the gap that let ads through after clicking a video.
+  //    - /youtubei/v1/reel/reel_watch_sequence: Shorts, where an ad is a whole entry in the list.
+  const AD_URL = /\/youtubei\/v1\/(player|get_watch|navigation\/resolve_url|reel\/reel_watch_sequence)|\/watch\?|\/playlist\?list=/;
   const PLAYER_URL = /\/youtubei\/v1\/player(?:\?|$)/;
+  const REEL_URL = /\/reel_watch_sequence/;
   function cleanText(text, url) {
-    if (typeof text !== 'string' || !text.includes('"ad')) return text;
+    if (typeof text !== 'string') return text;
+    if (REEL_URL.test(url) && text.includes('"isAd"')) {
+      try { return realStringify(prune(JSON.parse(text))); } catch (e) { return text; }
+    }
+    if (!text.includes('"ad') && !text.includes('"playerAds"')) return text;
     if (PLAYER_URL.test(url)) {
       text = text.replace(/"adPlacements.*?("adSlots"|"adBreakHeartbeatParams")/gms, '$1');
     }
     return text.replace(/"adPlacements"/g, '"no_ads"').replace(/"adSlots"/g, '"no_ads"').replace(/"playerAds"/g, '"no_ads"');
   }
+  // The same, on objects (uBlock's json-prune): the video's details wherever they turn up, and
+  // Shorts entries that are ads taken out of the list.
+  function strip(o) {
+    if (o && typeof o === 'object') { delete o.adPlacements; delete o.adSlots; delete o.playerAds; }
+  }
+  const isReelAd = e => e?.command?.reelWatchEndpoint?.adClientParams?.isAd === true ||
+                        e?.command?.reelWatchEndpoint?.adClientParams?.isAd === 'true';
   function prune(obj) {
     if (!obj || typeof obj !== 'object') return obj;
-    for (const o of [obj, obj.playerResponse]) {
-      if (o && typeof o === 'object') { delete o.adPlacements; delete o.adSlots; delete o.playerAds; }
+    const list = Array.isArray(obj) ? obj : [obj];
+    for (const o of list) {
+      if (!o || typeof o !== 'object') continue;
+      strip(o);
+      strip(o.playerResponse);
+      strip(o.endpoint?.watchEndpoint?.unserializedPrefetchData?.playerResponse);
+      for (const holder of [o, o.reelWatchSequenceResponse]) {
+        if (holder && Array.isArray(holder.entries) && holder.entries.some(isReelAd)) {
+          holder.entries = holder.entries.filter(e => !isReelAd(e));
+        }
+      }
     }
     return obj;
   }
+  const mayHaveAds = text => typeof text === 'string' &&
+    (text.includes('"adPlacements"') || text.includes('"adSlots"') || text.includes('"playerAds"') || text.includes('"isAd"'));
+  // Anything YouTube reads with JSON.parse (pages it builds itself, cached responses) is pruned too.
+  // Only text that mentions an ad is looked at, so everything else parses exactly as before.
+  const realParse = JSON.parse;
+  JSON.parse = new Proxy(realParse, {
+    apply(target, self, args) {
+      const value = Reflect.apply(target, self, args);
+      if (isTV || !mayHaveAds(args[0]) || premium()) return value;
+      try { return prune(value); } catch (e) { return value; }
+    },
+  });
   // The first video's details arrive in the page itself.
   let initial;
   try {
@@ -105,7 +145,6 @@
     const head = base.match(/Mozilla\/5\.0 \([^)]+/);
     return head ? base.replace(head[0], head[0] + '; ' + marks[0]) : base;
   }
-  const realStringify = JSON.stringify;
   JSON.stringify = new Proxy(realStringify, {
     apply(target, self, args) {
       const v = args[0];
@@ -266,7 +305,7 @@
         if (node && node.tagName === 'IFRAME') {
           try {
             const w = node.contentWindow;
-            if (w) { w.fetch = shieldedFetch; w.JSON.stringify = JSON.stringify; }
+            if (w) { w.fetch = shieldedFetch; w.JSON.stringify = JSON.stringify; w.JSON.parse = JSON.parse; }
           } catch (e) {}
         }
         return result;
