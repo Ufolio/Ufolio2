@@ -12,10 +12,13 @@ final class NoticeCenter: ObservableObject {
         let colors: [Color]
         let title: String
         let detail: String
+        /// Longer notices wrap onto more lines, sit in a wider card and stay up longer.
+        var long = false
     }
 
     @Published private(set) var current: Notice?
     private static let green = [Color(red: 0.30, green: 0.82, blue: 0.45), Color(red: 0.12, green: 0.60, blue: 0.30)]
+    private static let amber = [Color(red: 1.0, green: 0.72, blue: 0.25), Color(red: 0.93, green: 0.50, blue: 0.08)]
     private static let blue = [Color(red: 0.30, green: 0.62, blue: 1.0), Color(red: 0.10, green: 0.42, blue: 0.95)]
     private var hide: DispatchWorkItem?
     private static var lastShown = Date.distantPast
@@ -33,6 +36,15 @@ final class NoticeCenter: ObservableObject {
         post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: "Force Field", detail: "\(blocked.formatted()) ads and trackers stopped on this page"))
     }
 
+    /// Arriving at YouTube with Force Field on: an honest word that YouTube's ads can't always be
+    /// stopped. Shown every time a tab arrives at YouTube (not for each video within it), whatever
+    /// the other notices' limits, because it sets expectations rather than celebrating a win.
+    func youTube() {
+        post(Notice(symbol: "exclamationmark.shield.fill", colors: Self.amber, title: "Force Field on YouTube",
+                    detail: "Ufolio can't guarantee that Force Field blocks every ad on YouTube. This isn't something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too.",
+                    long: true))
+    }
+
     /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes).
     func instant() {
         guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > 600 else { return }
@@ -46,7 +58,7 @@ final class NoticeCenter: ObservableObject {
         hide?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.dismiss() }
         hide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.4, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (notice.long ? 10 : 3.4), execute: work)
     }
 
     /// Testing only (UFOLIO_NOTICE_TEST=1): a sample notice a few seconds after the window opens.
@@ -88,14 +100,15 @@ private struct NoticeCard: View {
             IconTile(symbol: notice.symbol, colors: notice.colors, size: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text(notice.title).font(.system(size: 12.5, weight: .semibold))
-                Text(notice.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                Text(notice.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(notice.long ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 6)
             Text("now").font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(width: 290)
+        .frame(width: notice.long ? 360 : 290)
         .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))

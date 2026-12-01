@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.55.1-beta.1
+
+**YouTube**
+- Videos always start. Ufolio no longer reloads YouTube pages or leaves a video stuck: if one ever hasn't started after 20 seconds, Force Field steps aside for that tab and the video plays.
+- Videos start sooner after an ad is blocked.
+- A notice on YouTube explains that no browser can promise to block every YouTube ad.
+
 ## 0.55.0
 
 **YouTube Shield**

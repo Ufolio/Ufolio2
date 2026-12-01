@@ -1,4 +1,4 @@
-// Ufolio: YouTube shield. Version: 2026120201
+// Ufolio: YouTube shield. Version: 2026120202
 // Runs inside YouTube's own page (youtube.com only), before YouTube's code, so YouTube's player never
 // learns an ad was planned. Ported from uBlock Origin's YouTube filters (uAssets, GPL-3.0), the same
 // rules Brave's blocker runs. Updated and signed like youtube-ads.js; Ufolio refuses an unsigned copy.
@@ -7,6 +7,11 @@
   'use strict';
   if (window.__ufolioShield) return;
   window.__ufolioShield = true;
+  // Switched off for this tab by the watchdog below (a video didn't start): YouTube untouched.
+  try {
+    const off = JSON.parse(sessionStorage.getItem('__ufolioShieldOff') || 'null');
+    if (off && Date.now() < off.until) return;
+  } catch (e) {}
 
   const realStringify = JSON.stringify;
   const href = () => location.href;
@@ -121,172 +126,42 @@
     });
   }
 
-  // 2. Asking for the video without ads woven in: each request for a video is marked as coming from
-  //    a channel page (or an embed), where YouTube serves it differently. If a mark stops a video
-  //    playing, the next is tried, then one more, then none.
+  // 2. The watchdog: a video must always start. (Version 2026120202.)
   //
-  //    Each mark is tried at most once. Recovering uses `location.assign`, which always works in
-  //    WebKit (the previous `player.loadVideoById` call only worked in Chromium: in WebKit the
-  //    method is not on the same element at the moment the script sees it). When every mark has
-  //    failed the user is left on YouTube's own error screen rather than stuck mid-stall.
+  //    Measured in WebKit (December 2026): when an ad is taken out, YouTube's server sometimes holds
+  //    the video back for about the ad's length (up to ~17 s) before it plays. That wait always
+  //    ends by itself, so it is left alone: nothing here reloads the page during it. (Earlier
+  //    versions did, which restarted the wait, for ever.)
   //
-  //    Only the FIRST player request is marked. Heavily-marked responses (`#reloadxhr` in the
-  //    referer, `reloadxhr` in `videostatsPlaybackUrl`) are skipped so a heartbeat or seek doesn't
-  //    re-add the mark and trip the server's "this was already reloaded, treat as suspicious" path.
-  //    What's been tried is remembered across reloads (this tab's sessionStorage, for 30 minutes):
-  //    a reload starts this script afresh, and when it forgot, a mark that failed was tried again,
-  //    failed again and reloaded again, for ever. Reloads are also capped: one per video, three in
-  //    ten minutes. After that the marks are dropped and the video plays as YouTube sends it
-  //    (youtube-ads.js still skips any ad).
-  const ALL_MARKS = isEmbed ? ['channel', 'eafg'] : ['channel', 'oaeb', 'eafg'];
-  const STATE_KEY = '__ufolioShield';
-  function loadState() {
-    try {
-      const s = realParse(sessionStorage.getItem(STATE_KEY) || 'null');
-      if (s && Date.now() - s.t < 30 * 60_000 && Array.isArray(s.marks) && Array.isArray(s.reloads)) return s;
-    } catch (e) {}
-    return { t: Date.now(), marks: ALL_MARKS.slice(), reloads: [] };
-  }
-  const state = loadState();
-  function saveState() {
-    try { sessionStorage.setItem(STATE_KEY, realStringify({ t: state.t, marks, reloads: state.reloads })); } catch (e) {}
-  }
-  let marks = state.marks.filter(m => ALL_MARKS.includes(m));
-  function dropMark() { marks = marks.slice(1); saveState(); }
-  let stalled = false;
-  function isAlreadyMarked(ua) {
-    return typeof ua === 'string' && /; (channel|oaeb|eafg|yaf4)\b/.test(ua);
-  }
-  function marked(ua) {
-    if (!marks.length || typeof ua !== 'string') return ua;
-    const base = ua.replace(/; (channel|oaeb|eafg|yaf4)\b/g, '');
-    const head = base.match(/Mozilla\/5\.0 \([^)]+/);
-    return head ? base.replace(head[0], head[0] + '; ' + marks[0]) : base;
-  }
-  JSON.stringify = new Proxy(realStringify, {
-    apply(target, self, args) {
-      const v = args[0];
-      if (v && typeof v === 'object' && !isTV && v.context && v.context.client && !premium()) {
-        try {
-          const client = v.context.client;
-          // Only mark when we have a mark to try AND the request is not already a reload/heartbeat
-          // (those already carry `#reloadxhr` somewhere; adding our mark on top stops playback).
-          if (v.createCommentParams) {
-            if (!isAlreadyMarked(client.userAgent)) client.userAgent = marked(client.userAgent);
-          } else if ((v.attestationRequest || v.serializedThirdPartyEmbedConfig ||
-                      v.context.thirdParty?.embeddedPlayerContext) && marks.length) {
-            client.userAgent = marked(client.userAgent);
-            const mark = marks[0];
-            if (mark === 'channel' && (client.clientName === 'WEB' || client.clientName === 'WEB_EMBEDDED_PLAYER')) client.clientScreen = 'CHANNEL';
-            if (mark === 'oaeb' && v.attestationRequest) v.params = 'oAEBogYBLg';
-            if (mark === 'eafg') v.params = 'eAFgAQ';
-            const pc = v.playbackContext && v.playbackContext.contentPlaybackContext;
-            // Only touch referer on the FIRST mark — once #reloadxhr is in it, leave it alone so the
-            // server doesn't see a reload-reload and reject the response.
-            if (pc && !String(pc.referer || '').endsWith('#reloadxhr')) {
-              pc.referer = String(pc.referer || '').replace(/(?:#reloadxhr)?$/, '#reloadxhr');
-            }
-          }
-        } catch (e) {}
-      }
-      return Reflect.apply(target, self, args);
-    },
-  });
-
-  // Watching the player: a mark that left the video unplayable, or stuck with nothing loaded, is
-  // dropped and the video reloaded at the same moment; an ad that still came woven in is jumped past.
-  function playerState() {
+  //    But a video must never stay stuck. If one hasn't started 20 seconds after it should have
+  //    (no ad showing, not paused, still at the start), the shield and the ad skipper switch off
+  //    for this tab for 30 minutes and the page is reloaded once, untouched by Ufolio. Being
+  //    switched off, nothing can reload it again: the worst case is an ad, never a stuck video.
+  //
+  //    Removed in this version, as measured: marking video requests as coming from a channel page
+  //    (it made the wait longer in WebKit, never shorter), every other reload, and jumping
+  //    "woven-in" ads to their end (a stale status could jump the real video to its end).
+  const OFF_KEY = '__ufolioShieldOff';
+  const STUCK_AFTER = 20_000;
+  let watched = '', since = 0, started = false, gaveUp = false;
+  function watch() {
+    if (gaveUp || isTV || premium()) return;
     const player = document.getElementById('movie_player');
-    return {
-      player, response: player?.getPlayerResponse?.(), stats: player?.getStatsForNerds?.(),
-      progress: player?.getProgressState?.(), buffering: player?.getPlayerStateObject?.()?.isBuffering,
-    };
+    const video = player && player.querySelector('video');
+    const id = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') || '' : '';
+    if (!player || !video || !id) { watched = ''; return; }
+    if (id !== watched) { watched = id; since = Date.now(); started = false; return; }
+    if (started) return;
+    if (video.currentTime > 0.5 && !player.classList.contains('ad-showing')) { started = true; return; }
+    // An ad playing, or a video waiting for a click (autoplay off, or paused): not stuck. The clock
+    // starts again from when that ends.
+    if (player.classList.contains('ad-showing') || video.paused) { since = Date.now(); return; }
+    if (Date.now() - since < STUCK_AFTER) return;
+    gaveUp = true;
+    try { sessionStorage.setItem(OFF_KEY, realStringify({ until: Date.now() + 30 * 60_000 })); } catch (e) { return; }
+    location.reload();
   }
-  // Nothing loaded and buffering. Every video looks like this for its first moment, so it only
-  // counts as stuck once it has stayed that way for 8 seconds without any playback progress.
-  const looksStuck = (buffering, stats) => buffering && stats?.buffer_health_seconds === '0.00 s' && stats?.resolution === '0x0' && marks.length > 0;
-  let stuckSince = 0;
-  let stuckVideo = '';
-  function stuckLong(buffering, stats, progress) {
-    const vid = new URLSearchParams(location.search).get('v') || '';
-    if (!looksStuck(buffering, stats) || (progress && progress.current > 0.5) || vid !== stuckVideo) {
-      stuckSince = looksStuck(buffering, stats) ? Date.now() : 0;
-      stuckVideo = vid;
-      return false;
-    }
-    return stuckSince > 0 && Date.now() - stuckSince > 8_000;
-  }
-  function noteTrouble() {
-    const { player, response, stats, buffering, progress } = playerState();
-    if (!stalled && player && stuckLong(buffering, stats, progress)) {
-      if (response?.playbackTracking?.videostatsPlaybackUrl?.baseUrl?.includes?.('reloadxhr')) dropMark();
-      stalled = true;
-    }
-  }
-  function safeReload() {
-    const vid = new URLSearchParams(location.search).get('v') || location.pathname;
-    const now = Date.now();
-    state.reloads = state.reloads.filter(r => r && now - r.t < 10 * 60_000);
-    // Already reloaded for this video, or too often lately: stop marking and leave the page alone.
-    if (state.reloads.some(r => r.v === vid) || state.reloads.length >= 3) {
-      marks = [];
-      saveState();
-      return;
-    }
-    state.reloads.push({ v: vid, t: now });
-    saveState();
-    try {
-      const u = new URL(location.href);
-      u.hash = '';
-      location.assign(u.toString());
-    } catch (e) {
-      location.reload();
-    }
-  }
-  function check() {
-    if (premium() || isTV) return;
-    // A stall is noted here, on the player's own state. (uBlock also hooks Map.prototype.has and
-    // Array.prototype.push for YouTube's trouble signals; in WebKit that broke YouTube's page: the
-    // related videos stopped loading and links stopped working.)
-    noteTrouble();
-    const { player, response, stats, progress, buffering } = playerState();
-    if (!player || !(href().includes('/watch?') || href().includes('/embed/'))) return;
-    if (!((progress && progress.duration > 0 && (progress.loaded < progress.duration || progress.duration - progress.current > 1)) || response?.videoDetails?.isLive)) return;
-    if (stats && !String(stats.debug_info || '').startsWith('SSAP, AD')) {
-      const params = new URLSearchParams(location.search);
-      const id = response?.videoDetails?.videoId;
-      const start = response?.playerConfig?.playbackStartConfig?.startSeconds || parseInt(params.get('t'), 10) || 0;
-      const screen = response?.playabilityStatus?.errorScreen;
-      const why = realStringify(screen?.playerErrorMessageRenderer?.subreason?.runs ||
-        screen?.playerInterstitialRenderer?.content?.interstitialViewModel?.description?.commandRuns) || '';
-      if (response?.playabilityStatus?.status === 'UNPLAYABLE' && !screen?.playerErrorMessageRenderer?.playerCaptchaViewModel &&
-          why.includes('WEB_PAGE_TYPE_UNKNOWN') && why.includes('https://support.google.com/youtube/answer/3037019')) {
-        dropMark(); stalled = false;
-        // WebKit-safe recovery: reload the page with the mark dropped. `player.loadVideoById`
-        // exists here, but WebKit exposes it on a different element than Chromium; in this
-        // WebView the call silently no-ops and the user stays stuck.
-        safeReload();
-      } else if (marks.length === 0) {
-        stalled = false;
-      } else if (stalled && stuckLong(buffering, stats, progress)) {
-        stalled = false;
-        dropMark();
-        safeReload();
-      }
-      return;
-    }
-    // An ad woven into the video itself: straight to its end.
-    if (stats && progress && progress.duration > 0) player.seekTo?.(progress.duration);
-  }
-  document.addEventListener('DOMContentLoaded', () => {
-    check();
-    let queued = false;
-    new MutationObserver(() => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => { queued = false; check(); });
-    }).observe(document, { childList: true, subtree: true });
-  });
+  setInterval(watch, 1000);
   // 3. YouTube's "abnormality" response (what stops the video when it thinks ads are blocked) does nothing.
   //
   //    The old version matched by `Function.prototype.toString` substring on EVERY `then`, which

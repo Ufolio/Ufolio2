@@ -541,6 +541,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     var host: String? { url?.host }
     /// The site this tab last finished loading, to tell arriving at a site from moving around in it.
     private var lastFinishedHost: String?
+    /// This tab is on YouTube and has already shown Force Field's YouTube notice for this visit.
+    private var shownYouTubeNotice = false
     private var lastAppPrompt = Date.distantPast
     /// The last address Clean Links reloaded without tracking tags (see decidePolicyFor).
     private var lastCleaned: (url: URL, date: Date)?
@@ -1233,6 +1235,18 @@ extension BrowserTab: WKNavigationDelegate {
         // into a search for something typed long ago).
         if let guess = URLResolver.lastGuess, webView.url?.host == guess.url.host { URLResolver.lastGuess = nil }
         if let url = webView.url {
+            // Force Field's YouTube notice: each time this tab arrives at YouTube (moving between
+            // videos is one visit), when Force Field is blocking there.
+            if YouTubeAds.applies(to: url.host) {
+                if !shownYouTubeNotice, model?.selectedTab === self, let host = url.host,
+                   Prefs.bool(Prefs.adBlockEnabled), !ContentBlocker.shared.isShieldsDown(host),
+                   ShieldSettings.shared.effective(for: host).blocking != .off {
+                    shownYouTubeNotice = true
+                    model?.notices.youTube()
+                }
+            } else {
+                shownYouTubeNotice = false
+            }
             PageTranslator.shared.detect(in: self)
             ReaderMode.detect(in: self)
             if isMuted { WebKitExtras.setMuted(true, webView) }

@@ -1,10 +1,16 @@
-// Ufolio: YouTube ad blocking. Version: 2026113001
+// Ufolio: YouTube ad blocking. Version: 2026120202
 // Runs on youtube.com only, in Ufolio's own script world (YouTube can't see or change it). Updated weekly and signed;
 // Ufolio refuses a copy that isn't signed with its own key, or that is older than the one it has.
 (() => {
   'use strict';
   if (window.__ufolioYT) return;
   window.__ufolioYT = true;
+  // Stands down while the shield's watchdog has switched YouTube blocking off for this tab
+  // (a video didn't start): the page is left exactly as YouTube sends it.
+  try {
+    const off = JSON.parse(sessionStorage.getItem('__ufolioShieldOff') || 'null');
+    if (off && Date.now() < off.until) return;
+  } catch (e) {}
 
   // 1. An ad that starts is muted, jumped to its end and Skip pressed, so the video comes straight on.
   // (Taking the ad slots out of the video's details, as some blockers do, now leaves YouTube's
