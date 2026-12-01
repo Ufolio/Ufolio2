@@ -26,8 +26,8 @@ final class UpdateGate: ObservableObject {
 
     static let gracePeriod: TimeInterval = 3 * 86_400
     static let signingPrefix = Data("ufolio-minimum-version\n".utf8)
-    private static let remote = URL(string: "https://raw.githubusercontent.com/danxharvard/Ufolio/main/rules/minimum-version.json")!
-    static let releasesPage = URL(string: "https://github.com/danxharvard/Ufolio/releases")!
+    private static let remote = URL(string: "https://raw.githubusercontent.com/\(Updater.repo)/main/rules/minimum-version.json")!
+    static let releasesPage = URL(string: "https://github.com/\(Updater.repo)/releases")!
     private static let issuedKey = "minimumVersionIssued"
 
     /// Test copies (another bundle ID) only: UFOLIO_MINIMUM_URL points at a local file instead.

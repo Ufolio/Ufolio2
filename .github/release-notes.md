@@ -13,4 +13,4 @@ Ufolio needs **macOS 15 Sequoia or later** on an Apple Silicon or Intel Mac.
 Ufolio updates itself from here: new versions install the next time you quit it, or straight away from
 **Settings › Software Update**.
 
-See [CHANGELOG.md](https://github.com/danxharvard/Ufolio/blob/main/CHANGELOG.md) for what's new.
+See [CHANGELOG.md](https://github.com/xchancrossings-beep/Ufolio2/blob/main/CHANGELOG.md) for what's new.

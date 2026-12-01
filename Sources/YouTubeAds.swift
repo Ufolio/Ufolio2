@@ -20,8 +20,8 @@ final class YouTubeAds {
 
     private let name: String
     private let world: WKContentWorld
-    private var remote: URL { URL(string: "https://raw.githubusercontent.com/danxharvard/Ufolio/main/rules/\(name).js")! }
-    private var remoteSignature: URL { URL(string: "https://raw.githubusercontent.com/danxharvard/Ufolio/main/rules/\(name).js.sig")! }
+    private var remote: URL { URL(string: "https://raw.githubusercontent.com/\(Updater.repo)/main/rules/\(name).js")! }
+    private var remoteSignature: URL { URL(string: "https://raw.githubusercontent.com/\(Updater.repo)/main/rules/\(name).js.sig")! }
     /// Signed together with the script (and its name), so one script's signature can never pass as
     /// another's, or as an update's.
     private var signingPrefix: Data { Data("ufolio-\(name)\n".utf8) }

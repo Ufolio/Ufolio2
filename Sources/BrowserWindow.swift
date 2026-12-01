@@ -486,7 +486,7 @@ private struct MorePanel: View {
                     compactMode ? "Leave Compact Mode" : "Compact Mode", .compactMode) { CompactMode.toggle() }
                 row("gearshape", "Settings", shortcutText: "⌘,") { SettingsOpener.open() }
                 row("questionmark.circle", "Help and Feedback", chevron: true) {
-                    NSWorkspace.shared.open(URL(string: "https://github.com/danxharvard/Ufolio")!)
+                    NSWorkspace.shared.open(URL(string: "https://github.com/\(Updater.repo)")!)
                 }
             }
         }
