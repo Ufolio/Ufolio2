@@ -489,7 +489,7 @@ struct DownloadsButton: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .popover(isPresented: $showing, arrowEdge: inToolRail ? .trailing : .bottom) { DownloadsList() }
+                .popover(isPresented: $showing, arrowEdge: inToolRail ? .leading : .bottom) { DownloadsList() }
                 .onAppear { downloads.prune() }
         }
     }

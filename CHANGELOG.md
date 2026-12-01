@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.55.2-beta.2
+
+**A fresh layout, refined**
+- The tool rail moves to the right edge of the window and takes the toolbar's colour, so the toolbar and rail read as one piece and the window buttons, tabs and address bar keep the whole top of the window. Its panels open to the left.
+
 ## 0.55.2-beta.1
 
 **A fresh layout**

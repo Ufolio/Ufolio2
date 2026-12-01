@@ -220,8 +220,7 @@ struct BrowserWindow: View {
     /// The tab row (in the title bar, beside the window buttons) and the toolbar under it.
     private var topChrome: some View {
         VStack(spacing: 0) {
-            WindowTabBar(model: model, toolbarColor: tint?.toolbar ?? Chrome.toolbar,
-                         leadingInset: isFullScreen ? 10 : (compact ? 80 : 80 - ToolRail.width + 2))
+            WindowTabBar(model: model, toolbarColor: tint?.toolbar ?? Chrome.toolbar, leadingInset: isFullScreen ? 10 : 80)
                 .background(tint?.frame ?? .clear)
             VStack(spacing: 0) {
                     toolbarRow
@@ -251,10 +250,6 @@ struct BrowserWindow: View {
 
     /// Tabs along the top: the tab row in the title bar, the toolbar, then the page.
     private var topLayout: some View {
-        HStack(spacing: 0) {
-        // The tools: a slim rail down the whole left edge, under the window buttons (hidden in
-        // Compact Mode). The tabs, toolbar and page sit to its right.
-        if !compact { ToolRail(model: model).padding(.top, Chrome.tabBarHeight) }
         VStack(spacing: 0) {
             if compact {
                 UpdateGateBanner()
@@ -293,8 +288,10 @@ struct BrowserWindow: View {
             .overlay { LinkPreviewOverlay(model: model) }
             .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
             DockArea(model: model)
+            // The tools: a slim rail down the right edge, under the toolbar and in its colour,
+            // so the two read as one piece (hidden in Compact Mode).
+            if !compact { toolRail }
             }
-        }
         }
         // Compact mode: the tabs and toolbar come back over the page from the top edge.
         .overlay(alignment: .top) {
@@ -312,11 +309,7 @@ struct BrowserWindow: View {
     /// tabs; the page sits beside it as a rounded card.
     private var sideLayout: some View {
         HStack(spacing: 0) {
-            if !compact {
-                // The rail starts below the window buttons, which sit at the window's top left.
-                ToolRail(model: model).padding(.top, 34)
-                sideColumn
-            }
+            if !compact { sideColumn }
             VStack(spacing: 0) {
                 // The top row: bookmarks (if shown), and the ⋯ panel at the top right.
                 HStack(spacing: 0) {
@@ -357,8 +350,9 @@ struct BrowserWindow: View {
                     .overlay { LinkPreviewOverlay(model: model) }
                     .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
                     DockArea(model: model)
+                    if !compact { ToolRail(model: model) }
                 }
-                .padding(.trailing, 8)
+                .padding(.trailing, compact ? 8 : 0)
                 .padding(.bottom, 8)
             }
             .padding(.top, 4)
@@ -373,6 +367,14 @@ struct BrowserWindow: View {
                 }
             }
         }
+    }
+
+    /// The tool rail as the top layout shows it: in the toolbar's colour, a hairline against the page.
+    private var toolRail: some View {
+        ToolRail(model: model)
+            .background(tint?.toolbar ?? Chrome.toolbar)
+            .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1) }
+            .environment(\.colorScheme, tint?.scheme ?? systemScheme)
     }
 
     /// The tab column: window buttons, address bar, Orbits and tabs.
@@ -448,7 +450,7 @@ struct MoreMenuButton: View {
         }
         .buttonStyle(.plain)
         .help("More: zoom, print, history, settings and more")
-        .popover(isPresented: $showing, arrowEdge: inToolRail ? .trailing : .bottom) {
+        .popover(isPresented: $showing, arrowEdge: inToolRail ? .leading : .bottom) {
             MorePanel(model: model) { showing = false }
         }
     }
@@ -933,7 +935,7 @@ struct ShieldsButton: View {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { pulse = false }
             }
         }
-        .popover(isPresented: $showing, arrowEdge: inToolRail ? .trailing : .bottom) {
+        .popover(isPresented: $showing, arrowEdge: inToolRail ? .leading : .bottom) {
             ShieldsPanel(tab: tab, shieldsUp: shieldsUp)
         }
     }
@@ -2116,8 +2118,8 @@ extension FocusedValues {
 }
 
 
-/// Whether a view is in the tool rail down the window's left edge (its pop-up panels then open to
-/// the right of it, and its tiles are drawn larger).
+/// Whether a view is in the tool rail down the window's right edge (its pop-up panels then open to
+/// the left of it, and its tiles are drawn larger).
 private struct InToolRailKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var inToolRail: Bool {
@@ -2126,7 +2128,7 @@ extension EnvironmentValues {
     }
 }
 
-/// The tools, in a slim rail down the window's left edge: Downloads, Force Field, Stealth, your
+/// The tools, in a slim rail down the window's right edge: Downloads, Force Field, Stealth, your
 /// extensions and More at the top; Settings at the bottom. Each is a symbol with its word under it.
 struct ToolRail: View {
     let model: BrowserModel
