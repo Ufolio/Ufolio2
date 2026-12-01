@@ -1,0 +1,102 @@
+# Publishes a Ufolio Browser release whenever a version tag (e.g. v0.2.0) is pushed.
+# Installed copies of Ufolio check for it every few hours, or straight away via
+# Ufolio Browser › Check for Updates…
+#
+# To release: put the new version in the VERSION file, commit, then
+#   git tag v0.2.0 && git push origin main v0.2.0
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  # Lets a release be run again from GitHub (Actions › Release › Run workflow), e.g. if
+  # GitHub's Mac machines were too busy to pick the job up. Choose the version's tag to run it on.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # GitHub's Intel Macs: usually far less busy than its Apple Silicon ones, which often left
+    # releases waiting until they were cancelled. The app is built for both kinds of Mac either way.
+    runs-on: macos-15-intel
+    # The most the build itself may take once a Mac picks it up.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # A tag push must match VERSION. Run by hand (from main), it releases whatever VERSION says,
+      # as long as that version isn't already published.
+      - name: Check the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILE="$(cat VERSION)"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            if [ "$TAG" != "$FILE" ]; then echo "Tag v$TAG doesn't match VERSION ($FILE)"; exit 1; fi
+          elif gh release view "v$FILE" >/dev/null 2>&1; then
+            echo "Ufolio $FILE is already released."; exit 1
+          fi
+
+      # In its own Python environment: the runner's system Python refuses package installs.
+      - name: Install the installer-window tool
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgenv"
+          "$RUNNER_TEMP/dmgenv/bin/python3" -m pip install --quiet dmgbuild
+          echo "$RUNNER_TEMP/dmgenv/bin" >> "$GITHUB_PATH"
+
+      - name: Build app, update zip and installer
+        run: ./scripts/build-app.sh
+
+      # The app ships without its internal symbol names. This copy keeps them, so the addresses in
+      # a crash log can be named (atos -o Hush-symbols -l <loaded at> <address>). Kept privately
+      # with this run for 90 days, never on the release page.
+      - name: Keep the symbols for crash logs
+        continue-on-error: true   # a hiccup here never holds up a release
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-${{ github.ref_name }}
+          path: build/Hush-symbols
+          retention-days: 90
+          if-no-files-found: error
+
+      # Installed copies of Ufolio only accept updates signed with this key. If the secret isn't
+      # set (Settings › Secrets and variables › Actions › HUSH_UPDATE_KEY), nothing is released.
+      - name: Sign the update
+        env:
+          HUSH_UPDATE_KEY: ${{ secrets.HUSH_UPDATE_KEY }}
+        run: |
+          V="$(cat VERSION)"
+          # Say clearly what's wrong (without ever showing the key).
+          KEY="$(printf %s "$HUSH_UPDATE_KEY" | tr -d '[:space:]')"
+          if [ -z "$KEY" ]; then
+            echo "::error::The HUSH_UPDATE_KEY secret is empty or this workflow can't see it. Add it under Settings › Secrets and variables › Actions › Repository secrets (not Environments, Codespaces or Dependabot), named exactly HUSH_UPDATE_KEY."
+            exit 1
+          fi
+          if [ "${#KEY}" -ne 44 ]; then
+            echo "::error::HUSH_UPDATE_KEY has ${#KEY} characters, but the key is 44. Copy it again with: pbcopy < ~/.hush-update-signing-key, then paste it as the secret's value."
+            exit 1
+          fi
+          if ! swift scripts/sign-update.swift "build/HushBrowser-$V.zip" > "build/HushBrowser-$V.zip.sig"; then
+            echo "::error::HUSH_UPDATE_KEY is 44 characters but isn't a valid signing key. Copy it again with: pbcopy < ~/.hush-update-signing-key"
+            exit 1
+          fi
+
+      # The release notes start with this version's "What's new" from CHANGELOG.md, exactly as
+      # Ufolio shows it after updating, followed by install instructions.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(cat VERSION)"
+          # A test build ("0.50.0-beta.1") is published as a pre-release: only copies with
+          # Settings › Software Update › Get beta versions switched on install it.
+          PRE=""; case "$V" in *-*) PRE="--prerelease" ;; esac
+          gh release create "v$V" $PRE --target "$GITHUB_SHA" \
+            "build/UfolioBrowser-$V.dmg" \
+            "build/HushBrowser-$V.zip" \
+            "build/HushBrowser-$V.zip.sig" \
+            --title "Ufolio Browser $V" \
+            --notes "$(awk -v v="## $V" '$0==v || index($0, v":")==1 {f=1;next} /^## /{f=0} f' CHANGELOG.md | sed '1{/^$/d;}'; echo; sed "s/VERSION/$V/g" .github/release-notes.md)"

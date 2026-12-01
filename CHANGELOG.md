@@ -1,0 +1,141 @@
+# Changelog
+
+## 0.54.1
+
+**Toolbar**
+- Top-right buttons sit a little closer together.
+
+## 0.54.1-beta.1
+
+**Toolbar**
+- Top-right buttons sit a little closer together.
+
+## 0.54.0
+
+**YouTube Shield**
+- YouTube ads are stopped before they start, so videos play straight through.
+
+**Head Start**
+- Ufolio gets pages ready before you click, learning which sites you are likely to visit.
+
+**A Fresh Look**
+- A cleaner toolbar, glowing buttons, and small notices celebrate useful moments.
+- Pages fill the whole window when tabs are along the top.
+
+**Lighter, Smoother Browsing**
+- Background tabs give memory back without reloading.
+- Settings glide smoothly, with fixes and improvements throughout.
+
+## 0.54.0-beta.9
+
+**YouTube Shield**
+- YouTube ads are stopped before they start, so videos play straight through.
+
+**Smarter Head Start**
+- Ufolio learns the sites you visit and has them ready before you click.
+
+**Bug fixes**
+- Other bug fixes and improvements.
+
+## 0.54.0-beta.8
+
+**Head Start**
+- Pages start loading before you even click.
+
+**Bug fixes**
+- Other bug fixes and improvements.
+
+## 0.54.0-beta.7
+
+**Bug fixes**
+- Typing lost in sleeping tabs fixed.
+- Other bug fixes and improvements.
+
+## 0.54.0-beta.6
+
+**Edge to Edge**
+- Pages now fill the whole window when tabs are along the top.
+
+**Glowing Buttons**
+- Toolbar buttons light up when you point at them.
+
+**Bug fixes**
+- Other bug fixes and improvements.
+
+## 0.54.0-beta.5
+
+**New Toolbar**
+- Clean, easy-to-read buttons in the top right.
+
+**Little Notices**
+- Small cards that celebrate your wins, like a page with its ads blocked.
+
+**Bug fixes**
+- Other bug fixes and improvements.
+
+## 0.54.0-beta.4
+
+**Smooth Settings**
+- Switches and drop-downs now glide smoothly.
+
+**Bug fixes**
+- Freezing bug fixed.
+- Other bug fixes and improvements.
+
+## 0.54.0-beta.3
+
+**New Toolbar Icons**
+- Fresh icons for the buttons in the top right.
+
+## 0.54.0-beta.2
+
+**Light Sleep**
+- Tabs in the background give back memory without reloading.
+
+**Bug fixes**
+- RAM bug fixed.
+- Other bug fixes and improvements.
+
+## 0.54.0-beta.1
+
+**Download Ring**
+- Watch your download fill a ring around the Downloads button.
+
+## 0.53.3
+
+**Bug fixes**
+- Typing lost in sleeping tabs fixed.
+- Other bug fixes and improvements.
+
+## 0.53.2
+
+**Bug fixes**
+- Freezing bug fixed.
+- CPU bug fixed.
+- Other bug fixes and improvements.
+
+## 0.53.1
+
+**Bug fixes**
+- Magic Theme has been retired.
+- Other bug fixes and improvements.
+
+## 0.53.0
+
+**Instant First Site**
+- The site you open first is ready before you click it.
+
+**Faster Social Sites**
+- Facebook, X and Reddit now load faster.
+
+**Bug fixes**
+- Other bug fixes and improvements.
+
+## 0.52.1
+
+**Compact Mode**
+- Hide the tabs and toolbar from the More menu and give the page the whole window.
+
+**Bug fixes**
+- YouTube ad bug fixed.
+- Other bug fixes and improvements.
