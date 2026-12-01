@@ -288,9 +288,6 @@ struct BrowserWindow: View {
             .overlay { LinkPreviewOverlay(model: model) }
             .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
             DockArea(model: model)
-            // The tools: a slim rail down the right edge, under the toolbar and in its colour,
-            // so the two read as one piece (hidden in Compact Mode).
-            if !compact { toolRail }
             }
         }
         // Compact mode: the tabs and toolbar come back over the page from the top edge.
@@ -314,17 +311,13 @@ struct BrowserWindow: View {
                 // The top row: bookmarks (if shown), and the ⋯ panel at the top right.
                 HStack(spacing: 0) {
                     if showBookmarkBar { BookmarkBar(model: model) } else { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
-                    // The tools live in the rail on the left; in Compact Mode (no rail) they stay here.
-                    if compact {
-                        HStack(spacing: 1) {
-                            DownloadsButton()
-                            if !model.isPrivate { ExtensionButtons() }
-                            SelectedTab(model: model) { ShieldsButton(tab: $0) }
-                            PrivateWindowButton(isPrivate: model.isPrivate)
-                            MoreMenuButton(model: model)
-                        }
-                        .padding(.horizontal, 8)
+                    // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
+                    HStack(spacing: 2) {
+                        DownloadsButton()
+                        if !model.isPrivate { ExtensionButtons() }
+                        MoreMenuButton(model: model)
                     }
+                    .padding(.horizontal, 8)
                 }
                 .frame(height: 34)
                 if showDefaultBanner {
@@ -350,9 +343,8 @@ struct BrowserWindow: View {
                     .overlay { LinkPreviewOverlay(model: model) }
                     .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
                     DockArea(model: model)
-                    if !compact { ToolRail(model: model) }
                 }
-                .padding(.trailing, compact ? 8 : 0)
+                .padding(.trailing, 8)
                 .padding(.bottom, 8)
             }
             .padding(.top, 4)
@@ -367,14 +359,6 @@ struct BrowserWindow: View {
                 }
             }
         }
-    }
-
-    /// The tool rail as the top layout shows it: in the toolbar's colour, a hairline against the page.
-    private var toolRail: some View {
-        ToolRail(model: model)
-            .background(tint?.toolbar ?? Chrome.toolbar)
-            .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1) }
-            .environment(\.colorScheme, tint?.scheme ?? systemScheme)
     }
 
     /// The tab column: window buttons, address bar, Orbits and tabs.
@@ -398,15 +382,11 @@ struct BrowserWindow: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("window")) } action: { addressFrame = $0 }
             }
             .padding(.horizontal, 4)
-            // The tools live in the rail on the left; in Compact Mode (no rail) they stay here.
-            if compact {
-                HStack(spacing: 1) {
-                    DownloadsButton()
-                    if !model.isPrivate { ExtensionButtons() }   // up to three, right beside Hush Guard
-                    SelectedTab(model: model) { ShieldsButton(tab: $0) }
-                    PrivateWindowButton(isPrivate: model.isPrivate)
-                    MoreMenuButton(model: model)
-                }
+            // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
+            HStack(spacing: 2) {
+                DownloadsButton()
+                if !model.isPrivate { ExtensionButtons() }   // up to three
+                MoreMenuButton(model: model)
             }
         }
         .padding(.horizontal, 10)
@@ -442,7 +422,6 @@ struct BrowserWindow: View {
 struct MoreMenuButton: View {
     let model: BrowserModel   // only handed to the panel (which watches it while open)
     @State private var showing = false
-    @Environment(\.inToolRail) private var inToolRail
 
     var body: some View {
         Button { showing.toggle() } label: {
@@ -450,7 +429,7 @@ struct MoreMenuButton: View {
         }
         .buttonStyle(.plain)
         .help("More: zoom, print, history, settings and more")
-        .popover(isPresented: $showing, arrowEdge: inToolRail ? .leading : .bottom) {
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
             MorePanel(model: model) { showing = false }
         }
     }
@@ -754,25 +733,20 @@ enum ToolbarIcon {
 /// macOS as a vector, so it stays perfectly crisp) over a small word, all one size. The shield is
 /// green while Force Field blocks, with its count; Downloads gets a ring as files arrive.
 struct ToolbarTile: View {
-    enum Art: String { case adblock, downloads, stealth, more, settings }
+    enum Art: String { case adblock, downloads, stealth, more }
     let art: Art
-    /// Ad blocking switched off for this site: a slashed grey shield, "Allowed".
+    /// Ad blocking switched off for this site: a slashed grey shield.
     var dimmed = false
     var pressed = false
     /// Downloads: something is downloading (the symbol takes the accent colour).
     var glowing = false
-    /// Ad blocking: how many things it stopped on this page (shown on the shield).
+    /// Ad blocking: how many things it stopped on this page (a small badge on the symbol).
     var count = 0
     /// A little bounce of the count when something new is blocked.
     var pulse = false
     @State private var hovering = false
-    /// The symbol's tiny bump as the pointer arrives (up a point and a half, then back).
-    @State private var bumped = false
-    @Environment(\.inToolRail) private var inToolRail
 
-    static let size = CGSize(width: 56, height: 32)
-    /// In the rail down the left: a larger symbol in a soft rounded square, its word underneath.
-    static let railSize = CGSize(width: 52, height: 46)
+    static let size = CGSize(width: 28, height: 26)
 
     private var symbol: String {
         switch art {
@@ -780,84 +754,53 @@ struct ToolbarTile: View {
         case .downloads: return "arrow.down.circle"
         case .stealth: return "eye.slash"
         case .more: return "ellipsis.circle"
-        case .settings: return "gearshape"
         }
     }
     private var word: String {
         switch art {
-        case .adblock: return dimmed ? "Allowed" : "Blocking"
+        case .adblock: return dimmed ? "Force Field off" : "Force Field"
         case .downloads: return "Downloads"
         case .stealth: return "Stealth"
         case .more: return "More"
-        case .settings: return "Settings"
         }
     }
     private var tint: Color {
         if art == .adblock && !dimmed { return ForceFieldColor.on }
         if art == .downloads && glowing { return .accentColor }
-        // Pointed at: it lights up in the accent colour (instead of a box behind it).
-        if hovering { return .accentColor }
-        return Color.primary.opacity(dimmed ? 0.45 : 0.78)
+        return Color.primary.opacity(dimmed ? 0.45 : (hovering || pressed ? 0.9 : 0.7))
     }
-    /// The soft light round the symbol while pointed at.
-    private var glow: Color { art == .adblock && !dimmed ? ForceFieldColor.on : .accentColor }
 
+    // Icons only, the size of the back and forward buttons, with a soft square on hover:
+    // the words under each icon made the toolbar look big and busy.
     var body: some View {
-        VStack(spacing: inToolRail ? 3 : 1) {
-            Image(systemName: symbol)
-                .font(.system(size: inToolRail ? 16 : 15, weight: .regular))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(tint)
-                // Pointed at: a soft glow and a tiny bump (moved, never scaled, so it stays sharp).
-                // (Apple's bounce was too big a hop.)
-                .shadow(color: glow.opacity(hovering ? 0.9 : 0), radius: hovering ? 6 : 0)
-                .offset(y: bumped ? -1.5 : 0)
-                .opacity(pressed ? 0.7 : 1)
-                .frame(width: 22, height: 19)
-                .frame(width: inToolRail ? 34 : 22, height: inToolRail ? 27 : 19)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Color.primary.opacity(inToolRail && (hovering || pressed) ? (pressed ? 0.13 : 0.08) : 0))
-                )
-                .overlay(alignment: .topTrailing) {
-                    if count > 0 {
-                        Text(count > 99 ? "99+" : "\(count)")
-                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 3.5)
-                            .frame(minWidth: 14, minHeight: 13)
-                            // A deep green in both looks, so the white number reads clearly.
-                            .background(Capsule().fill(Color(red: 0.13, green: 0.60, blue: 0.29)))
-                            .overlay(Capsule().strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
-                            .scaleEffect(pulse ? 1.18 : 1)
-                            .fixedSize()
-                            .offset(x: 11, y: -5)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-            Text(word)
-                .font(.system(size: inToolRail ? 9 : 10, weight: .medium))
-                .foregroundStyle(Color.primary.opacity(hovering || pressed ? 0.85 : 0.6))
-                .lineLimit(1)
-                .fixedSize()
-        }
-        .frame(width: inToolRail ? Self.railSize.width : Self.size.width,
-               height: inToolRail ? Self.railSize.height : Self.size.height)
-        .contentShape(Rectangle())
-        .onHover { inside in
-            hovering = inside
-            if inside && !Prefs.bool(Prefs.reduceMotion) {
-                withAnimation(.spring(response: 0.14, dampingFraction: 0.8)) { bumped = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-                    withAnimation(.spring(response: 0.26, dampingFraction: 0.7)) { bumped = false }
+        Image(systemName: symbol)
+            .font(.system(size: 14.5, weight: .regular))
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(tint)
+            .frame(width: Self.size.width, height: Self.size.height)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(pressed ? 0.12 : (hovering ? 0.07 : 0)))
+            )
+            .overlay(alignment: .topTrailing) {
+                if count > 0 {
+                    Text(count > 99 ? "99+" : "\(count)")
+                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 3.5)
+                        .frame(minWidth: 14, minHeight: 13)
+                        .background(Capsule().fill(Color(red: 0.13, green: 0.60, blue: 0.29)))
+                        .scaleEffect(pulse ? 1.18 : 1)
+                        .fixedSize()
+                        .offset(x: 4, y: -2)
                 }
             }
-        }
-        .animation(.easeOut(duration: 0.18), value: hovering)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: count > 0)
-        .animation(.easeOut(duration: 0.2), value: glowing)
-        .accessibilityLabel(word)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.15), value: hovering)
+            .animation(.easeOut(duration: 0.2), value: glowing)
+            .accessibilityLabel(word)
     }
 }
 
@@ -915,14 +858,30 @@ struct ShieldsButton: View {
 
     @State private var pulse = false
     @State private var lastPulse = Date.distantPast
-    @Environment(\.inToolRail) private var inToolRail
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
 
     var body: some View {
         Button { showing.toggle() } label: {
-            // In colour while Force Field protects this site; greyed out when it's off for it.
-            ToolbarTile(art: .adblock, dimmed: !shieldsUp, pressed: showing,
-                        count: shieldsUp ? tab.blockedOnPage : 0, pulse: pulse)
+            // Inside the address bar: a small shield, green while Force Field protects this site
+            // (with what it stopped on this page), grey and slashed when it's off for it.
+            let count = shieldsUp ? tab.blockedOnPage : 0
+            HStack(spacing: 3) {
+                Image(systemName: shieldsUp ? "shield.lefthalf.filled" : "shield.slash")
+                    .font(.system(size: 11, weight: .semibold))
+                if count > 0 {
+                    Text(count > 999 ? "999+" : "\(count)")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+            }
+            .foregroundStyle(shieldsUp ? ForceFieldColor.on : Color.secondary)
+            .padding(.horizontal, count > 0 ? 6 : 4)
+            .frame(height: 20)
+            .background(Capsule().fill((shieldsUp ? ForceFieldColor.on : Color.secondary).opacity(showing ? 0.22 : 0.12)))
+            .scaleEffect(pulse ? 1.08 : 1)
+            .contentShape(Capsule())
+            .animation(.snappy(duration: 0.2), value: count > 0)
         }
         .buttonStyle(.plain)
         .help(shieldsUp ? "Force Field: blocking ads and trackers on this site" : "Force Field is off for this site")
@@ -935,7 +894,7 @@ struct ShieldsButton: View {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { pulse = false }
             }
         }
-        .popover(isPresented: $showing, arrowEdge: inToolRail ? .leading : .bottom) {
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
             ShieldsPanel(tab: tab, shieldsUp: shieldsUp)
         }
     }
@@ -2117,58 +2076,3 @@ extension FocusedValues {
     }
 }
 
-
-/// Whether a view is in the tool rail down the window's right edge (its pop-up panels then open to
-/// the left of it, and its tiles are drawn larger).
-private struct InToolRailKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    var inToolRail: Bool {
-        get { self[InToolRailKey.self] }
-        set { self[InToolRailKey.self] = newValue }
-    }
-}
-
-/// The tools, in a slim rail down the window's right edge: Downloads, Force Field, Stealth, your
-/// extensions and More at the top; Settings at the bottom. Each is a symbol with its word under it.
-struct ToolRail: View {
-    let model: BrowserModel
-    static let width: CGFloat = 56
-
-    var body: some View {
-        VStack(spacing: 2) {
-            DownloadsButton()
-            SelectedTab(model: model) { ShieldsButton(tab: $0) }
-            PrivateWindowButton(isPrivate: model.isPrivate)
-            if !model.isPrivate { ExtensionButtons() }
-            MoreMenuButton(model: model)
-            Spacer(minLength: 8)
-            SettingsRailButton()
-        }
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .frame(width: Self.width)
-        .frame(maxHeight: .infinity)
-        .environment(\.inToolRail, true)
-    }
-}
-
-/// Settings, at the foot of the tool rail.
-private struct SettingsRailButton: View {
-    @State private var hovering = false
-
-    var body: some View {
-        // Just the gear, as at the foot of Apple-style sidebars (the word shows on hover).
-        Button { SettingsOpener.open() } label: {
-            Image(systemName: "gearshape")
-                .font(.system(size: 16))
-                .foregroundStyle(hovering ? Color.accentColor : Color.primary.opacity(0.7))
-                .frame(width: 34, height: 30)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
-                .contentShape(Rectangle())
-        }
-            .buttonStyle(.plain)
-            .help("Settings (⌘,)")
-            .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.15), value: hovering)
-    }
-}

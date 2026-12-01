@@ -108,6 +108,8 @@ struct AddressBar: View {
                 .buttonStyle(.plain)
                 .help(isBookmarked ? "Remove Bookmark (⌘D)" : "Bookmark This Page (⌘D)")
                 .opacity(hovering || isBookmarked ? 1 : 0)
+                // Force Field for this site: what it stopped, and its switch (click for the panel).
+                if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
             }
         }
         .padding(.horizontal, 10)

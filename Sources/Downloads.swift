@@ -474,7 +474,6 @@ final class Downloads: NSObject, ObservableObject, WKDownloadDelegate {
 struct DownloadsButton: View {
     @ObservedObject private var downloads = Downloads.shared
     @State private var showing = false
-    @Environment(\.inToolRail) private var inToolRail
 
     var body: some View {
         if !downloads.items.isEmpty {
@@ -489,7 +488,7 @@ struct DownloadsButton: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .popover(isPresented: $showing, arrowEdge: inToolRail ? .leading : .bottom) { DownloadsList() }
+                .popover(isPresented: $showing, arrowEdge: .bottom) { DownloadsList() }
                 .onAppear { downloads.prune() }
         }
     }

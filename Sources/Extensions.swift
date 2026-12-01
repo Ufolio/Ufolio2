@@ -689,7 +689,6 @@ struct ExtensionButtons: View {
 @available(macOS 15.4, *)
 private struct ExtensionButtonRow: View {
     @ObservedObject var manager: ExtensionManager
-    @Environment(\.inToolRail) private var inToolRail
     @ObservedObject private var store = ExtensionStore.shared
     /// How many extensions get their own button next to Hush Guard; the rest live in Settings.
     static let limit = 3
@@ -699,9 +698,7 @@ private struct ExtensionButtonRow: View {
         let running = store.installed.filter { $0.enabled && manager.contexts[$0.id] != nil }
         // Never a Stealth window's tab: extensions mustn't see those.
         let tab = BrowserModel.frontmostNormal?.selectedTab
-        // A row in the toolbar; a column in the tool rail down the left.
-        let layout = inToolRail ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 2))
-        layout {
+        HStack(spacing: 2) {
             ForEach(running.prefix(Self.limit)) { ext in
                 if let action = manager.contexts[ext.id]?.action(for: tab) {
                     ExtensionButton(id: ext.id, action: action, manager: manager)

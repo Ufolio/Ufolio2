@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.55.2-beta.3
+
+**A cleaner toolbar**
+- The side rail is gone: the page gets the window's full width again.
+- Force Field now sits inside the address bar, as a small shield showing what it stopped on the page you're on. Click it for the site's settings.
+- The toolbar buttons are simple icons, without words underneath. Their names show when you point at them.
+- New Stealth Window lives in the More menu (⇧⌘N still works).
+
 ## 0.55.2-beta.2
 
 **A fresh layout, refined**
