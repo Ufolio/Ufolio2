@@ -76,16 +76,18 @@ final class YouTubeAds {
 
     // MARK: Updating
 
-    /// Checks a couple of minutes after launch, then once a day while Ufolio stays open.
+    /// Checks a couple of minutes after launch, then every 4 hours while Ufolio stays open.
     /// (Static, so launching doesn't load the script: the first YouTube page does.)
     static func startUpdates() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) {
             for script in [shared, shield] {
                 script.checkForUpdate()
-                script.timer = Timer.scheduledTimer(withTimeInterval: 86_400, repeats: true) { _ in
+                // Every 4 hours: YouTube changes how ads arrive often, and a fix pushed to GitHub
+                // used to take up to a day to reach a copy left open. (A tiny request each time.)
+                script.timer = Timer.scheduledTimer(withTimeInterval: 4 * 3_600, repeats: true) { _ in
                     script.checkForUpdate()
                 }
-                script.timer?.tolerance = 3_600
+                script.timer?.tolerance = 600
             }
         }
     }

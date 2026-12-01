@@ -1,4 +1,4 @@
-// Ufolio: YouTube shield. Version: 2026120202
+// Ufolio: YouTube shield. Version: 2026120203
 // Runs inside YouTube's own page (youtube.com only), before YouTube's code, so YouTube's player never
 // learns an ad was planned. Ported from uBlock Origin's YouTube filters (uAssets, GPL-3.0), the same
 // rules Brave's blocker runs. Updated and signed like youtube-ads.js; Ufolio refuses an unsigned copy.
@@ -133,8 +133,8 @@
   //    ends by itself, so it is left alone: nothing here reloads the page during it. (Earlier
   //    versions did, which restarted the wait, for ever.)
   //
-  //    But a video must never stay stuck. If one hasn't started 20 seconds after it should have
-  //    (no ad showing, not paused, still at the start), the shield and the ad skipper switch off
+  //    But a video must never stay stuck. If one hasn’t started 25 seconds after it should have
+  //    (no ad showing, not paused, still at the start; Shorts too), the shield and the ad skipper switch off
   //    for this tab for 30 minutes and the page is reloaded once, untouched by Ufolio. Being
   //    switched off, nothing can reload it again: the worst case is an ad, never a stuck video.
   //
@@ -142,13 +142,16 @@
   //    (it made the wait longer in WebKit, never shorter), every other reload, and jumping
   //    "woven-in" ads to their end (a stale status could jump the real video to its end).
   const OFF_KEY = '__ufolioShieldOff';
-  const STUCK_AFTER = 20_000;
+  const STUCK_AFTER = 25_000;
   let watched = '', since = 0, started = false, gaveUp = false;
   function watch() {
     if (gaveUp || isTV || premium()) return;
-    const player = document.getElementById('movie_player');
+    // Videos (/watch) and Shorts (/shorts/<id>), whose player is a different element.
+    const shorts = location.pathname.startsWith('/shorts/');
+    const player = shorts ? document.querySelector('#shorts-player') : document.getElementById('movie_player');
     const video = player && player.querySelector('video');
-    const id = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') || '' : '';
+    const id = shorts ? location.pathname.split('/')[2] || ''
+      : location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') || '' : '';
     if (!player || !video || !id) { watched = ''; return; }
     if (id !== watched) { watched = id; since = Date.now(); started = false; return; }
     if (started) return;
@@ -170,21 +173,24 @@
   //    videos stopped loading and links stopped working". Match only on the same line, and only
   //    on the call site we know about (YouTube's poly for `S.poly.onAbnormalityDetected`).
   const realThen = Promise.prototype.then;
-  const seen = new WeakSet();
+  //    Each callback is looked at once and the answer remembered: it used to be turned into text
+  //    on every call (slow on older Macs, YouTube makes thousands), and a handler it had disarmed
+  //    once was let through every time after that.
+  const verdict = new WeakMap();
+  const isAbnormalityHandler = fn => {
+    let known = verdict.get(fn);
+    if (known === undefined) {
+      const src = Function.prototype.toString.call(fn);
+      known = /^\s*(?:function\s*\(\s*\)\s*\{\s*)?(?:this\.)?onAbnormalityDetected\b/.test(src) ||
+              /^\s*function\s*\(\s*\w+\s*\)\s*\{\s*return\s+this\.onAbnormalityDetected\b/.test(src);
+      verdict.set(fn, known);
+    }
+    return known;
+  };
+  const noop = function () {};
   Promise.prototype.then = new Proxy(realThen, {
     apply(target, self, args) {
-      if (typeof args[0] === 'function') {
-        const src = Function.prototype.toString.call(args[0]);
-        // Tight match: function-source literally starts with the abnormality handler, OR is the
-        // `function (e) { return this.onAbnormalityDetected(e) }` shim. Not just substring.
-        if (/^\s*(?:function\s*\(\s*\)\s*\{\s*)?(?:this\.)?onAbnormalityDetected\b/.test(src) ||
-            /^\s*function\s*\(\s*\w+\s*\)\s*\{\s*return\s+this\.onAbnormalityDetected\b/.test(src)) {
-          if (!seen.has(args[0])) {
-            seen.add(args[0]);
-            args[0] = function () {};
-          }
-        }
-      }
+      if (typeof args[0] === 'function' && isAbnormalityHandler(args[0])) args[0] = noop;
       return Reflect.apply(target, self, args);
     },
   });

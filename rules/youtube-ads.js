@@ -1,4 +1,4 @@
-// Ufolio: YouTube ad blocking. Version: 2026120202
+// Ufolio: YouTube ad blocking. Version: 2026120203
 // Runs on youtube.com only, in Ufolio's own script world (YouTube can't see or change it). Updated weekly and signed;
 // Ufolio refuses a copy that isn't signed with its own key, or that is older than the one it has.
 (() => {
@@ -112,4 +112,26 @@
     (document.head || document.documentElement).appendChild(style);
   };
   if (document.documentElement) addStyle(); else document.addEventListener('DOMContentLoaded', addStyle);
+
+  // 3. YouTube's "Ad blockers are not allowed" pop-up. Hiding it (above) wasn't enough: YouTube
+  //    also pauses the video, puts an invisible backdrop over the page and locks scrolling, so the
+  //    play button did nothing and the page looked frozen. The pop-up and its backdrop are taken
+  //    away, scrolling unlocked, and the video carries on if the pop-up paused it.
+  function clearEnforcement() {
+    const message = document.querySelector('ytd-enforcement-message-view-model');
+    if (!message) return;
+    const dialog = message.closest('tp-yt-paper-dialog');
+    const video = document.querySelector('#movie_player video, .html5-video-player video');
+    (dialog || message).remove();
+    document.querySelectorAll('tp-yt-iron-overlay-backdrop').forEach(b => b.remove());
+    document.body && document.body.style.removeProperty('overflow');
+    document.documentElement.style.removeProperty('overflow');
+    if (video && video.paused && video.currentTime < video.duration - 1) video.play().catch(() => {});
+  }
+  let enforcementQueued = false;
+  new MutationObserver(() => {
+    if (enforcementQueued) return;
+    enforcementQueued = true;
+    setTimeout(() => { enforcementQueued = false; clearEnforcement(); }, 150);
+  }).observe(document.documentElement, { childList: true, subtree: true });
 })();

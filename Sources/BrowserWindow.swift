@@ -220,7 +220,8 @@ struct BrowserWindow: View {
     /// The tab row (in the title bar, beside the window buttons) and the toolbar under it.
     private var topChrome: some View {
         VStack(spacing: 0) {
-            WindowTabBar(model: model, toolbarColor: tint?.toolbar ?? Chrome.toolbar, leadingInset: isFullScreen ? 10 : 80)
+            WindowTabBar(model: model, toolbarColor: tint?.toolbar ?? Chrome.toolbar,
+                         leadingInset: isFullScreen ? 10 : (compact ? 80 : 80 - ToolRail.width + 2))
                 .background(tint?.frame ?? .clear)
             VStack(spacing: 0) {
                     toolbarRow
@@ -250,6 +251,10 @@ struct BrowserWindow: View {
 
     /// Tabs along the top: the tab row in the title bar, the toolbar, then the page.
     private var topLayout: some View {
+        HStack(spacing: 0) {
+        // The tools: a slim rail down the whole left edge, under the window buttons (hidden in
+        // Compact Mode). The tabs, toolbar and page sit to its right.
+        if !compact { ToolRail(model: model).padding(.top, Chrome.tabBarHeight) }
         VStack(spacing: 0) {
             if compact {
                 UpdateGateBanner()
@@ -290,6 +295,7 @@ struct BrowserWindow: View {
             DockArea(model: model)
             }
         }
+        }
         // Compact mode: the tabs and toolbar come back over the page from the top edge.
         .overlay(alignment: .top) {
             if compact {
@@ -306,19 +312,26 @@ struct BrowserWindow: View {
     /// tabs; the page sits beside it as a rounded card.
     private var sideLayout: some View {
         HStack(spacing: 0) {
-            if !compact { sideColumn }
+            if !compact {
+                // The rail starts below the window buttons, which sit at the window's top left.
+                ToolRail(model: model).padding(.top, 34)
+                sideColumn
+            }
             VStack(spacing: 0) {
                 // The top row: bookmarks (if shown), and the ⋯ panel at the top right.
                 HStack(spacing: 0) {
                     if showBookmarkBar { BookmarkBar(model: model) } else { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
-                    HStack(spacing: 1) {
-                        DownloadsButton()
-                        if !model.isPrivate { ExtensionButtons() }
-                        SelectedTab(model: model) { ShieldsButton(tab: $0) }
-                        PrivateWindowButton(isPrivate: model.isPrivate)
-                        MoreMenuButton(model: model)
+                    // The tools live in the rail on the left; in Compact Mode (no rail) they stay here.
+                    if compact {
+                        HStack(spacing: 1) {
+                            DownloadsButton()
+                            if !model.isPrivate { ExtensionButtons() }
+                            SelectedTab(model: model) { ShieldsButton(tab: $0) }
+                            PrivateWindowButton(isPrivate: model.isPrivate)
+                            MoreMenuButton(model: model)
+                        }
+                        .padding(.horizontal, 8)
                     }
-                    .padding(.horizontal, 8)
                 }
                 .frame(height: 34)
                 if showDefaultBanner {
@@ -383,12 +396,15 @@ struct BrowserWindow: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("window")) } action: { addressFrame = $0 }
             }
             .padding(.horizontal, 4)
-            HStack(spacing: 1) {
-                DownloadsButton()
-                if !model.isPrivate { ExtensionButtons() }   // up to three, right beside Hush Guard
-                SelectedTab(model: model) { ShieldsButton(tab: $0) }
-                PrivateWindowButton(isPrivate: model.isPrivate)
-                MoreMenuButton(model: model)
+            // The tools live in the rail on the left; in Compact Mode (no rail) they stay here.
+            if compact {
+                HStack(spacing: 1) {
+                    DownloadsButton()
+                    if !model.isPrivate { ExtensionButtons() }   // up to three, right beside Hush Guard
+                    SelectedTab(model: model) { ShieldsButton(tab: $0) }
+                    PrivateWindowButton(isPrivate: model.isPrivate)
+                    MoreMenuButton(model: model)
+                }
             }
         }
         .padding(.horizontal, 10)
@@ -424,6 +440,7 @@ struct BrowserWindow: View {
 struct MoreMenuButton: View {
     let model: BrowserModel   // only handed to the panel (which watches it while open)
     @State private var showing = false
+    @Environment(\.inToolRail) private var inToolRail
 
     var body: some View {
         Button { showing.toggle() } label: {
@@ -431,7 +448,7 @@ struct MoreMenuButton: View {
         }
         .buttonStyle(.plain)
         .help("More: zoom, print, history, settings and more")
-        .popover(isPresented: $showing, arrowEdge: .bottom) {
+        .popover(isPresented: $showing, arrowEdge: inToolRail ? .trailing : .bottom) {
             MorePanel(model: model) { showing = false }
         }
     }
@@ -735,7 +752,7 @@ enum ToolbarIcon {
 /// macOS as a vector, so it stays perfectly crisp) over a small word, all one size. The shield is
 /// green while Force Field blocks, with its count; Downloads gets a ring as files arrive.
 struct ToolbarTile: View {
-    enum Art: String { case adblock, downloads, stealth, more }
+    enum Art: String { case adblock, downloads, stealth, more, settings }
     let art: Art
     /// Ad blocking switched off for this site: a slashed grey shield, "Allowed".
     var dimmed = false
@@ -749,8 +766,11 @@ struct ToolbarTile: View {
     @State private var hovering = false
     /// The symbol's tiny bump as the pointer arrives (up a point and a half, then back).
     @State private var bumped = false
+    @Environment(\.inToolRail) private var inToolRail
 
     static let size = CGSize(width: 56, height: 32)
+    /// In the rail down the left: a larger symbol in a soft rounded square, its word underneath.
+    static let railSize = CGSize(width: 52, height: 46)
 
     private var symbol: String {
         switch art {
@@ -758,6 +778,7 @@ struct ToolbarTile: View {
         case .downloads: return "arrow.down.circle"
         case .stealth: return "eye.slash"
         case .more: return "ellipsis.circle"
+        case .settings: return "gearshape"
         }
     }
     private var word: String {
@@ -766,6 +787,7 @@ struct ToolbarTile: View {
         case .downloads: return "Downloads"
         case .stealth: return "Stealth"
         case .more: return "More"
+        case .settings: return "Settings"
         }
     }
     private var tint: Color {
@@ -779,9 +801,9 @@ struct ToolbarTile: View {
     private var glow: Color { art == .adblock && !dimmed ? ForceFieldColor.on : .accentColor }
 
     var body: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: inToolRail ? 3 : 1) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .regular))
+                .font(.system(size: inToolRail ? 16 : 15, weight: .regular))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(tint)
                 // Pointed at: a soft glow and a tiny bump (moved, never scaled, so it stays sharp).
@@ -790,6 +812,11 @@ struct ToolbarTile: View {
                 .offset(y: bumped ? -1.5 : 0)
                 .opacity(pressed ? 0.7 : 1)
                 .frame(width: 22, height: 19)
+                .frame(width: inToolRail ? 34 : 22, height: inToolRail ? 27 : 19)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color.primary.opacity(inToolRail && (hovering || pressed) ? (pressed ? 0.13 : 0.08) : 0))
+                )
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
                         Text(count > 99 ? "99+" : "\(count)")
@@ -808,12 +835,13 @@ struct ToolbarTile: View {
                     }
                 }
             Text(word)
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: inToolRail ? 9 : 10, weight: .medium))
                 .foregroundStyle(Color.primary.opacity(hovering || pressed ? 0.85 : 0.6))
                 .lineLimit(1)
                 .fixedSize()
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: inToolRail ? Self.railSize.width : Self.size.width,
+               height: inToolRail ? Self.railSize.height : Self.size.height)
         .contentShape(Rectangle())
         .onHover { inside in
             hovering = inside
@@ -885,6 +913,7 @@ struct ShieldsButton: View {
 
     @State private var pulse = false
     @State private var lastPulse = Date.distantPast
+    @Environment(\.inToolRail) private var inToolRail
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
 
     var body: some View {
@@ -904,7 +933,7 @@ struct ShieldsButton: View {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { pulse = false }
             }
         }
-        .popover(isPresented: $showing, arrowEdge: .bottom) {
+        .popover(isPresented: $showing, arrowEdge: inToolRail ? .trailing : .bottom) {
             ShieldsPanel(tab: tab, shieldsUp: shieldsUp)
         }
     }
@@ -2083,5 +2112,61 @@ extension FocusedValues {
     var browserWindow: BrowserWindowRef? {
         get { self[BrowserWindowKey.self] }
         set { self[BrowserWindowKey.self] = newValue }
+    }
+}
+
+
+/// Whether a view is in the tool rail down the window's left edge (its pop-up panels then open to
+/// the right of it, and its tiles are drawn larger).
+private struct InToolRailKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var inToolRail: Bool {
+        get { self[InToolRailKey.self] }
+        set { self[InToolRailKey.self] = newValue }
+    }
+}
+
+/// The tools, in a slim rail down the window's left edge: Downloads, Force Field, Stealth, your
+/// extensions and More at the top; Settings at the bottom. Each is a symbol with its word under it.
+struct ToolRail: View {
+    let model: BrowserModel
+    static let width: CGFloat = 56
+
+    var body: some View {
+        VStack(spacing: 2) {
+            DownloadsButton()
+            SelectedTab(model: model) { ShieldsButton(tab: $0) }
+            PrivateWindowButton(isPrivate: model.isPrivate)
+            if !model.isPrivate { ExtensionButtons() }
+            MoreMenuButton(model: model)
+            Spacer(minLength: 8)
+            SettingsRailButton()
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .frame(width: Self.width)
+        .frame(maxHeight: .infinity)
+        .environment(\.inToolRail, true)
+    }
+}
+
+/// Settings, at the foot of the tool rail.
+private struct SettingsRailButton: View {
+    @State private var hovering = false
+
+    var body: some View {
+        // Just the gear, as at the foot of Apple-style sidebars (the word shows on hover).
+        Button { SettingsOpener.open() } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 16))
+                .foregroundStyle(hovering ? Color.accentColor : Color.primary.opacity(0.7))
+                .frame(width: 34, height: 30)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
+                .contentShape(Rectangle())
+        }
+            .buttonStyle(.plain)
+            .help("Settings (⌘,)")
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.15), value: hovering)
     }
 }

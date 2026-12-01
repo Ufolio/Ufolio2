@@ -29,6 +29,20 @@ enum VideoCodecs {
         let source = """
         (function () {
           if (!/(^|\\.)(youtube\\.com|youtube-nocookie\\.com)$/.test(location.hostname)) return;
+          // A video that failed to start because of the hidden formats gets them all back (below).
+          try {
+            var off = JSON.parse(sessionStorage.getItem('__ufolioCodecsOff') || 'null');
+            if (off && Date.now() < off.until) return;
+          } catch (e) {}
+          // A video only available in a hidden format (some new uploads) couldn't start at all:
+          // this tab is then told about every format for 30 minutes and the page reloads once.
+          // (On the reload the check above returns first, so it can't happen twice.)
+          if (window.top === window) document.addEventListener('error', function (e) {
+            var v = e.target;
+            if (!v || v.tagName !== 'VIDEO' || !v.error || v.error.code !== 4 || v.currentTime > 1) return;
+            try { sessionStorage.setItem('__ufolioCodecsOff', JSON.stringify({ until: Date.now() + 1800000 })); } catch (err) { return; }
+            location.reload();
+          }, true);
           var soft = /(^|[^a-z0-9])(\(pattern))/i;
           function wrap(owner, name, fallback) {
             var original = owner && owner[name];

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.55.2-beta.1
+
+**A fresh layout**
+- Downloads, Force Field, Stealth, your extensions and More now live in a slim rail down the left of the window, each with its name underneath. Settings sits at the bottom. The tabs and address bar run along the top beside it.
+
+**YouTube fixes**
+- YouTube's "Ad blockers aren't allowed" pop-up no longer leaves the page frozen: the pop-up and the invisible layer it left over the page are removed, and the video carries on.
+- Videos only available in newer formats now play on Macs without the hardware to decode those formats, instead of never starting.
+- YouTube's ad-blocker check is now switched off every time, not just the first, and checking for it costs older Macs far less work.
+- Shorts get the same guarantee as videos: if one ever doesn't start, Force Field steps aside so it plays.
+- A slow start is given a little longer before Force Field steps aside, so it only does so when a video is truly stuck.
+- YouTube fixes now reach Ufolio within 4 hours instead of a day.
+
 ## 0.55.1
 
 **YouTube**
