@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.55.0
+
+**YouTube Shield**
+- Ads no longer sneak in when you open a video from Home, Search or a link.
+- Ads in Shorts are taken out of the feed.
+- Brought in line with uBlock Origin's latest YouTube filters.
+
+**Update channels**
+- Choose Stable or Beta (and Experimental, once the developer area is unlocked) from one picker in Settings › Software Update.
+- Updates now come from Ufolio's new home on GitHub.
+
 ## 0.55.0-beta.1
 
 **YouTube Shield**
