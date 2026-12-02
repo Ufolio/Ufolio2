@@ -178,15 +178,20 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// (X, for one) treat that pause as you pausing, and their player stayed paused when you came
     /// back until you pressed play again.
     func holdMedia() {
-        webView.evaluateJavaScript(Self.markPlaying, in: nil, in: .defaultClient) { _ in }
+        // Only pages with a video or sound are asked (most have neither: it was two messages to
+        // the page on every tab switch).
+        hadMedia = isPlayingAudio || canPictureInPicture
+        if hadMedia { webView.evaluateJavaScript(Self.markPlaying, in: nil, in: .defaultClient) { _ in } }
         webView.setAllMediaPlaybackSuspended(true)
     }
+    private var hadMedia = false
 
     /// Back on this tab: its media carries on, and the videos that were playing as you left
     /// play again (one you had paused yourself stays paused).
     func resumeMedia() {
         webView.setAllMediaPlaybackSuspended(false)
-        webView.evaluateJavaScript(Self.replayMarked, in: nil, in: .defaultClient) { _ in }
+        if hadMedia || canPictureInPicture { webView.evaluateJavaScript(Self.replayMarked, in: nil, in: .defaultClient) { _ in } }
+        hadMedia = false
     }
 
     private static let markPlaying = """
@@ -610,7 +615,13 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         userLoadedURL = url
         dropParked(&parkedForwardStack)   // a new page: Forward no longer leads anywhere
         refreshNavigation()
-        webView.load(URLRequest(url: url))
+        // A file on your Mac may use the pictures and styles beside it, so it can read its folder
+        // (and nothing above it).
+        if url.isFileURL {
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            webView.load(URLRequest(url: url))
+        }
     }
 
     // MARK: Split View drops

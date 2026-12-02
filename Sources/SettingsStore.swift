@@ -39,6 +39,8 @@ enum Prefs {
     static let cookieCleaner = "cookieCleaner"
     /// A playing video pops out into Picture in Picture when you switch tabs (on by default).
     static let autoPictureInPicture = "autoPictureInPicture"
+    /// Also when you switch to another app or minimise the window.
+    static let autoPictureInPictureAway = "autoPictureInPictureAway"
     /// When filling a saved login or card asks for Touch ID or your Mac password ("never" by default).
     static let passwordFillLock = "passwordFillLock"
     static let torrentTools = "torrentTools"
@@ -148,6 +150,7 @@ enum Prefs {
         sortDownloads: false,
         cookieCleaner: false,
         autoPictureInPicture: true,
+        autoPictureInPictureAway: true,
         passwordFillLock: "never",
         torrentTools: false,
         torrentApp: "",

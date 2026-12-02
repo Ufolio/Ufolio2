@@ -364,6 +364,29 @@ struct ShelfButton: View {
     }
 }
 
+extension ShelfThumbnail {
+    /// Addresses on this Mac or the local network (localhost, 10/8, 172.16/12, 192.168/16,
+    /// link-local, IPv6 private ranges and .local names).
+    static func isLocal(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return true }
+        if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".local") || host.hasSuffix(".lan")
+            || host.hasSuffix(".home") || host.hasSuffix(".internal") || !host.contains(".") && !host.contains(":") { return true }
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        if parts.count == 4 {
+            switch (parts[0], parts[1]) {
+            case (10, _), (127, _), (0, _), (169, 254), (192, 168): return true
+            case (172, let b) where (16...31).contains(b): return true
+            case (100, let b) where (64...127).contains(b): return true   // carrier-grade NAT
+            default: return false
+            }
+        }
+        if host.contains(":") {   // IPv6
+            return host == "::1" || host.hasPrefix("fc") || host.hasPrefix("fd") || host.hasPrefix("fe80")
+        }
+        return false
+    }
+}
+
 /// A picture card's image, decoded only at thumbnail size (at most 600 pixels): a large photo
 /// decoded at full size can take hundreds of megabytes. Downloads over 20 MB are skipped, and
 /// thumbnails are kept in a small cache that macOS empties when memory runs short.
@@ -387,6 +410,9 @@ private struct ShelfThumbnail: View {
         }
         .task(id: url) {
             if let cached = Self.cache.object(forKey: url as NSURL) { image = cached; return }
+            // Never your own network: a page could offer a "picture" at your router's address, and
+            // Ufolio itself (not the page) would have asked for it every time the Shelf showed it.
+            guard !Self.isLocal(url) else { return }
             var request = URLRequest(url: url, timeoutInterval: 20)
             request.setValue("image/*", forHTTPHeaderField: "Accept")
             guard let (data, response) = try? await URLSession.shared.data(for: request),

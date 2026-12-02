@@ -320,11 +320,21 @@ private struct RemoteWallpaperThumb: View {
     let selected: Bool
     let choose: () -> Void
 
+    /// Decoded once (Appearance redraws often, and each thumbnail used to be read from disk and
+    /// decoded every time).
+    @MainActor private static var cache: [String: NSImage] = [:]
+    @MainActor static func thumbnail(_ w: WallpaperPack.Wallpaper) -> NSImage? {
+        if let known = cache[w.thumbSHA256] { return known }
+        let image = NSImage(contentsOf: WallpaperPack.shared.thumbnailURL(w))
+        if let image { cache[w.thumbSHA256] = image }
+        return image
+    }
+
     var body: some View {
         Button(action: choose) {
             VStack(spacing: 5) {
                 Group {
-                    if let image = NSImage(contentsOf: WallpaperPack.shared.thumbnailURL(wallpaper)) {
+                    if let image = Self.thumbnail(wallpaper) {
                         Image(nsImage: image).resizable().scaledToFill()
                     } else {
                         Color.primary.opacity(0.06)

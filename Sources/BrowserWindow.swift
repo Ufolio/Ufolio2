@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import WebKit
 
 /// The whole window: toolbar, tab strip, bookmarks bar and page.
@@ -19,6 +20,8 @@ struct BrowserWindow: View {
     /// Where the address bar is, so its suggestions line up underneath it.
     @State private var addressFrame: CGRect = .zero
     @State private var showWelcome = false
+    /// The window's own title (Window menu, Mission Control, VoiceOver): follows the tab in front.
+    @State private var windowTitle = "Ufolio"
     @State private var showDefaultBanner = false
     @State private var whatsNew: ReleaseNotes.Version?
 
@@ -169,7 +172,9 @@ struct BrowserWindow: View {
         // Links opened from other apps (when Hush is the default browser) arrive here.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         .onOpenURL { url in
-            guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
+            // Web addresses, and files opened with Ufolio (Open With, or dropped on its Dock icon):
+            // a file used to be ignored, leaving an empty New Tab window.
+            guard let scheme = url.scheme?.lowercased(), ["http", "https", "file"].contains(scheme) else { return }
             if let tab = model.selectedTab, tab.isBlank {
                 tab.load(url)
             } else {
@@ -215,8 +220,22 @@ struct BrowserWindow: View {
         // the menus show (Split View, and the profile whose bookmarks they list): with the whole
         // model, every change in the window (tabs, dialogs…) rebuilt the entire menu bar.
         .focusedSceneValue(\.browserWindow, BrowserWindowRef(model: model, splitOpen: model.splitPair != nil, profile: model.profileID))
-        .navigationTitle(model.selectedTab?.displayTitle ?? "Ufolio")
+        // The window only redraws when its tabs change, not when a page's title does, so the
+        // title used to stay at "New Tab" (or the page before) in the Window menu and Mission Control.
+        .navigationTitle(windowTitle)
+        .onReceive(titleChanges) { windowTitle = $0 }
         .frame(minWidth: 640, minHeight: 420)
+    }
+
+    /// The front tab's title as it changes (read on the next turn of the run loop, once the new
+    /// title and address are in place).
+    private var titleChanges: AnyPublisher<String, Never> {
+        guard let tab = model.selectedTab else { return Just("Ufolio").eraseToAnyPublisher() }
+        return tab.$title.combineLatest(tab.$url)
+            .receive(on: RunLoop.main)
+            .map { [weak tab] _ in tab?.displayTitle ?? "Ufolio" }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
     }
 
     /// The tab row (in the title bar, beside the window buttons) and the toolbar under it.
@@ -941,11 +960,10 @@ struct ShieldsPanel: View {
         // Laid out like a dashboard: the site and its switch, the illustration with this page's count,
         // three readings, the last 24 hours, what was blocked here, then this site's own settings.
         VStack(spacing: 10) {
-            // The site's card sits over the top of the illustration, which shows through it slightly.
-            ZStack(alignment: .top) {
-                heroTile.padding(.top, 12)
-                siteRow
-            }
+            // The site's card above the illustration, which has its own space: nothing over it,
+            // nothing cut off.
+            siteRow
+            heroTile
             if shieldsUp { statTiles }
             dayChart
             if shieldsUp, !tab.blockedSites.isEmpty { blockedList }
@@ -964,7 +982,8 @@ struct ShieldsPanel: View {
             // No box: the animation floats on the frosted panel, over a soft night glow that's
             // deepest behind the saucer and fades to nothing well before the edges.
             GuardIllustration(on: shieldsUp, blocked: tab.blockedOnPage)
-                .frame(height: 132)
+                .frame(height: 170)
+                .padding(.vertical, 6)
                 .background {
                     ZStack {
                         // Night: a deep haze. Day: a soft dusk violet, so the panel stays light.
@@ -1106,9 +1125,7 @@ struct ShieldsPanel: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        // Lightly frosted: the illustration behind stays faintly visible.
-        .background(.ultraThinMaterial.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .guardCard()
     }
 
     /// "What was blocked": the companies behind this page's blocked ads and trackers.

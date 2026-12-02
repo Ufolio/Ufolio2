@@ -139,60 +139,73 @@ final class PageTranslator: ObservableObject {
     /// Called by the translation session with permission to translate (after any language
     /// download the system asks you about).
     func run(_ session: TranslationSession) async {
-        guard let tab = pendingTab, tab.translation == .translating else { return }
+        guard let first = pendingTab, first.translation == .translating else { return }
         pendingTab = nil
+        // The first pass holds the tab; the watching that follows only remembers which tab it was
+        // (a closed, translated tab used to be kept alive by it, page and all, for good).
+        guard let watch = await translatePage(first, session) else { return }
+        await keepTranslating(watch, session)
+    }
+
+    /// The whole page, in batches from the top. Returns what to keep watching, or nil.
+    private func translatePage(_ tab: BrowserTab, _ session: TranslationSession) async -> (id: UUID, model: WeakModel, page: URL?)? {
         do {
             guard let texts = try await tab.webView.callAsyncJavaScript(Self.collectScript, arguments: ["limit": 4000],
                                                                          in: nil, contentWorld: .defaultClient) as? [String],
                   !texts.isEmpty else {
                 tab.setTranslation(.failed("There’s no text to translate on this page."), language: tab.pageLanguage)
-                return
+                return nil
             }
             try await session.prepareTranslation()
             // In batches from the top of the page, so what you're looking at changes first.
             var start = 0
             while start < texts.count {
-                guard tab.translation == .translating else { return }   // navigated away or cancelled
+                guard tab.translation == .translating else { return nil }   // navigated away or cancelled
                 let end = min(start + 150, texts.count)
-                let requests = (start..<end).map {
-                    TranslationSession.Request(sourceText: texts[$0], clientIdentifier: String($0))
-                }
-                let responses = try await session.translations(from: requests)
-                var updates: [String: String] = [:]
-                for response in responses {
-                    if let id = response.clientIdentifier { updates[id] = response.targetText }
-                }
-                _ = try await tab.webView.callAsyncJavaScript(Self.applyScript, arguments: ["updates": updates],
-                                                              in: nil, contentWorld: .defaultClient)
+                try await apply(Array(texts[start..<end]), from: start, in: tab, session)
                 start = end
             }
             tab.setTranslation(.translated, language: tab.pageLanguage)
-            // Text the page adds later (more results, comments, the next screenful) is translated
-            // too: it used to stay in the original language. Checked every 1.5 s, only once the
-            // page has changed, while the page stays translated in the tab you're looking at.
-            let page = tab.url
-            while !Task.isCancelled, tab.translation == .translated, tab.url == page {
-                try await Task.sleep(nanoseconds: 1_500_000_000)
-                guard tab.model?.selectedTab === tab, tab.translation == .translated, tab.url == page else { continue }
-                guard let added = try await tab.webView.callAsyncJavaScript(Self.collectNewScript, arguments: ["limit": 600],
-                                                                             in: nil, contentWorld: .defaultClient) as? [String: Any],
-                      let base = added["start"] as? Int, let fresh = added["texts"] as? [String], !fresh.isEmpty else { continue }
-                let requests = fresh.indices.map {
-                    TranslationSession.Request(sourceText: fresh[$0], clientIdentifier: String(base + $0))
-                }
-                let responses = try await session.translations(from: requests)
-                var updates: [String: String] = [:]
-                for response in responses {
-                    if let id = response.clientIdentifier { updates[id] = response.targetText }
-                }
-                _ = try await tab.webView.callAsyncJavaScript(Self.applyScript, arguments: ["updates": updates],
-                                                              in: nil, contentWorld: .defaultClient)
-            }
+            return (tab.id, WeakModel(tab.model), tab.url)
         } catch is CancellationError {
-            // Another page's translation took over the session: this one stays as translated so far.
+            return nil   // another page's translation took over the session
         } catch {
             tab.setTranslation(.failed("Ufolio couldn’t translate this page."), language: tab.pageLanguage)
+            return nil
         }
+    }
+
+    /// Text the page adds later (more results, comments, the next screenful) is translated too:
+    /// checked every 1.5 s, only once the page has changed, while it stays translated in the tab
+    /// you're looking at. Stops when the tab closes or moves on.
+    private func keepTranslating(_ watch: (id: UUID, model: WeakModel, page: URL?), _ session: TranslationSession) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let model = watch.model.value, let tab = model.tabs.first(where: { $0.id == watch.id }),
+                  tab.translation == .translated, tab.url == watch.page else { return }
+            guard model.selectedTab === tab else { continue }
+            guard let added = try? await tab.webView.callAsyncJavaScript(Self.collectNewScript, arguments: ["limit": 600],
+                                                                          in: nil, contentWorld: .defaultClient) as? [String: Any],
+                  let base = added["start"] as? Int, let fresh = added["texts"] as? [String], !fresh.isEmpty else { continue }
+            do { try await apply(fresh, from: base, in: tab, session) } catch { return }
+        }
+    }
+
+    private func apply(_ texts: [String], from base: Int, in tab: BrowserTab, _ session: TranslationSession) async throws {
+        let requests = texts.indices.map { TranslationSession.Request(sourceText: texts[$0], clientIdentifier: String(base + $0)) }
+        let responses = try await session.translations(from: requests)
+        var updates: [String: String] = [:]
+        for response in responses {
+            if let id = response.clientIdentifier { updates[id] = response.targetText }
+        }
+        _ = try await tab.webView.callAsyncJavaScript(Self.applyScript, arguments: ["updates": updates],
+                                                      in: nil, contentWorld: .defaultClient)
+    }
+
+    /// A window, held weakly (closing it ends the watching too).
+    final class WeakModel {
+        weak var value: BrowserModel?
+        init(_ value: BrowserModel?) { self.value = value }
     }
 
     // Runs in Hush's own script world: the page can't see or tamper with it. Text is only
@@ -236,6 +249,8 @@ final class PageTranslator: ObservableObject {
       }
       return true;
     }
+    // At most 20,000 pieces of text per page: an endless feed used to grow this list for good.
+    if (s.nodes.length >= 20000) { s.observer.disconnect(); return { start: s.nodes.length, texts: [] }; }
     const start = s.nodes.length, texts = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let n;

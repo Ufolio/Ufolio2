@@ -719,6 +719,7 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.showBookmarkBar) private var bookmarkBar = true
     @AppStorage(Prefs.tabPreviews) private var tabPreviews = true
     @AppStorage(Prefs.autoPictureInPicture) private var autoPiP = true
+    @AppStorage(Prefs.autoPictureInPictureAway) private var autoPiPAway = true
     @AppStorage(Prefs.showFullAddress) private var fullAddress = false
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
     @AppStorage(Prefs.defaultZoom) private var zoom = 1.0
@@ -803,6 +804,8 @@ struct AppearanceSettings: View {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
                 Toggle("Show a preview when you hover a tab", isOn: $tabPreviews)
                 Toggle("Pop playing videos out into Picture in Picture when you switch tabs", isOn: $autoPiP)
+                Toggle("…and when you switch to another app or minimise the window", isOn: $autoPiPAway)
+                    .disabled(!autoPiP)
                 Toggle("Show full website address", isOn: $fullAddress)
             } header: { SectionTitle("Toolbar and tabs") }
 

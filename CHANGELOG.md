@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.57.0-beta.7
+
+**Picture in Picture and background play**
+- A Picture in Picture button appears in the address bar whenever a page has a video that can float (⌥⌘P works too).
+- A playing video now floats when you switch to another app or minimise the window, and goes back into its tab when you return. Turn it off in Settings › Appearance.
+- Videos with sound keep playing while the window is minimised or behind other apps.
+
+**Force Field**
+- The Force Field panel is taller, so the saucer illustration has room of its own, with nothing on top of it and nothing cut off.
+
+**Stability and smoothness**
+- Closing a translated tab now frees all of its memory (it used to stay held until Ufolio quit).
+- Instant Translate no longer slows down very large pages: it stops looking for new text after a sensible limit.
+- Pages without any video or audio skip the media checks when you switch tabs.
+- Wallpaper thumbnails in Settings are decoded once instead of on every redraw.
+
+**Fixes**
+- Opening a web page file with Ufolio (Open With, or dropping it on the Dock icon) now shows it. It used to open an empty New Tab window. HTML, XHTML, SVG and PDF files can now be opened with Ufolio.
+- The window's title in the Window menu, Mission Control and VoiceOver follows the page you're on (it could stay on "New Tab").
+
+**Security**
+- The Shelf never fetches link previews from your local network (your router, printer or other devices at home), so a page can't use it to probe them.
+
 ## 0.57.0-beta.6
 
 **NASA wallpapers**

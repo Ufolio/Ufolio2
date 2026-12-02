@@ -98,6 +98,7 @@ struct AddressBar: View {
             if tab.url != nil && !isEditing {
                 ReaderButton(tab: tab)
                 TranslateButton(tab: tab)
+                if tab.canPictureInPicture { PiPAddressButton(tab: tab) }
                 Button { model.toggleBookmarkForSelectedTab() } label: {
                     Image(systemName: isBookmarked ? "star.fill" : "star")
                         .font(.system(size: 11, weight: .semibold))
