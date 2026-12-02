@@ -303,6 +303,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
             guard let self else { return }
             ElementZapper.shared.start(in: self)
         }
+        // The Shelf: never in Stealth windows (what you collect is kept on your Mac).
+        (view as? HushWebView)?.onShelved = isPrivate ? nil : { [weak self] what in
+            self?.model?.notices.shelved(what)
+        }
         (view as? HushWebView)?.onSplitDrag = { [weak self] phase, info in
             self?.handleSplitDrag(phase, info) ?? false
         }
@@ -413,12 +417,20 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// Decoded once: the preview card redraws whenever the tab changes (title, progress…), and the
     /// picture used to be decoded again, on the main thread, every time.
     var previewImage: NSImage? {
-        if previewData == nil { return snapshot }   // the sleeping picture, itself decoded once
+        // A sleeping tab's picture is full-size: decoded just for the preview, never kept.
+        if previewData == nil { return decodedSnapshot ?? snapshotData.flatMap(NSImage.init(data:)) }
         if let decodedPreview { return decodedPreview }
         decodedPreview = previewData.flatMap(NSImage.init(data:))
         return decodedPreview
     }
     private var decodedPreview: NSImage?
+
+    /// Lets go of decoded pictures (the compressed ones stay, and decode again when needed):
+    /// as you leave a tab, and when memory runs short.
+    func releaseDecodedPictures() {
+        decodedSnapshot = nil
+        decodedPreview = nil
+    }
     /// Decoded once (the page area redraws many times while a tab wakes up).
     private var decodedSnapshot: NSImage?
     var snapshot: NSImage? {
@@ -1619,6 +1631,7 @@ final class HushWebView: WKWebView {
                 menu.insertItem(preview, at: index)
             }
         }
+        addShelfItems(to: menu, event: event)
         guard onHideElements != nil, url != nil else { return }
         menu.addItem(.separator())
         if WebKitExtras.canPictureInPicture(self) {
@@ -1631,6 +1644,80 @@ final class HushWebView: WKWebView {
         item.target = self
         item.image = NSImage(systemSymbolName: "eye.slash", accessibilityDescription: nil)
         menu.addItem(item)
+    }
+
+    // MARK: Shelf (Link Collector)
+
+    /// Set for tabs that may add to the Shelf (not Stealth): called with what was added.
+    var onShelved: ((String) -> Void)?
+    /// Where the menu was opened, in the page's own coordinates (to find what was clicked).
+    private var menuPoint: CGPoint = .zero
+
+    /// "Add Link / Image / Selection to Shelf", matched to what WebKit's own menu offers for the
+    /// spot clicked (its items say whether it's a link, a picture or selected text).
+    private func addShelfItems(to menu: NSMenu, event: NSEvent) {
+        guard onShelved != nil, Prefs.bool(Prefs.shelfEnabled), let page = url,
+              page.scheme?.lowercased().hasPrefix("http") == true else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        let y = isFlipped ? point.y : bounds.height - point.y
+        let scale = max(0.1, pageZoom * magnification)
+        menuPoint = CGPoint(x: point.x / scale, y: y / scale)
+        let ids = Set(menu.items.compactMap { $0.identifier?.rawValue })
+        var choices: [(kind: String, title: String)] = []
+        if ids.contains("WKMenuItemIdentifierCopyLink") { choices.append(("link", "Add Link to Shelf")) }
+        if ids.contains("WKMenuItemIdentifierCopyImage") { choices.append(("image", "Add Image to Shelf")) }
+        if ids.contains("WKMenuItemIdentifierCopy") { choices.append(("quote", "Add Selection to Shelf")) }
+        if choices.isEmpty { choices.append(("page", "Add Page to Shelf")) }
+        menu.addItem(.separator())
+        for choice in choices {
+            let item = NSMenuItem(title: choice.title, action: #selector(addToShelf(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.kind
+            item.image = NSImage(systemSymbolName: "tray.and.arrow.down", accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+    }
+
+    private static let shelfScript = """
+    const el = document.elementFromPoint(x, y);
+    if (kind === 'link') {
+      const a = el && el.closest('a[href]');
+      return a ? { url: a.href, title: (a.innerText || a.title || a.getAttribute('aria-label') || '').trim() } : null;
+    }
+    if (kind === 'image') {
+      let img = el && (el.tagName === 'IMG' ? el : el.closest('picture') ? el.closest('picture').querySelector('img') : null);
+      if (!img && el && el.querySelector) img = el.querySelector('img');
+      return img ? { url: img.currentSrc || img.src, title: img.alt || img.title || '' } : null;
+    }
+    return { text: String(window.getSelection() || '') };
+    """
+
+    @objc private func addToShelf(_ sender: NSMenuItem) {
+        guard let kind = sender.representedObject as? String, let page = url else { return }
+        let pageTitle = title
+        if kind == "page" {
+            Shelf.shared.addLink(page, title: pageTitle ?? "", from: nil, pageTitle: nil)
+            onShelved?("Page")
+            return
+        }
+        callAsyncJavaScript(Self.shelfScript, arguments: ["x": menuPoint.x, "y": menuPoint.y, "kind": kind],
+                            in: nil, in: .defaultClient) { [weak self] result in
+            guard case .success(let value) = result, let found = value as? [String: Any] else { return }
+            switch kind {
+            case "link":
+                guard let link = (found["url"] as? String).flatMap(URL.init(string:)) else { return }
+                Shelf.shared.addLink(link, title: found["title"] as? String ?? "", from: page, pageTitle: pageTitle)
+                self?.onShelved?("Link")
+            case "image":
+                guard let image = (found["url"] as? String).flatMap(URL.init(string:)) else { return }
+                Shelf.shared.addImage(image, title: found["title"] as? String ?? "", from: page, pageTitle: pageTitle)
+                self?.onShelved?("Image")
+            default:
+                guard let text = found["text"] as? String, !text.isEmpty else { return }
+                Shelf.shared.addQuote(text, from: page, pageTitle: pageTitle)
+                self?.onShelved?("Quote")
+            }
+        }
     }
 
     /// The next tab this page opens stays in the background (set just before WebKit opens it).

@@ -23,8 +23,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// Words that find this section in the Settings search.
     var keywords: String {
         switch self {
-        case .general: return "default browser homepage startup new tab window search engine suggestions history import downloads safe files favourites"
-        case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page background wallpaper photo picture daily desktop motion animation zoom bookmarks bar tab bar address"
+        case .general: return "default browser homepage startup new tab window search engine suggestions history import downloads safe files favourites translate translation language"
+        case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page background wallpaper photo picture daily desktop motion animation zoom bookmarks bar tab bar address shelf link collector collect links quotes"
         case .spaces: return "spaces profiles workspaces work personal accounts sign in cookies separate containers"
         case .performance: return "performance speed fast power battery saver eco carbon energy green memory ram tab sleep graphics 120hz smooth frame rate video pause"
         case .adBlocker: return "blocking mode strict standard off ads ad blocker trackers block filter list easylist cookie banners collapse zapper hidden elements counter statistics"
@@ -493,6 +493,7 @@ private struct RememberedPermissions: View {
 // MARK: - General
 
 private struct GeneralSettings: View {
+    @AppStorage(Prefs.translateAutomatically) private var translateAutomatically = true
     @AppStorage(Prefs.searchEngine) private var engine = SearchEngine.google.rawValue
     @AppStorage(Prefs.searchSuggestions) private var suggestions = true
     @AppStorage(Prefs.launchBehavior) private var launch = LaunchBehavior.startPage.rawValue
@@ -618,6 +619,15 @@ private struct GeneralSettings: View {
                                 isOn: $openSafeFiles)
             } header: { SectionTitle("Downloads") }
 
+            Section {
+                DescribedToggle(title: "Translate pages automatically",
+                                detail: "Pages in another language are translated into \(PageTranslator.name(of: PageTranslator.target)) as they load, including text they add later. Only for languages already downloaded to this Mac; for others, use the translate button in the address bar.",
+                                isOn: $translateAutomatically)
+            } header: { SectionTitle("Translation") } footer: {
+                Text("Translation happens on your Mac: pages are never sent anywhere. The translate button’s menu lets you skip a language or a site.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .formStyle(SafariFormStyle())
         .onAppear {
@@ -656,6 +666,7 @@ private struct GeneralSettings: View {
 // MARK: - Appearance
 
 struct AppearanceSettings: View {
+    @AppStorage(Prefs.shelfEnabled) private var shelfEnabled = true
     @AppStorage(Prefs.appearance) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(Prefs.tabLayout) private var tabLayout = TabLayout.top.rawValue
     @AppStorage(Prefs.accent) private var accent = AccentChoice.system.rawValue
@@ -743,6 +754,12 @@ struct AppearanceSettings: View {
                                 detail: "Headlines from publishers you choose, fetched privately by Ufolio. Customise topics from the start page.",
                                 isOn: $startNews)
             } header: { SectionTitle("Start page") }
+
+            Section {
+                DescribedToggle(title: "Show the Shelf in the toolbar",
+                                detail: "Collect links, pictures and quotes from any page: right-click them and choose Add to Shelf, or drag them onto the Shelf.",
+                                isOn: $shelfEnabled)
+            } header: { SectionTitle("Shelf") }
 
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)

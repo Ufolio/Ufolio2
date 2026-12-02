@@ -21,6 +21,11 @@ final class BrowserModel: NSObject, ObservableObject {
             // took a snapshot every time.
             if let old, old !== selectedTab, !stillVisible { old.capturePreview() }
             selectedTab?.wakeIfNeeded()
+            // Instant Translate, for a tab opened in the background. A tab left behind lets go of its
+            // decoded pictures (a sleeping tab's full-size picture stayed in memory for good).
+            let shown = selectedTab
+            MainActor.assumeIsolated { PageTranslator.shared.autoTranslateIfWanted(shown) }
+            if let old, old !== selectedTab { old.releaseDecodedPictures() }
             // Silent video and animations in a tab you can't see are always paused (they only cost
             // memory, graphics and battery); sound keeps playing unless you've asked otherwise.
             // A video playing in the tab you leave pops out into Picture in Picture (Settings ›
@@ -376,6 +381,9 @@ final class BrowserModel: NSObject, ObservableObject {
         }
     }
     let sidebar = SidebarState()
+    /// The Shelf (Link Collector) is showing at the page's right edge.
+    @Published var shelfOpen = false
+
     var sidebarOpen: Bool {
         get { sidebar.open }
         set { if sidebar.open != newValue { sidebar.open = newValue } }

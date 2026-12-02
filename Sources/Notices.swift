@@ -45,6 +45,13 @@ final class NoticeCenter: ObservableObject {
                     long: true))
     }
 
+    /// Something was added to the Shelf from a page's right-click menu (always shown: it's your
+    /// own action being confirmed).
+    func shelved(_ what: String) {
+        post(Notice(symbol: "tray.and.arrow.down.fill", colors: Self.blue, title: "Added to Shelf",
+                    detail: "\(what) saved. Open the Shelf from the toolbar to see everything you’ve collected."))
+    }
+
     /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes).
     func instant() {
         guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > 600 else { return }

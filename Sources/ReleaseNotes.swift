@@ -187,7 +187,8 @@ struct WhatsNewView: View {
             HStack {
                 Button("See All Updates") {
                     onDone()
-                    SettingsOpener.open(tab: .updates)
+                    // Every version's notes are on the website now (the timeline left Settings).
+                    NSWorkspace.shared.open(URL(string: "https://ufoliobrowser.com/releases/")!)
                 }
                 .buttonStyle(.link)
                 Spacer()

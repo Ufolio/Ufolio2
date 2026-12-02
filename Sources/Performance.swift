@@ -123,7 +123,10 @@ final class PerformanceCenter: ObservableObject {
             Task { await FaviconCache.shared.purgeMemory(); await NewsImages.shared.purgeMemory() }
             Speed.releaseCachedProcesses()
             Preloader.discard()
-            for model in BrowserModel.all.allObjects { model.tabs.forEach { $0.dropParkedPages() }; model.releaseHiddenDocks() }
+            for model in BrowserModel.all.allObjects {
+                model.tabs.forEach { $0.dropParkedPages(); if $0 !== model.selectedTab { $0.releaseDecodedPictures() } }
+                model.releaseHiddenDocks()
+            }
             MainActor.assumeIsolated {
                 CacheWarmer.stop()                   // no pages loaded ahead while memory is short
                 SettingsWindow.releaseNow()          // rebuilt next time you open Settings

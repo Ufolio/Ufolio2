@@ -27,6 +27,12 @@ enum Prefs {
     static let preloadPages = "preloadPages"
     /// A small picture of the page when you hover a tab.
     static let tabPreviews = "tabPreviews"
+    /// Instant Translate: pages in another language translate as they load (languages already on this Mac).
+    static let translateAutomatically = "translateAutomatically"
+    static let translateNeverLanguages = "translate.neverLanguages"
+    static let translateNeverSites = "translate.neverSites"
+    /// Link Collector: the shelf of links, pictures and quotes.
+    static let shelfEnabled = "shelfEnabled"
     /// Downloads sorted into Images, Documents, Videos… folders (off by default).
     static let sortDownloads = "sortDownloads"
     /// Deletes old sites' cookies and data after 30 days unused (off by default).
@@ -136,6 +142,8 @@ enum Prefs {
         clearCacheOnQuit: true,
         preloadPages: true,
         tabPreviews: true,
+        translateAutomatically: true,
+        shelfEnabled: true,
         sortDownloads: false,
         cookieCleaner: false,
         autoPictureInPicture: true,

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.57.0-beta.1
+
+**Shelf: collect links, pictures and quotes**
+- Right-click a link, picture or selected text and choose Add to Shelf, or drag them onto the Shelf. The tray button in the toolbar opens it.
+- A quote opens its page right at that passage, highlighted.
+- Drag things back out into other apps, open every link at once, copy everything as Markdown, export it as a file or share it.
+- Kept on your Mac, and never offered in Stealth windows. Switch it off in Settings › Appearance.
+
+**Instant Translate**
+- Pages in another language now translate as they load, including text they add as you scroll. Only for languages already downloaded to your Mac, and all on your Mac.
+- The translate button's menu lets you never translate a language or a site. Switch it off in Settings › General › Translation.
+
+**Lighter on memory**
+- Tabs you leave let go of their decoded pictures, and so does every background tab when memory runs short. A sleeping tab's full-size picture used to stay in memory for good.
+- Shelf pictures are only ever decoded at thumbnail size.
+
+**Tidier**
+- "See All Updates" opens the release notes on ufoliobrowser.com.
+
 ## 0.56.0-beta.2
 
 **Videos keep playing**

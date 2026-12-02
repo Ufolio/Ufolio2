@@ -285,6 +285,7 @@ struct BrowserWindow: View {
             .environment(\.pageCornerRadius, 0)
             // Bookmarks & History (⇧⌘L) slides in over the page's edge, so the page never resizes.
             .overlay(alignment: .leading) { SidebarSlot(model: model) }
+            .overlay(alignment: .trailing) { shelfSlot }
             .overlay { LinkPreviewOverlay(model: model) }
             .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
             DockArea(model: model)
@@ -315,6 +316,7 @@ struct BrowserWindow: View {
                     HStack(spacing: 2) {
                         DownloadsButton()
                         if !model.isPrivate { ExtensionButtons() }
+                        ShelfButton(model: model)
                         MoreMenuButton(model: model)
                     }
                     .padding(.horizontal, 8)
@@ -340,6 +342,7 @@ struct BrowserWindow: View {
                     }
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false))
                     .overlay(alignment: .leading) { SidebarSlot(model: model) }
+                    .overlay(alignment: .trailing) { shelfSlot }
                     .overlay { LinkPreviewOverlay(model: model) }
                     .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
                     DockArea(model: model)
@@ -358,6 +361,14 @@ struct BrowserWindow: View {
                         .shadow(color: .black.opacity(0.18), radius: 14, x: 5)
                 }
             }
+        }
+    }
+
+    /// The Shelf, sliding in over the page's right edge (the page never resizes).
+    @ViewBuilder private var shelfSlot: some View {
+        if model.shelfOpen && !model.isPrivate {
+            ShelfPanel(model: model)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
         }
     }
 
@@ -386,6 +397,7 @@ struct BrowserWindow: View {
             HStack(spacing: 2) {
                 DownloadsButton()
                 if !model.isPrivate { ExtensionButtons() }   // up to three
+                ShelfButton(model: model)
                 MoreMenuButton(model: model)
             }
         }
@@ -453,6 +465,7 @@ private struct MorePanel: View {
             group {
                 row("clock.arrow.circlepath", "History", .history, chevron: true) { openWindow(id: "history") }
                 row("book", "Bookmarks", .sidebar, chevron: true) { model.sidebarOpen = true }
+                if !model.isPrivate { row("tray.full", "Shelf") { withAnimation(.snappy(duration: 0.22)) { model.shelfOpen = true } } }
                 row("arrow.down.circle", "Downloads") { NSWorkspace.shared.open(Downloads.folder) }
                 row("key", "Passwords") { SettingsOpener.open(tab: .passwords) }
                 row("puzzlepiece.extension", "Extensions & Themes") { SettingsOpener.open(tab: .extensions) }
@@ -733,7 +746,7 @@ enum ToolbarIcon {
 /// macOS as a vector, so it stays perfectly crisp) over a small word, all one size. The shield is
 /// green while Force Field blocks, with its count; Downloads gets a ring as files arrive.
 struct ToolbarTile: View {
-    enum Art: String { case downloads, more }
+    enum Art: String { case downloads, more, shelf, shelfFull }
     let art: Art
     var pressed = false
     /// Downloads: something is downloading (the symbol takes the accent colour).
@@ -742,8 +755,21 @@ struct ToolbarTile: View {
 
     static let size = CGSize(width: 28, height: 26)
 
-    private var symbol: String { art == .downloads ? "arrow.down.circle" : "ellipsis.circle" }
-    private var word: String { art == .downloads ? "Downloads" : "More" }
+    private var symbol: String {
+        switch art {
+        case .downloads: return "arrow.down.circle"
+        case .more: return "ellipsis.circle"
+        case .shelf: return "tray"
+        case .shelfFull: return "tray.full"
+        }
+    }
+    private var word: String {
+        switch art {
+        case .downloads: return "Downloads"
+        case .more: return "More"
+        case .shelf, .shelfFull: return "Shelf"
+        }
+    }
     private var tint: Color {
         if art == .downloads && glowing { return .accentColor }
         return Color.primary.opacity(hovering || pressed ? 0.9 : 0.7)

@@ -74,7 +74,41 @@ final class PageTranslator: ObservableObject {
             guard tab.url == page else { return }
             guard status != .unsupported else { tab.setTranslation(.none, language: nil); return }
             tab.setTranslation(.available, language: language)
+            if status == .installed { installed.insert(code.identifier) }
+            autoTranslateIfWanted(tab)
         }
+    }
+
+    // MARK: Instant Translate
+
+    /// Languages whose translation is already on this Mac (translating them needs no download).
+    private var installed: Set<String> = []
+
+    /// Translates the page straight away if Instant Translate is on, the language is already on
+    /// this Mac (otherwise macOS would ask about downloading it in the middle of browsing), and
+    /// neither the language nor the site is one you said never to translate. Only for the tab
+    /// you're looking at: a background tab translates when you switch to it.
+    func autoTranslateIfWanted(_ tab: BrowserTab?) {
+        guard let tab, tab.translation == .available, Prefs.bool(Prefs.translateAutomatically), tab.model?.selectedTab === tab,
+              let code = tab.pageLanguage?.languageCode?.identifier, installed.contains(code),
+              !Self.neverLanguages.contains(code), !Self.isNeverSite(tab.url?.host) else { return }
+        translate(tab)
+    }
+
+    static var neverLanguages: Set<String> { Set(UserDefaults.standard.stringArray(forKey: Prefs.translateNeverLanguages) ?? []) }
+    static func isNeverSite(_ host: String?) -> Bool {
+        guard let host else { return false }
+        return (UserDefaults.standard.stringArray(forKey: Prefs.translateNeverSites) ?? []).contains(Domains.site(host))
+    }
+    static func setNever(language code: String, _ never: Bool) {
+        var all = neverLanguages
+        if never { all.insert(code) } else { all.remove(code) }
+        UserDefaults.standard.set(all.sorted(), forKey: Prefs.translateNeverLanguages)
+    }
+    static func setNever(site host: String, _ never: Bool) {
+        var all = Set(UserDefaults.standard.stringArray(forKey: Prefs.translateNeverSites) ?? [])
+        if never { all.insert(Domains.site(host)) } else { all.remove(Domains.site(host)) }
+        UserDefaults.standard.set(all.sorted(), forKey: Prefs.translateNeverSites)
     }
 
     // MARK: Translating
@@ -133,6 +167,29 @@ final class PageTranslator: ObservableObject {
                 start = end
             }
             tab.setTranslation(.translated, language: tab.pageLanguage)
+            // Text the page adds later (more results, comments, the next screenful) is translated
+            // too: it used to stay in the original language. Checked every 1.5 s, only once the
+            // page has changed, while the page stays translated in the tab you're looking at.
+            let page = tab.url
+            while !Task.isCancelled, tab.translation == .translated, tab.url == page {
+                try await Task.sleep(nanoseconds: 1_500_000_000)
+                guard tab.model?.selectedTab === tab, tab.translation == .translated, tab.url == page else { continue }
+                guard let added = try await tab.webView.callAsyncJavaScript(Self.collectNewScript, arguments: ["limit": 600],
+                                                                             in: nil, contentWorld: .defaultClient) as? [String: Any],
+                      let base = added["start"] as? Int, let fresh = added["texts"] as? [String], !fresh.isEmpty else { continue }
+                let requests = fresh.indices.map {
+                    TranslationSession.Request(sourceText: fresh[$0], clientIdentifier: String(base + $0))
+                }
+                let responses = try await session.translations(from: requests)
+                var updates: [String: String] = [:]
+                for response in responses {
+                    if let id = response.clientIdentifier { updates[id] = response.targetText }
+                }
+                _ = try await tab.webView.callAsyncJavaScript(Self.applyScript, arguments: ["updates": updates],
+                                                              in: nil, contentWorld: .defaultClient)
+            }
+        } catch is CancellationError {
+            // Another page's translation took over the session: this one stays as translated so far.
         } catch {
             tab.setTranslation(.failed("Ufolio couldn’t translate this page."), language: tab.pageLanguage)
         }
@@ -158,8 +215,37 @@ final class PageTranslator: ObservableObject {
       const t = n.nodeValue;
       if (t && /\\p{L}/u.test(t) && allowed(n.parentElement)) nodes.push(n);
     }
-    window.__hushTranslation = { nodes, originals: nodes.map(x => x.nodeValue), lang: document.documentElement.lang };
+    const state = { nodes, originals: nodes.map(x => x.nodeValue), lang: document.documentElement.lang,
+                    seen: new WeakSet(nodes), dirty: false };
+    // Notes when the page adds anything (Ufolio's own text changes aren't additions).
+    state.observer = new MutationObserver(() => { state.dirty = true; });
+    state.observer.observe(document.body, { childList: true, subtree: true });
+    window.__hushTranslation = state;
     return nodes.map(x => x.nodeValue.trim());
+    """
+
+    /// Text added since the last look (nothing at all unless the page has changed).
+    private static let collectNewScript = """
+    const s = window.__hushTranslation;
+    if (!s || !s.dirty) return { start: 0, texts: [] };
+    s.dirty = false;
+    const skip = new Set(['SCRIPT','STYLE','NOSCRIPT','CODE','PRE','TEXTAREA','INPUT','SELECT','OPTION','SVG','MATH','KBD','SAMP','VAR','TEMPLATE']);
+    function allowed(el) {
+      for (; el; el = el.parentElement) {
+        if (skip.has(el.tagName) || el.isContentEditable || el.getAttribute('translate') === 'no' || el.classList.contains('notranslate')) return false;
+      }
+      return true;
+    }
+    const start = s.nodes.length, texts = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode()) && texts.length < limit) {
+      if (s.seen.has(n)) continue;
+      const t = n.nodeValue;
+      if (!t || !/\\p{L}/u.test(t) || !allowed(n.parentElement)) continue;
+      s.seen.add(n); s.nodes.push(n); s.originals.push(t); texts.push(t.trim());
+    }
+    return { start, texts };
     """
 
     private static let applyScript = """
@@ -175,6 +261,7 @@ final class PageTranslator: ObservableObject {
     private static let restoreScript = """
     const s = window.__hushTranslation;
     if (!s) return;
+    if (s.observer) s.observer.disconnect();
     s.nodes.forEach((node, i) => { node.nodeValue = s.originals[i]; });
     window.__hushTranslation = null;
     """
@@ -213,6 +300,19 @@ struct TranslateButton: View {
                 if case .failed(let message) = tab.translation {
                     Divider()
                     Text(message)
+                }
+                Divider()
+                if let code = language.languageCode?.identifier {
+                    let never = PageTranslator.neverLanguages.contains(code)
+                    Button(never ? "Translate \(from) Pages Automatically" : "Never Translate \(from) Automatically") {
+                        PageTranslator.setNever(language: code, !never)
+                    }
+                }
+                if let host = tab.url?.host {
+                    let never = PageTranslator.isNeverSite(host)
+                    Button(never ? "Translate This Site Automatically" : "Never Translate This Site Automatically") {
+                        PageTranslator.setNever(site: host, !never)
+                    }
                 }
                 Divider()
                 Text("Translated on your Mac. The page never leaves it.")
