@@ -9,7 +9,7 @@ enum StartBackground: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .frosted: return "Frosted Glass"
-        case .alien: return "NASA Space"
+        case .alien: return "NASA"
         case .daily: return "Photo of the Day"
         case .photo: return "Your Photo"
         case .sky: return "Live Sky"
@@ -240,7 +240,8 @@ struct BackgroundPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                kindTile(.alien, symbol: "sparkles", colors: [Color(red: 0.4, green: 0.85, blue: 0.5), Color(red: 0.2, green: 0.55, blue: 0.4)])
+                // A globe in NASA-style blue (NASA's own insignia can't be used without its permission).
+                kindTile(.alien, symbol: "globe.americas.fill", colors: [Color(red: 0.2, green: 0.45, blue: 0.95), Color(red: 0.04, green: 0.17, blue: 0.55)])
                 kindTile(.frosted, symbol: "square.on.square.dashed", colors: [Color(white: 0.75), Color(white: 0.55)])
                 kindTile(.daily, symbol: "sun.horizon.fill", colors: [Color(red: 1, green: 0.62, blue: 0.3), Color(red: 0.95, green: 0.38, blue: 0.3)])
                 kindTile(.sky, symbol: "moon.stars.fill", colors: [Color(red: 0.25, green: 0.3, blue: 0.75), Color(red: 0.08, green: 0.1, blue: 0.3)])

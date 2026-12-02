@@ -1,5 +1,5 @@
 {
-  "version": 2026120202,
+  "version": 2026120203,
   "wallpapers": [
     {
       "id": "cosmic-cliffs",
@@ -24,9 +24,9 @@
       "title": "Earthset",
       "credit": "Earthset from Artemis II's Orion spacecraft: NASA",
       "file": "wallpapers/earthset.jpg",
-      "sha256": "c6a4031d5d4f01bbbc4cac15b58a5a15616713be16c77af08d62eb9a9ef67ea0",
+      "sha256": "94eafac02d6836bbaca407da8c08c6efc00af4f2a9b1093fdd7ea4717475b92a",
       "thumb": "wallpapers/thumbs/earthset.jpg",
-      "thumbSHA256": "56bf0b412c04d89a2060ccf0798b572dec51aec88300486a00005063a5b6754c"
+      "thumbSHA256": "b80ea9f18c09aa05367e092eb523a5d58696c86a6cda4fd8d3181713eec0542d"
     },
     {
       "id": "pillars-of-creation",
