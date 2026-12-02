@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.57.0-beta.6
+
+**NASA wallpapers**
+- The start page's wallpapers are now photographs from NASA: Webb's Cosmic Cliffs and Pillars of Creation, Artemis II's Earthset and Apollo 8's Earthrise. Choose them under Settings › Appearance › Start page › NASA.
+- New wallpapers arrive by themselves, without a new version of Ufolio.
+
+**Smoother tab switching**
+- The tabs you've used most recently stay awake, so flicking between them is instant instead of choppy.
+- Background tabs wait longer before giving back memory, and switching tabs quickly no longer takes a picture of each one.
+
+**Lighter glass**
+- The window, Settings and the Bookmarks & History sidebar are a little more see-through.
+- Buttons and dropdowns in Settings are a little taller.
+
 ## 0.57.0-beta.5
 
 **Alien wallpapers**
