@@ -26,16 +26,41 @@ enum HaGeZi {
     }
     static func level(of list: FilterList) -> Level? { levels.first { $0.url == list.sourceURL } }
 
+    /// The level you chose, remembered the moment you choose it: the dropdown shows it straight
+    /// away (it used to wait for the list to download and be built, snapping back to None meanwhile).
+    private static let chosenKey = "hagezi.level"
+    static var chosenID: String { UserDefaults.standard.string(forKey: chosenKey) ?? "none" }
+
+    /// Whether a HaGeZi list at this address is one you still want.
+    static func isWanted(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        if url == popupAds.url { return UserDefaults.standard.bool(forKey: popupKey) }
+        return levels.first { $0.url == url }?.id == chosenID
+    }
+    private static let popupKey = "hagezi.popupAds"
+
     /// The level chosen now (its list is added), or none.
     @MainActor static func choose(_ level: Level?) {
+        UserDefaults.standard.set(level?.id ?? "none", forKey: chosenKey)
         let blocker = ContentBlocker.shared
+        // Downloads still waiting for a level you've moved on from are dropped.
+        blocker.cancelWaiting { url in levels.contains { $0.url == url } && !isWanted(url) }
         for list in blocker.lists where Self.level(of: list) != nil && Self.level(of: list) != level { blocker.remove(list) }
         if let level, !blocker.lists.contains(where: { $0.sourceURL == level.url }) {
             blocker.importFromWeb(level.url, name: "HaGeZi \(level.name)")
         }
     }
 
+    /// Before this was remembered, the chosen level was whichever list was installed.
+    @MainActor static func adoptInstalledChoice() {
+        guard UserDefaults.standard.string(forKey: chosenKey) == nil else { return }
+        let blocker = ContentBlocker.shared
+        if let installed = blocker.lists.compactMap(level(of:)).first { UserDefaults.standard.set(installed.id, forKey: chosenKey) }
+        if blocker.lists.contains(where: { $0.sourceURL == popupAds.url }) { UserDefaults.standard.set(true, forKey: popupKey) }
+    }
+
     @MainActor static func setPopupAds(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: popupKey)
         let blocker = ContentBlocker.shared
         if on {
             if !blocker.lists.contains(where: { $0.sourceURL == popupAds.url }) { blocker.importFromWeb(popupAds.url, name: "HaGeZi Pop-Up Ads") }
@@ -47,6 +72,7 @@ enum HaGeZi {
     /// Hushlist has been retired: a copy that used it moves to HaGeZi Normal (once).
     @MainActor static func retireHushlist() {
         let blocker = ContentBlocker.shared
+        adoptInstalledChoice()
         guard let old = blocker.lists.first(where: { $0.sourceURL?.host == "hushlist.online" }) else { return }
         let wasOn = old.enabled
         blocker.remove(old)
@@ -58,6 +84,8 @@ enum HaGeZi {
 struct HaGeZiSection: View {
     @ObservedObject private var blocker = ContentBlocker.shared
     @State private var showMore = false
+    @AppStorage("hagezi.level") private var chosen = "none"
+    @AppStorage("hagezi.popupAds") private var popupWanted = false
 
     private var current: FilterList? { blocker.lists.first { HaGeZi.level(of: $0) != nil } }
     private var popup: FilterList? { blocker.lists.first { $0.sourceURL == HaGeZi.popupAds.url } }
@@ -66,18 +94,21 @@ struct HaGeZiSection: View {
         Section {
             LabeledContent {
                 FluidPicker(selection: Binding(
-                    get: { current.flatMap(HaGeZi.level(of:))?.id ?? "none" },
+                    get: { chosen },
                     set: { id in HaGeZi.choose(HaGeZi.levels.first { $0.id == id }) }),
                             options: [("none", "None")] + HaGeZi.levels.map { ($0.id, $0.name) })
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("HaGeZi block list")
-                    Text(summary).font(.system(size: 11)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        if settingUp { ProgressView().controlSize(.mini) }
+                        Text(summary).font(.system(size: 11)).foregroundStyle(blocker.statusIsError && settingUp ? Color.red : Color.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             DisclosureGroup(isExpanded: $showMore) {
-                Toggle(isOn: Binding(get: { popup != nil }, set: { HaGeZi.setPopupAds($0) })) {
+                Toggle(isOn: Binding(get: { popupWanted }, set: { HaGeZi.setPopupAds($0) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Pop-up ads")
                         Text(HaGeZi.popupAds.detail).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -99,13 +130,22 @@ struct HaGeZiSection: View {
         }
     }
 
+    /// The chosen level isn't installed yet: it's downloading, waiting its turn, or failed.
+    private var settingUp: Bool {
+        guard let level = HaGeZi.levels.first(where: { $0.id == chosen }) else { return false }
+        return current.flatMap(HaGeZi.level(of:)) != level
+    }
+
     private var summary: String {
-        if let status = blocker.status, blocker.statusIsError || status.lowercased().contains("download") || status.lowercased().contains("compil") {
-            return status
-        }
-        guard let list = current, let level = HaGeZi.level(of: list) else {
+        guard let level = HaGeZi.levels.first(where: { $0.id == chosen }) else {
             return "Off. Force Field's own protection is still on."
         }
-        return "\(level.detail) \(list.ruleCount.formatted()) rules."
+        if settingUp {
+            if blocker.statusIsError, let status = blocker.status { return status + " Choose it again to retry." }
+            return blocker.downloadingURL == level.url || blocker.isWorking
+                ? "Setting up HaGeZi \(level.name)… this can take a minute."
+                : "Waiting to set up HaGeZi \(level.name)…"
+        }
+        return "\(level.detail) \(current?.ruleCount.formatted() ?? "0") rules."
     }
 }

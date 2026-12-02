@@ -578,6 +578,12 @@ final class ContentBlocker: ObservableObject {
                 } else {
                     self.lists.append(finished)
                 }
+                // A HaGeZi list that finished after you'd chosen another (or none) goes straight away:
+                // both used to end up installed.
+                if HaGeZi.isHaGeZi(finished), !HaGeZi.isWanted(finished.sourceURL) {
+                    self.lists.removeAll { $0.id == finished.id }
+                    for id in finished.identifiers { self.compiled[id] = nil; self.store.removeContentRuleList(forIdentifier: id) { _ in } }
+                }
                 self.saveLists()
                 self.refresh()
             }
@@ -607,6 +613,11 @@ final class ContentBlocker: ObservableObject {
 
     /// Lists from the web waiting for the one being set up to finish.
     private var waiting: [(url: URL, name: String?)] = []
+
+    /// Drops lists still waiting to download (a HaGeZi level you've since changed your mind about).
+    func cancelWaiting(where unwanted: (URL) -> Bool) { waiting.removeAll { unwanted($0.url) } }
+    /// The list downloading right now, if any.
+    var downloadingURL: URL? { downloading }
     /// The web list being set up right now, if any.
     private var downloading: URL?
 

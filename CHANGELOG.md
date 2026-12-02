@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.57.0-beta.4
+
+**Fixes**
+- Choosing a HaGeZi block list now sticks straight away, with a note while it downloads and sets up (it used to snap back to None for up to a minute).
+- Changing your mind about a HaGeZi list while one is still setting up no longer leaves both installed.
+- Cancelling the Experimental channel's warning leaves you on the channel you were on.
+
 ## 0.57.0-beta.3
 
 **Stricter by default**
