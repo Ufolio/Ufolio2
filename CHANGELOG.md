@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.57.0-beta.2
+
+**A new Force Field panel**
+- Laid out like a dashboard: this site and its switch over the illustration, three readings (this page, today, data saved), a chart of the last 24 hours, and what was blocked here, with a filter for long lists.
+- This site's own settings and quick actions fold away under one row, so the panel stays short.
+
+**A fresh Settings**
+- The sidebar is grouped into Browsing, Protection and Ufolio, with larger icons and a soft highlight for the page you're on.
+- Search shows a preview of the address bar with your search engine.
+
 ## 0.57.0-beta.1
 
 **Shelf: collect links, pictures and quotes**

@@ -3,6 +3,8 @@
 #
 #   ./scripts/build-app.sh            → build/Ufolio Browser.app, HushBrowser-<version>.zip (for updates; the old name keeps installed copies updating) and UfolioBrowser-<version>.dmg
 #   ./scripts/build-app.sh --no-dmg   → just the app
+#   ./scripts/build-app.sh --quick    → just the app, for this Mac's own processor only (about twice
+#                                       as fast; for local testing only, never for releases)
 #
 # Works with Apple's Command Line Tools; Xcode is not required.
 set -euo pipefail
@@ -22,13 +24,19 @@ mkdir -p "$BUILD"
 TEST_FLAGS=()
 if [ -n "${UFOLIO_TESTS:-}" ]; then TEST_FLAGS=(-D UFOLIO_TESTS); echo "  with test hooks"; fi
 
-for ARCH in x86_64 arm64; do
+# --quick: only this Mac's processor (a test copy for this Mac). Releases always build both.
+ARCHS="x86_64 arm64"
+QUICK=""
+if [ "${1:-}" = "--quick" ]; then ARCHS="$(uname -m)"; QUICK=1; echo "  quick build: $ARCHS only (local testing)"; fi
+
+for ARCH in $ARCHS; do
   echo "  compiling for $ARCH"
   # -dead_strip: code nothing calls is left out of the app.
   swiftc -O -parse-as-library -sdk "$SDK" -target "$ARCH-apple-macos15.0" ${TEST_FLAGS[@]+"${TEST_FLAGS[@]}"} \
     -Xlinker -dead_strip Sources/*.swift -o "$BUILD/Hush-$ARCH"
 done
-lipo -create "$BUILD/Hush-x86_64" "$BUILD/Hush-arm64" -output "$BUILD/Hush"
+if [ -n "$QUICK" ]; then cp "$BUILD/Hush-$ARCHS" "$BUILD/Hush"
+else lipo -create "$BUILD/Hush-x86_64" "$BUILD/Hush-arm64" -output "$BUILD/Hush"; fi
 # The app ships without its internal symbol names (about half its size). A copy with them is kept
 # beside the build, so a crash log's addresses can still be named: atos -o build/Hush-symbols -l <loaded at> <address>
 cp "$BUILD/Hush" "$BUILD/Hush-symbols"
@@ -58,12 +66,15 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --deep "$APP"
 
 # The zip is what installed copies download when they update themselves.
-ZIP="$BUILD/HushBrowser-$VERSION.zip"
-rm -f "$ZIP"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
-echo "✓ $ZIP ($(du -h "$ZIP" | cut -f1))"
+# (Never for a quick build: it runs on this Mac's kind of processor only.)
+if [ -z "$QUICK" ]; then
+  ZIP="$BUILD/HushBrowser-$VERSION.zip"
+  rm -f "$ZIP"
+  ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+  echo "✓ $ZIP ($(du -h "$ZIP" | cut -f1))"
+fi
 
-if [ "${1:-}" != "--no-dmg" ]; then
+if [ "${1:-}" != "--no-dmg" ] && [ -z "$QUICK" ]; then
   DMG="$BUILD/UfolioBrowser-$VERSION.dmg"
   rm -f "$DMG"
   if python3 -c "import dmgbuild" 2>/dev/null; then

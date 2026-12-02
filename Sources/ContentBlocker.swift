@@ -1106,6 +1106,9 @@ final class BlockStats: ObservableObject {
     @Published private(set) var trackers: Int
     @Published private(set) var fromLists: Int
     @Published private(set) var since: Date
+    /// Blocked in each of the last 24 hours, oldest first (the last is this hour): Force Field's chart.
+    @Published private(set) var hourly: [Int]
+    private var hourStamp: Int
     private var saveScheduled = false
 
     var total: Int { ads + trackers + fromLists }
@@ -1115,6 +1118,9 @@ final class BlockStats: ObservableObject {
         ads = d.integer(forKey: "stats.ads")
         trackers = d.integer(forKey: "stats.trackers")
         fromLists = d.integer(forKey: "stats.lists")
+        let savedHours = d.array(forKey: "stats.hourly") as? [Int] ?? []
+        hourly = savedHours.count == 24 ? savedHours : Array(repeating: 0, count: 24)
+        hourStamp = d.integer(forKey: "stats.hourStamp")
         if let date = d.object(forKey: "stats.since") as? Date {
             since = date
         } else {
@@ -1147,7 +1153,20 @@ final class BlockStats: ObservableObject {
         if p.ads > 0 { ads += p.ads }
         if p.trackers > 0 { trackers += p.trackers }
         if p.lists > 0 { fromLists += p.lists }
-        if p.ads + p.trackers + p.lists > 0 { scheduleSave() }
+        if p.ads + p.trackers + p.lists > 0 {
+            rollHours()
+            hourly[23] += p.ads + p.trackers + p.lists
+            scheduleSave()
+        }
+    }
+
+    /// Moves the 24-hour window on to the current hour (hours with nothing blocked count as 0).
+    func rollHours() {
+        let now = Int(Date().timeIntervalSince1970 / 3600)
+        let shift = now - hourStamp
+        guard shift > 0 else { return }
+        hourly = shift >= 24 ? Array(repeating: 0, count: 24) : Array(hourly.dropFirst(shift)) + Array(repeating: 0, count: shift)
+        hourStamp = now
     }
 
     func reset() {
@@ -1176,6 +1195,8 @@ final class BlockStats: ObservableObject {
         d.set(trackers, forKey: "stats.trackers")
         d.set(fromLists, forKey: "stats.lists")
         d.set(since, forKey: "stats.since")
+        d.set(hourly, forKey: "stats.hourly")
+        d.set(hourStamp, forKey: "stats.hourStamp")
     }
 }
 

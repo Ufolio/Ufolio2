@@ -5,6 +5,14 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general, appearance, spaces, performance, adBlocker, extensions, privacy, passwords, keyboard, updates
     var id: String { rawValue }
 
+    /// The sidebar's sections.
+    static let groups: [(title: String, tabs: [SettingsTab])] = [
+        ("", [.general, .appearance, .spaces]),
+        ("Browsing", [.performance, .extensions, .keyboard]),
+        ("Protection", [.adBlocker, .privacy, .passwords]),
+        ("Ufolio", [.updates]),
+    ]
+
     var title: String {
         switch self {
         case .general: return "General"
@@ -98,18 +106,42 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: current) {
+            List {
                 SidebarCard { selection = SettingsTab.updates.rawValue }
                     .padding(.horizontal, -7)   // line up exactly with the search field above
                     .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 10, trailing: 0))
-                ForEach(visibleTabs) { tab in
-                    HStack(spacing: 10) {
-                        IconTile(symbol: tab.symbol, colors: tab.colors, size: 22)
-                        Text(tab.title)
+                // Grouped under quiet headings, as in System Settings (one list while searching).
+                ForEach(SettingsTab.groups, id: \.title) { group in
+                    let tabs = group.tabs.filter(visibleTabs.contains)
+                    if !tabs.isEmpty {
+                        Section {
+                            ForEach(tabs) { tab in
+                                let chosen = current.wrappedValue == tab
+                                Button { selection = tab.rawValue } label: {
+                                    HStack(spacing: 10) {
+                                        IconTile(symbol: tab.symbol, colors: tab.colors, size: 24)
+                                        Text(tab.title).font(.system(size: 13.5, weight: chosen ? .semibold : .regular))
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.vertical, 3)
+                                    .padding(.leading, 2)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                // A soft grey highlight for the page you're on (the list's own was a solid blue bar).
+                                .listRowBackground(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.primary.opacity(chosen ? 0.11 : 0))
+                                        .padding(.horizontal, 10)
+                                )
+                                .accessibilityAddTraits(chosen ? .isSelected : [])
+                            }
+                        } header: {
+                            if query.isEmpty, !group.title.isEmpty {
+                                Text(group.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                            }
+                        }
                     }
-                    .padding(.vertical, 2)
-                    .padding(.leading, 2)
-                    .tag(tab)
                 }
             }
             .listStyle(.sidebar)
@@ -572,6 +604,7 @@ private struct GeneralSettings: View {
             } header: { SectionTitle("Startup") }
 
             Section {
+                SearchPreview(engineName: engineName)
                 LabeledContent("Search engine") { FluidPicker(selection: $engine, options: SearchEngine.allCases.map { ($0.rawValue, $0.name) }) }
                 DescribedToggle(title: "Show search suggestions",
                                 detail: "What you type in the address bar is sent to \(engineName) to suggest searches.",
@@ -2256,5 +2289,32 @@ private struct SafariExtensionRow: View {
                 }
             }
         }
+    }
+}
+
+
+/// A preview of the address bar at the top of Settings › General › Search, as you'll see it.
+private struct SearchPreview: View {
+    let engineName: String
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color.accentColor.opacity(0.35), Color.purple.opacity(0.25), Color.primary.opacity(0.05)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+                Text("Search \(engineName) or enter a website").font(.system(size: 14)).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: 380)
+            .frame(height: 40)
+            .background(.regularMaterial, in: Capsule())
+            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+        }
+        .frame(height: 120)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.vertical, 4)
+        .accessibilityHidden(true)
     }
 }

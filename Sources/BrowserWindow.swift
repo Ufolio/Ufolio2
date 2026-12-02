@@ -899,24 +899,30 @@ struct ShieldsPanel: View {
     @ObservedObject private var report = PrivacyReport.shared
     @AppStorage(Prefs.blockingMode) private var mode = BlockingMode.standard.rawValue
     @ObservedObject private var siteShields = ShieldSettings.shared
-    @State private var showBlocked = false
+    @State private var showBlocked = true
+    @State private var showSite = false
+    @State private var filter = ""
 
     private var blockingMode: BlockingMode { BlockingMode(rawValue: mode) ?? .standard }
     private var shields: Shields { siteShields.effective(for: tab.host) }
 
     var body: some View {
-        VStack(spacing: 12) {
-            // The animation in its own flat, dark tile, with the status and this page's count.
-            heroTile
-            siteRow
-            if shieldsUp { statsStrip }
+        // Laid out like a dashboard: the site and its switch, the illustration with this page's count,
+        // three readings, the last 24 hours, what was blocked here, then this site's own settings.
+        VStack(spacing: 10) {
+            // The site's card sits over the top of the illustration, which shows through it slightly.
+            ZStack(alignment: .top) {
+                heroTile.padding(.top, 12)
+                siteRow
+            }
+            if shieldsUp { statTiles }
+            dayChart
             if shieldsUp, !tab.blockedSites.isEmpty { blockedList }
-            if shieldsUp, tab.host != nil { siteSettings }
-            if tab.url != nil { tabActions }
+            if tab.host != nil { siteDisclosure }
             footer
         }
         .padding(14)
-        .frame(width: 352)
+        .frame(width: 372)
         .animation(.smooth(duration: 0.26), value: shieldsUp)
     }
 
@@ -927,7 +933,7 @@ struct ShieldsPanel: View {
             // No box: the animation floats on the frosted panel, over a soft night glow that's
             // deepest behind the saucer and fades to nothing well before the edges.
             GuardIllustration(on: shieldsUp, blocked: tab.blockedOnPage)
-                .frame(height: 160)
+                .frame(height: 132)
                 .background {
                     ZStack {
                         // Night: a deep haze. Day: a soft dusk violet, so the panel stays light.
@@ -951,15 +957,12 @@ struct ShieldsPanel: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
-                Text("\(tab.blockedOnPage)")
-                    .font(.system(size: 44, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(shieldsUp ? Color.primary : Color.secondary)
-                    .contentTransitionIfAvailable()
-                Text(shieldsUp ? (tab.blockedOnPage == 1 ? "thing blocked on this page" : "things blocked on this page")
-                               : "Ads and trackers load on this site")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                // The count itself is in the "This page" tile below (it used to be shown twice).
+                if !shieldsUp {
+                    Text("Ads and trackers load on this site")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(.top, 10)
             .padding(.bottom, 4)
@@ -967,20 +970,54 @@ struct ShieldsPanel: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: Ads, trackers, fingerprint
+    // MARK: Readings
 
-    /// One strip with three readings and hairline dividers, as on hushlist.online.
-    private var statsStrip: some View {
-        let fingerprint = shields.fingerprinting == .off ? "Off" : (shields.fingerprinting == .strict ? "Strict" : "Masked")
-        return HStack(spacing: 0) {
-            GuardReading(label: "Ads", value: "\(tab.adsOnPage)")
-            GuardDivider()
-            GuardReading(label: "Trackers", value: "\(tab.trackersOnPage)")
-            GuardDivider()
-            GuardReading(label: "Fingerprint", value: fingerprint)
+    /// Three tiles: this page (live), today, and the data it saved you.
+    private var statTiles: some View {
+        let today = tab.isPrivate ? stats.hourly.suffix(1).reduce(0, +) : report.summary.today
+        let saved = Double(tab.blockedOnPage) * 20_000   // about 20 KB per blocked ad or tracker
+        return HStack(spacing: 8) {
+            GuardStatTile(title: "This page", badge: "Live", value: "\(tab.blockedOnPage)",
+                          detail: "\(tab.adsOnPage) ads · \(tab.trackersOnPage) trackers")
+            GuardStatTile(title: "Today", value: today.formatted(), detail: nil,
+                          sparkline: Array(stats.hourly.suffix(12)))
+            GuardStatTile(title: "Saved", value: ByteCountFormatter.string(fromByteCount: Int64(saved), countStyle: .file),
+                          detail: "on this page", meter: min(1, saved / 2_000_000))
         }
-        .padding(.vertical, 12)
+    }
+
+    /// Blocked across every tab in each of the last 24 hours, the latest hours highlighted.
+    private var dayChart: some View {
+        let hours = stats.hourly
+        let peak = max(1, hours.max() ?? 1)
+        let total = hours.reduce(0, +)
+        let start = Calendar.current.date(byAdding: .hour, value: -23, to: Date()) ?? Date()
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Last 24 hours").font(.system(size: 12.5, weight: .semibold))
+                Spacer()
+                Text("\(total.formatted()) blocked").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(hours.indices, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(i >= 21 ? ForceFieldColor.on : Color.primary.opacity(0.18))
+                        .frame(height: max(3, 54 * CGFloat(hours[i]) / CGFloat(peak)))
+                        .frame(maxWidth: .infinity)
+                        .help("\(hours[i]) blocked")
+                }
+            }
+            .frame(height: 54, alignment: .bottom)
+            HStack {
+                Text(start.formatted(.dateTime.weekday(.abbreviated).hour()))
+                Spacer()
+                Text("Now")
+            }
+            .font(.system(size: 10.5)).foregroundStyle(.secondary)
+        }
+        .padding(12)
         .guardCard()
+        .onAppear { stats.rollHours() }
     }
 
     // MARK: Footer
@@ -991,16 +1028,18 @@ struct ShieldsPanel: View {
                 Text("\(stats.total.formatted()) blocked in total")
                     .font(.system(size: 11.5, weight: .medium))
                 if !tab.isPrivate {
-                    Text("\(report.summary.today.formatted()) today · \(report.summary.week.formatted()) this week")
+                    Text("\(report.summary.week.formatted()) this week")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
             }
             Spacer()
-            Button("Settings…") { SettingsOpener.open(tab: .adBlocker) }
-                .buttonStyle(.link)
-                .font(.system(size: 11.5))
+            Button { SettingsOpener.open(tab: .adBlocker) } label: {
+                Image(systemName: "gearshape").font(.system(size: 13))
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .help("Force Field settings")
         }
         .padding(.horizontal, 2)
     }
@@ -1036,7 +1075,9 @@ struct ShieldsPanel: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .guardCard()
+        // Lightly frosted: the illustration behind stays faintly visible.
+        .background(.ultraThinMaterial.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
     }
 
     /// "What was blocked": the companies behind this page's blocked ads and trackers.
@@ -1048,7 +1089,7 @@ struct ShieldsPanel: View {
             } label: {
                 HStack(spacing: 8) {
                     GuardIconTile(symbol: "building.2.fill", tint: .indigo)
-                    Text("What was blocked").font(.system(size: 12.5))
+                    Text("Blocked here").font(.system(size: 12.5, weight: .semibold))
                     Spacer()
                     Text(groups.count == 1 ? "1 company" : "\(groups.count) companies").font(.system(size: 11.5)).foregroundStyle(.secondary)
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
@@ -1060,7 +1101,10 @@ struct ShieldsPanel: View {
             .buttonStyle(.plain)
             if showBlocked {
                 VStack(spacing: 6) {
-                    ForEach(groups.prefix(10)) { group in
+                    let shown = filter.isEmpty ? groups : groups.filter {
+                        $0.company.localizedCaseInsensitiveContains(filter) || $0.sites.contains { $0.localizedCaseInsensitiveContains(filter) }
+                    }
+                    ForEach(shown.prefix(filter.isEmpty ? 8 : 40)) { group in
                         HStack(alignment: .top, spacing: 9) {
                             Favicon(url: URL(string: "https://\(group.sites.first ?? "")"), size: 15, offline: true)
                                 .frame(width: 22, height: 18)
@@ -1076,9 +1120,19 @@ struct ShieldsPanel: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    if groups.count > 10 {
-                        Text("and \(groups.count - 10) more").font(.system(size: 11)).foregroundStyle(.secondary)
+                    if filter.isEmpty, groups.count > 8 {
+                        Text("and \(groups.count - 8) more").font(.system(size: 11)).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 31)
+                    }
+                    if groups.count > 8 {
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.secondary)
+                            TextField("Filter by company or site…", text: $filter)
+                                .textFieldStyle(.plain).font(.system(size: 12))
+                        }
+                        .padding(.horizontal, 9).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.06)))
+                        .padding(.top, 2)
                     }
                 }
                 .padding(.bottom, 10)
@@ -1088,6 +1142,35 @@ struct ShieldsPanel: View {
         .padding(.horizontal, 10)
         .guardCard()
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    /// This site's own settings and quick actions, behind one row (the panel stays short).
+    private var siteDisclosure: some View {
+        VStack(spacing: 8) {
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) { showSite.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    GuardIconTile(symbol: "slider.horizontal.3", tint: .blue)
+                    Text("This site").font(.system(size: 12.5, weight: .semibold))
+                    Spacer()
+                    if let host = tab.host, !siteShields.overrides(for: host).isEmpty {
+                        Text("Custom").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(showSite ? 90 : 0))
+                }
+                .frame(height: 32)
+                .padding(.horizontal, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .guardCard()
+            if showSite {
+                if shieldsUp { siteSettings }
+                tabActions
+            }
+        }
     }
 
     /// This site's own settings: anything left on Default follows Settings › Hush Guard.
@@ -1135,6 +1218,51 @@ struct ShieldsPanel: View {
             GuardAction(symbol: "eraser", label: "Forget", active: false) { SiteForgetter.confirmAndForget(tab) }
                 .accessibilityLabel("Forget This Site: delete its cookies, data and history")
         }
+    }
+}
+
+/// A reading in the Force Field panel: a title, a big number, and a detail, sparkline or meter.
+private struct GuardStatTile: View {
+    let title: String
+    var badge: String? = nil
+    let value: String
+    let detail: String?
+    var sparkline: [Int]? = nil
+    var meter: Double? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if let badge { Text(badge).font(.system(size: 10, weight: .semibold)).foregroundStyle(ForceFieldColor.on) }
+            }
+            Text(value)
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                .contentTransitionIfAvailable()
+            if let sparkline {
+                let peak = max(1, sparkline.max() ?? 1)
+                HStack(alignment: .bottom, spacing: 1.5) {
+                    ForEach(sparkline.indices, id: \.self) { i in
+                        Capsule().fill(i == sparkline.count - 1 ? ForceFieldColor.on : Color.primary.opacity(0.25))
+                            .frame(width: 2.5, height: max(2, 12 * CGFloat(sparkline[i]) / CGFloat(peak)))
+                    }
+                }
+                .frame(height: 12, alignment: .bottom)
+            } else if let meter {
+                Capsule().fill(Color.primary.opacity(0.1)).frame(height: 4)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { geo in Capsule().fill(Color.orange).frame(width: max(4, geo.size.width * meter)) }
+                    }
+                    .padding(.vertical, 4)
+            } else if let detail {
+                Text(detail).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .guardCard()
     }
 }
 
@@ -1201,30 +1329,6 @@ enum GuardPalette {
         default: return .indigo
         }
     }
-}
-
-/// A reading in the stats strip: a big number over a quiet label.
-private struct GuardReading: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.system(size: 20, weight: .semibold))
-                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                .contentTransitionIfAvailable()
-            Text(label)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct GuardDivider: View {
-    var body: some View { Divider().frame(height: 34) }
 }
 
 /// A small coloured icon tile, as in System Settings.
