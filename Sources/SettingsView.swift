@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, spaces, performance, adBlocker, extensions, privacy, passwords, location, keyboard, updates
+    case general, appearance, spaces, performance, adBlocker, extensions, privacy, passwords, keyboard, updates
     var id: String { rawValue }
 
     var title: String {
@@ -15,7 +15,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .extensions: return "Extensions"
         case .privacy: return "Privacy & Security"
         case .passwords: return "Passwords & AutoFill"
-        case .location: return "Location"
         case .keyboard: return "Keyboard"
         case .updates: return "Software Update"
         }
@@ -30,9 +29,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .performance: return "performance speed fast power battery saver eco carbon energy green memory ram tab sleep graphics 120hz smooth frame rate video pause"
         case .adBlocker: return "blocking mode strict standard off ads ad blocker trackers block filter list easylist cookie banners collapse zapper hidden elements counter statistics"
         case .extensions: return "chrome extension extensions web store add-on plugin dark reader"
-        case .privacy: return "torrent torrents magnet bittorrent transmission qbittorrent fingerprinting farbling redirects debounce amp cookies https tracking gpc fraud phishing look-alike clean links camera microphone pop-ups autoplay javascript website data clear"
+        case .privacy: return "torrent torrents magnet bittorrent transmission qbittorrent fingerprinting farbling redirects debounce amp cookies https tracking gpc fraud phishing look-alike clean links camera microphone pop-ups autoplay javascript website data clear location weather town postcode maps"
         case .passwords: return "autofill passwords credit cards contact card keychain vault touch id lock ask"
-        case .location: return "location weather town postcode personalise start page permission maps"
         case .keyboard: return "keyboard shortcuts keys hotkeys customise command"
         case .updates: return "update updates version changelog what's new release notes"
         }
@@ -48,7 +46,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .extensions: return "puzzlepiece.extension.fill"
         case .privacy: return "hand.raised.fill"
         case .passwords: return "key.fill"
-        case .location: return "location.fill"
         case .keyboard: return "keyboard.fill"
         case .updates: return "arrow.down.circle.fill"
         }
@@ -65,7 +62,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .extensions: return [Color(red: 1.0, green: 0.62, blue: 0.25), Color(red: 0.95, green: 0.42, blue: 0.18)]
         case .privacy: return [Color(red: 0.25, green: 0.60, blue: 1.0), Color(red: 0.10, green: 0.42, blue: 0.95)]
         case .passwords: return [Color(red: 0.60, green: 0.62, blue: 0.66), Color(red: 0.40, green: 0.42, blue: 0.46)]
-        case .location: return [Color(red: 0.25, green: 0.75, blue: 1.0), Color(red: 0.10, green: 0.50, blue: 0.95)]
         case .keyboard: return [Color(white: 0.55), Color(white: 0.38)]
         case .updates: return [Color(red: 0.62, green: 0.62, blue: 0.65), Color(red: 0.44, green: 0.44, blue: 0.48)]
         }
@@ -132,7 +128,6 @@ struct SettingsView: View {
                     case .passwords: PasswordSettings()
                     case .performance: PerformanceSettings()
                     case .spaces: SpacesSettings()
-                    case .location: LocationSettings()
                     case .keyboard: KeyboardSettings()
                     case .updates: UpdateSettings()
                     }
@@ -984,6 +979,8 @@ private struct PrivacySettings: View {
 
             CookieCleanerSection()
 
+            LocationSections()
+
             TorrentToolsSection()
         }
         .formStyle(SafariFormStyle())
@@ -1464,62 +1461,46 @@ private struct AddListSheet: View {
 
 // MARK: - Location
 
-private struct LocationSettings: View {
+/// Location, as part of Privacy & Security (it used to be a Settings section of its own).
+private struct LocationSections: View {
     @AppStorage(Prefs.locationPolicy) private var policy = PermissionPolicy.ask.rawValue
     @ObservedObject private var weather = LocalWeather.shared
     @State private var editing = false
 
     var body: some View {
-        Form {
-            Section {
-                SettingsHeader(tab: .location, subtitle: "Choose which websites can know where you are. Ufolio itself never uses your Mac’s location.")
-            }
-
-            Section {
-                LabeledContent {
-                    HStack(spacing: 8) {
-                        if weather.isPersonalised {
-                            Button("Remove") { weather.clear() }
-                        }
-                        Button(weather.isPersonalised ? "Change…" : "Personalise…") { editing = true }
+        Section {
+            LabeledContent("When a website asks for your location") { FluidPicker(selection: $policy, options: PermissionPolicy.allCases.map { ($0.rawValue, $0.label) }) }
+            LabeledContent {
+                HStack(spacing: 8) {
+                    if weather.isPersonalised {
+                        Button("Remove") { weather.clear() }
                     }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Your town for the start page")
-                        if let place = weather.place {
-                            HStack(spacing: 5) {
-                                Text(place.detail.isEmpty ? place.name : "\(place.name), \(place.detail)")
-                                if let t = weather.temperature {
-                                    Image(systemName: weather.symbol).symbolRenderingMode(.multicolor)
-                                    Text("\(t)° \(weather.summary)")
-                                }
+                    Button(weather.isPersonalised ? "Change…" : "Personalise…") { editing = true }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your town for the start page")
+                    if let place = weather.place {
+                        HStack(spacing: 5) {
+                            Text(place.detail.isEmpty ? place.name : "\(place.name), \(place.detail)")
+                            if let t = weather.temperature {
+                                Image(systemName: weather.symbol).symbolRenderingMode(.multicolor)
+                                Text("\(t)° \(weather.summary)")
                             }
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
-                        } else {
-                            Text("Not set: add a town or postcode to see your local weather")
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
                         }
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    } else {
+                        Text("Not set: add a town or postcode to see your local weather")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
-            } header: { SectionTitle("Start page") } footer: {
-                Text("What you type goes to Apple to find the place, and only its rough position goes to Open-Meteo for the weather.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            Section {
-                LabeledContent("When a website asks for your location") { FluidPicker(selection: $policy, options: PermissionPolicy.allCases.map { ($0.rawValue, $0.label) }) }
-            } header: { SectionTitle("Websites") } footer: {
-                Text("Maps, delivery and weather sites can use your location to show nearby results. Ufolio asks you first and remembers your answer.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Section {
-                RememberedPermissions(kinds: [.location])
-            } header: { SectionTitle("Your answers") }
+            RememberedPermissions(kinds: [.location])
+        } header: { SectionTitle("Location") } footer: {
+            Text("Ufolio itself never uses your Mac’s location: it asks you before a website can. For the weather, what you type goes to Apple to find the place, and only its rough position goes to Open-Meteo.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .formStyle(SafariFormStyle())
         .sheet(isPresented: $editing) {
             PersonaliseCard { editing = false }
         }
@@ -1530,8 +1511,6 @@ private struct LocationSettings: View {
 
 private struct UpdateSettings: View {
     @ObservedObject private var updater = Updater.shared
-    /// The version chosen in the release timeline (the installed one until you pick another).
-    @State private var timelineChoice: String?
     @AppStorage(Prefs.autoCheckUpdates) private var autoCheck = true
     @AppStorage(Prefs.autoInstallUpdates) private var autoInstall = true
     // Watched so the channel picker redraws when any of them changes (the developer area too).
@@ -1575,18 +1554,10 @@ private struct UpdateSettings: View {
                 }
             }
 
-            if !ReleaseNotes.bundled.versions.isEmpty {
-                let chosen = ReleaseNotes.bundled.notes(for: timelineChoice ?? updater.currentVersion) ?? ReleaseNotes.bundled.versions[0]
-                Section {
-                    ReleaseTimeline(versions: ReleaseNotes.bundled.versions, selection: $timelineChoice, current: updater.currentVersion)
-                } header: { SectionTitle("Release timeline") }
-                .bareSection()   // the cards sit on the page, not inside another card
-                Section {
-                    ReleaseNotesView(notes: chosen)
-                        .padding(.vertical, 6)
-                        .id(chosen.version)
-                        .transition(.opacity)
-                } header: { SectionTitle("What’s in Ufolio \(chosen.version)") }
+            Section {
+                LabeledContent("Every version and what changed in it") {
+                    Button("Release Notes") { NSWorkspace.shared.open(URL(string: "https://ufoliobrowser.com/releases/")!) }
+                }
             }
 
             if let notes = updater.releaseNotes, isShowingRelease {

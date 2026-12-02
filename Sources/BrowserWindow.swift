@@ -733,45 +733,24 @@ enum ToolbarIcon {
 /// macOS as a vector, so it stays perfectly crisp) over a small word, all one size. The shield is
 /// green while Force Field blocks, with its count; Downloads gets a ring as files arrive.
 struct ToolbarTile: View {
-    enum Art: String { case adblock, downloads, stealth, more }
+    enum Art: String { case downloads, more }
     let art: Art
-    /// Ad blocking switched off for this site: a slashed grey shield.
-    var dimmed = false
     var pressed = false
     /// Downloads: something is downloading (the symbol takes the accent colour).
     var glowing = false
-    /// Ad blocking: how many things it stopped on this page (a small badge on the symbol).
-    var count = 0
-    /// A little bounce of the count when something new is blocked.
-    var pulse = false
     @State private var hovering = false
 
     static let size = CGSize(width: 28, height: 26)
 
-    private var symbol: String {
-        switch art {
-        case .adblock: return dimmed ? "shield.slash" : "shield.lefthalf.filled"
-        case .downloads: return "arrow.down.circle"
-        case .stealth: return "eye.slash"
-        case .more: return "ellipsis.circle"
-        }
-    }
-    private var word: String {
-        switch art {
-        case .adblock: return dimmed ? "Force Field off" : "Force Field"
-        case .downloads: return "Downloads"
-        case .stealth: return "Stealth"
-        case .more: return "More"
-        }
-    }
+    private var symbol: String { art == .downloads ? "arrow.down.circle" : "ellipsis.circle" }
+    private var word: String { art == .downloads ? "Downloads" : "More" }
     private var tint: Color {
-        if art == .adblock && !dimmed { return ForceFieldColor.on }
         if art == .downloads && glowing { return .accentColor }
-        return Color.primary.opacity(dimmed ? 0.45 : (hovering || pressed ? 0.9 : 0.7))
+        return Color.primary.opacity(hovering || pressed ? 0.9 : 0.7)
     }
 
-    // Icons only, the size of the back and forward buttons, with a soft square on hover:
-    // the words under each icon made the toolbar look big and busy.
+    // Icons only, the size of the back and forward buttons, with a soft square on hover.
+    // (Force Field has its own shield in the address bar; Stealth is in the More menu.)
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 14.5, weight: .regular))
@@ -782,20 +761,6 @@ struct ToolbarTile: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color.primary.opacity(pressed ? 0.12 : (hovering ? 0.07 : 0)))
             )
-            .overlay(alignment: .topTrailing) {
-                if count > 0 {
-                    Text(count > 99 ? "99+" : "\(count)")
-                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 3.5)
-                        .frame(minWidth: 14, minHeight: 13)
-                        .background(Capsule().fill(Color(red: 0.13, green: 0.60, blue: 0.29)))
-                        .scaleEffect(pulse ? 1.18 : 1)
-                        .fixedSize()
-                        .offset(x: 4, y: -2)
-                }
-            }
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.15), value: hovering)

@@ -67,8 +67,8 @@ struct SideTabBar: View {
             if !model.isPrivate { SpaceButton(model: model) }
             if !model.isPrivate { SpaceName(spaceID: model.spaceID) }
             Spacer(minLength: 4)
-            // Downloads, extensions, Force Field and Stealth all sit together at the top right,
-            // beside the ⋯ menu, as with tabs along the top.
+            // Downloads, extensions and More sit at the top right, as with tabs along the top;
+            // Force Field is in the address bar.
         }
         .padding(.horizontal, 8)
         .padding(.top, 6)
@@ -80,6 +80,11 @@ struct SideTabBar: View {
             SelectedTab(model: model) { NavButtons(tab: $0) }
                 .scaleEffect(0.9)
             ToolbarIconButton(symbol: "magnifyingglass", help: "Search or enter a website (⌘L)") { model.paletteOpen = true }
+            // Force Field lives in the address bar, which this narrow column doesn't show: without
+            // it here, the site's Force Field panel couldn't be reached at all.
+            SelectedTab(model: model) { tab in
+                if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
+            }
             if !model.isPrivate { SpaceButton(model: model) }
         }
         .padding(.top, 2)

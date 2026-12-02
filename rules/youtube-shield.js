@@ -1,4 +1,4 @@
-// Ufolio: YouTube shield. Version: 2026120203
+// Ufolio: YouTube shield. Version: 2026120301
 // Runs inside YouTube's own page (youtube.com only), before YouTube's code, so YouTube's player never
 // learns an ad was planned. Ported from uBlock Origin's YouTube filters (uAssets, GPL-3.0), the same
 // rules Brave's blocker runs. Updated and signed like youtube-ads.js; Ufolio refuses an unsigned copy.
@@ -67,8 +67,9 @@
     }
     return obj;
   }
-  const mayHaveAds = text => typeof text === 'string' &&
-    (text.includes('"adPlacements"') || text.includes('"adSlots"') || text.includes('"playerAds"') || text.includes('"isAd"'));
+  // One pass over the text (it was four: YouTube parses megabytes of JSON, much of it ad-free).
+  const AD_KEYS = /"(?:adPlacements|adSlots|playerAds|isAd)"/;
+  const mayHaveAds = text => typeof text === 'string' && AD_KEYS.test(text);
   // Anything YouTube reads with JSON.parse (pages it builds itself, cached responses) is pruned too.
   // Only text that mentions an ad is looked at, so everything else parses exactly as before.
   const realParse = JSON.parse;

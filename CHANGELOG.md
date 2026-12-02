@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.56.0-beta.2
+
+**Videos keep playing**
+- A video you were watching (on X, for one) carries on when you come back to its tab, instead of staying paused until you press play.
+
+**Faster and lighter**
+- Memory Saver now knows how much each tab really uses when several tabs share a page process, so it frees enough memory instead of stopping too early, and light tabs are no longer mistaken for heavy ones.
+- Measuring memory, putting tabs to sleep and choosing which tabs sleep do far less work with lots of tabs open.
+- Tab previews no longer decode their picture again every time a tab changes.
+- On YouTube, Force Field's scripts do less work on every page and no longer wake up several times a second.
+- Starting Ufolio with lots of tabs no longer sets every tab up twice.
+
+**Fixes**
+- With tabs down the side shrunk to icons, Force Field's shield is back (it couldn't be reached there).
+
+**A tidier Settings**
+- Location now lives in Privacy & Security.
+- The release timeline has moved to ufoliobrowser.com/releases, linked from Settings › Software Update.
+
 ## 0.56.0-beta.1
 
 **Force Field updates itself**

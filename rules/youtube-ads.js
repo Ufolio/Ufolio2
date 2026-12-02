@@ -1,4 +1,4 @@
-// Ufolio: YouTube ad blocking. Version: 2026120203
+// Ufolio: YouTube ad blocking. Version: 2026120301
 // Runs on youtube.com only, in Ufolio's own script world (YouTube can't see or change it). Updated weekly and signed;
 // Ufolio refuses a copy that isn't signed with its own key, or that is older than the one it has.
 (() => {
@@ -128,10 +128,25 @@
     document.documentElement.style.removeProperty('overflow');
     if (video && video.paused && video.currentTime < video.duration - 1) video.play().catch(() => {});
   }
+  // Only looked for when a pop-up is added (YouTube's dialogs are <tp-yt-paper-dialog>, holding the
+  // message): checking the whole page after every change woke this up to seven times a second for
+  // as long as YouTube was open.
   let enforcementQueued = false;
-  new MutationObserver(() => {
+  new MutationObserver(records => {
     if (enforcementQueued) return;
-    enforcementQueued = true;
-    setTimeout(() => { enforcementQueued = false; clearEnforcement(); }, 150);
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        const name = node.nodeName;
+        if (name === 'TP-YT-PAPER-DIALOG' || name === 'YTD-ENFORCEMENT-MESSAGE-VIEW-MODEL' || name === 'YTD-POPUP-CONTAINER') {
+          enforcementQueued = true;
+          setTimeout(() => { enforcementQueued = false; clearEnforcement(); }, 150);
+          return;
+        }
+      }
+    }
   }).observe(document.documentElement, { childList: true, subtree: true });
+  // A pop-up YouTube reuses is shown again rather than added: checked when the video pauses too.
+  document.addEventListener('pause', e => {
+    if (e.target && e.target.tagName === 'VIDEO') setTimeout(clearEnforcement, 300);
+  }, true);
 })();

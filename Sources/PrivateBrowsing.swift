@@ -12,19 +12,6 @@ enum PrivateChrome {
 }
 
 /// The button beside Hush Guard that opens a Private Browsing window.
-struct PrivateWindowButton: View {
-    let isPrivate: Bool
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button { openWindow(id: "private") } label: {
-            ToolbarTile(art: .stealth)
-        }
-        .buttonStyle(.plain)
-        .help("New Stealth Window: browse without saving history (⇧⌘N)")
-    }
-}
-
 /// What a new tab shows in a private window.
 struct PrivateStartPage: View {
     var body: some View {

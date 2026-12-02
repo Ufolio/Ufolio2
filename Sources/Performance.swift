@@ -268,10 +268,11 @@ final class PerformanceCenter: ObservableObject {
     func evaluatePowerMode(_ usage: Usage? = nil) {
         guard Prefs.bool(Prefs.autoPowerMode) else { if powerBoost != nil { powerBoost = nil }; return }
         let usage = usage ?? measure()
+        let bytesByTab = Dictionary(usage.tabs.map { ($0.id, $0.bytes) }, uniquingKeysWith: { a, _ in a })
         var reason: String?
         for model in BrowserModel.all.allObjects {
             for tab in model.tabs where !tab.isAsleep {
-                let bytes = usage.tabs.first { $0.id == tab.id }?.bytes ?? 0
+                let bytes = bytesByTab[tab.id] ?? 0   // (was a search through every tab, for every tab)
                 if bytes >= Self.heavyTabBytes { recentlyHeavy[tab.id] = Date() }
                 let inFront = tab === model.selectedTab
                 let capturing = tab.webView.cameraCaptureState != .none || tab.webView.microphoneCaptureState != .none
@@ -380,6 +381,7 @@ final class PerformanceCenter: ObservableObject {
                 tab.dropParkedPages()
             }
         }
+        let bytesByTab = Dictionary(usage.tabs.map { ($0.id, $0.bytes) }, uniquingKeysWith: { a, _ in a })
         var candidates: [(tab: BrowserTab, bytes: UInt64)] = []
         for model in BrowserModel.all.allObjects {
             let visibleSplit = model.splitPair.flatMap { $0.contains(model.selectedID) ? $0 : nil }
@@ -388,12 +390,13 @@ final class PerformanceCenter: ObservableObject {
                 && !(visibleSplit?.contains(tab.id) ?? false)
                 && tab.webView.cameraCaptureState == .none && tab.webView.microphoneCaptureState == .none
                 && !isProtectedHeavy(tab) {
-                candidates.append((tab, usage.tabs.first { $0.id == tab.id }?.bytes ?? 0))
+                candidates.append((tab, bytesByTab[tab.id] ?? 0))
             }
         }
         // The biggest, longest-idle tabs first: one sleeping web app frees more than five articles.
+        let now = Date()
         func cost(_ c: (tab: BrowserTab, bytes: UInt64)) -> Double {
-            Date().timeIntervalSince(c.tab.lastActive) * (Double(c.bytes) / 1_048_576 + 50)
+            now.timeIntervalSince(c.tab.lastActive) * (Double(c.bytes) / 1_048_576 + 50)
         }
         for candidate in candidates.sorted(by: { cost($0) > cost($1) }) where over > 0 {
             candidate.tab.sleep()
@@ -464,25 +467,43 @@ final class PerformanceCenter: ObservableObject {
     func measure() -> Usage {
         var usage = Usage()
         var counted = Set<pid_t>()
-        func add(_ pid: pid_t) -> UInt64 {
-            guard pid > 0, !counted.contains(pid), let bytes = Self.footprint(of: pid) else { return 0 }
-            counted.insert(pid)
-            usage.total += bytes
+        // Each process is asked once (it used to be asked twice per tab, and again for every tab
+        // sharing it).
+        var footprints: [pid_t: UInt64] = [:]
+        func footprint(_ pid: pid_t) -> UInt64 {
+            guard pid > 0 else { return 0 }
+            if let known = footprints[pid] { return known }
+            let bytes = Self.footprint(of: pid) ?? 0
+            footprints[pid] = bytes
             return bytes
         }
-        _ = add(getpid())
+        func add(_ pid: pid_t) {
+            guard pid > 0, !counted.contains(pid) else { return }
+            counted.insert(pid)
+            usage.total += footprint(pid)
+        }
+        add(getpid())
+        // Tabs of the same site often share one web process. Each used to be credited with the
+        // whole process, so sleeping one looked like it freed all of it: Memory Saver stopped too
+        // early, and light tabs sharing a busy process counted as "heavy". Now each awake tab in a
+        // process gets its share.
+        var entries: [(tab: BrowserTab, pid: pid_t, selected: Bool)] = []
+        var sharing: [pid_t: Int] = [:]
         for model in BrowserModel.all.allObjects {
             for tab in model.tabs {
                 usage.tabCount += 1
                 if tab.isAsleep { usage.asleepCount += 1 }
                 let pid = tab.isAsleep ? 0 : Self.processID(of: tab.webView, "_webProcessIdentifier")
-                // Tabs that share a web process are only counted once.
-                let bytes = Self.footprint(of: pid) ?? 0
-                _ = add(pid)
-                if !tab.isAsleep { _ = add(Self.processID(of: tab.webView, "_gpuProcessIdentifier")) }
-                usage.tabs.append(TabUsage(id: tab.id, title: tab.displayTitle, bytes: bytes,
-                                           isAsleep: tab.isAsleep, isSelected: model.selectedTab === tab, tab: tab))
+                if pid > 0 { sharing[pid, default: 0] += 1 }
+                add(pid)
+                if !tab.isAsleep { add(Self.processID(of: tab.webView, "_gpuProcessIdentifier")) }
+                entries.append((tab, pid, model.selectedTab === tab))
             }
+        }
+        for entry in entries {
+            let share = entry.pid > 0 ? footprint(entry.pid) / UInt64(max(1, sharing[entry.pid] ?? 1)) : 0
+            usage.tabs.append(TabUsage(id: entry.tab.id, title: entry.tab.displayTitle, bytes: share,
+                                       isAsleep: entry.tab.isAsleep, isSelected: entry.selected, tab: entry.tab))
         }
         usage.tabs.sort { $0.bytes > $1.bytes }
         return usage

@@ -68,8 +68,12 @@ def block_rules():
 
 def play(rig, url, extra):
     """Plays one video; returns (seconds until it started or None, page loads, ad seconds)."""
-    out = subprocess.run([rig, url, "--seconds", str(LIMIT + 5)] + extra,
-                         capture_output=True, text=True, timeout=LIMIT + 60).stdout
+    try:
+        out = subprocess.run([rig, url, "--seconds", str(LIMIT + 5)] + extra,
+                             capture_output=True, text=True, timeout=LIMIT + 60).stdout
+    except subprocess.TimeoutExpired as e:
+        # A hung page counts as a video that never started (it used to stop the whole run).
+        out = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
     started, loads, ads = None, 0, 0
     for line in out.splitlines():
         if line.startswith("NAV "):

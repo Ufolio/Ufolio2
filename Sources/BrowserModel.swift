@@ -30,7 +30,7 @@ final class BrowserModel: NSObject, ObservableObject {
                     // Back on that tab already: leave it playing.
                     guard let self, let old, self.selectedTab !== old else { return }
                     if !poppedOut, PerformanceCenter.shared.pausesBackgroundMedia || !old.isPlayingAudio {
-                        old.webView.setAllMediaPlaybackSuspended(true)
+                        old.holdMedia()
                     }
                 }
             } else if let old, old !== selectedTab, !old.isAsleep, !stillVisible,
@@ -38,10 +38,10 @@ final class BrowserModel: NSObject, ObservableObject {
                // freeze in its floating window as you switched tabs (silent ones always).
                !WebKitExtras.isPictureInPictureActive(old.webView),
                PerformanceCenter.shared.pausesBackgroundMedia || !old.isPlayingAudio {
-                old.webView.setAllMediaPlaybackSuspended(true)
+                old.holdMedia()
             }
             if let tab = selectedTab, !tab.isAsleep {
-                tab.webView.setAllMediaPlaybackSuspended(false)
+                tab.resumeMedia()
                 AutoPictureInPicture.bringBack(tab)   // back to its tab when you return
             }
             // Split View: the other half goes out of sight with the tab you leave, and comes back
@@ -51,11 +51,11 @@ final class BrowserModel: NSObject, ObservableObject {
                let partner = otherPane(of: old), partner !== selectedTab, !partner.isAsleep,
                !WebKitExtras.isPictureInPictureActive(partner.webView),
                PerformanceCenter.shared.pausesBackgroundMedia || !partner.isPlayingAudio {
-                partner.webView.setAllMediaPlaybackSuspended(true)
+                partner.holdMedia()
             }
             if let pair = splitPair, let tab = selectedTab, pair.contains(tab.id), !(old.map { pair.contains($0.id) } ?? false),
                let partner = otherPane(of: tab), !partner.isAsleep {
-                partner.webView.setAllMediaPlaybackSuspended(false)
+                partner.resumeMedia()
             }
             if let tab = selectedTab, tab.crashed, tab.crashedWhileHidden { tab.recoverFromCrash() }
             // Keyboard focus follows to the new tab's page (Space and the arrow keys scrolled the old
@@ -254,14 +254,18 @@ final class BrowserModel: NSObject, ObservableObject {
     private func sleepIdleTabs() {
         // Pages kept for an instant Back (each a page held in memory) go once a tab has sat in
         // the background for five minutes, even with tab sleeping off: they were kept for good.
-        for tab in tabs where tab !== selectedTab && !(splitPair?.contains(tab.id) ?? false)
-            && tab.hasParkedPages && Date().timeIntervalSince(tab.lastActive) > 300 {
+        // The tab in front is looked up once: it's a search through every tab, and these loops
+        // used to repeat it for every tab, every minute.
+        let selected = selectedTab
+        let now = Date()
+        for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false)
+            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > 300 {
             tab.dropParkedPages()
         }
         // The same for the earlier pages WebKit itself keeps whole in each tab for an instant
         // Back: once a tab has been left alone for five minutes they go (once per idle spell).
-        for tab in tabs where tab !== selectedTab && !(splitPair?.contains(tab.id) ?? false)
-            && !tab.isAsleep && !tab.backCacheReleased && Date().timeIntervalSince(tab.lastActive) > 300 {
+        for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false)
+            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > 300 {
             tab.backCacheReleased = true
             WebKitExtras.clearBackForwardCache(tab.webView)
         }
@@ -280,17 +284,22 @@ final class BrowserModel: NSObject, ObservableObject {
     /// can rebuild, once per idle spell, staying awake and exactly as they were. Skipped for a
     /// tab whose page process also draws something on screen (the tab in front, Split View, a
     /// tab playing sound, using the camera, or in Picture in Picture), or that's still loading.
+    /// Testing only. Read once: asking for the environment builds the whole table each time, and
+    /// this was asked every minute in every window.
+    private static let lightSleepOff = ProcessInfo.processInfo.environment["UFOLIO_LIGHTSLEEP_OFF"] != nil
+
     private func lightSleepIdleTabs() {
-        guard Prefs.bool(Prefs.freeMemoryAutomatically), ProcessInfo.processInfo.environment["UFOLIO_LIGHTSLEEP_OFF"] == nil else { return }
+        guard Prefs.bool(Prefs.freeMemoryAutomatically), !Self.lightSleepOff else { return }
         let onScreen = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
+        let selected = selectedTab, now = Date()
         func busy(_ tab: BrowserTab) -> Bool {
-            tab === selectedTab || (onScreen?.contains(tab.id) ?? false) || tab.isLoading || tab.isPlayingAudio
+            tab === selected || (onScreen?.contains(tab.id) ?? false) || tab.isLoading || tab.isPlayingAudio
                 || tab.webView.cameraCaptureState != .none || tab.webView.microphoneCaptureState != .none
                 || WebKitExtras.isPictureInPictureActive(tab.webView)
         }
         let awake = tabs.filter { !$0.isAsleep && $0.hasPageView }
         let busyProcesses = Set(awake.filter(busy).map { WebKitExtras.processID($0.webView) })
-        for tab in awake where !tab.memoryReleased && !busy(tab) && Date().timeIntervalSince(tab.lastActive) > 120 {
+        for tab in awake where !tab.memoryReleased && !busy(tab) && now.timeIntervalSince(tab.lastActive) > 120 {
             let pid = WebKitExtras.processID(tab.webView)
             guard pid > 0, !busyProcesses.contains(pid) else { continue }
             tab.memoryReleased = true
@@ -303,9 +312,10 @@ final class BrowserModel: NSObject, ObservableObject {
     func sleepBackgroundTabs(idleFor seconds: TimeInterval, only: Set<UUID>? = nil) {
         // The other side of Split View is on screen too: never put it to sleep.
         let visible = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
-        for tab in tabs where tab !== selectedTab && !(visible?.contains(tab.id) ?? false) && !tab.isAsleep && !tab.isLoading
+        let selected = selectedTab, now = Date()   // looked up once, not once per tab
+        for tab in tabs where tab !== selected && !(visible?.contains(tab.id) ?? false) && !tab.isAsleep && !tab.isLoading
             && (only?.contains(tab.id) ?? true)
-            && Date().timeIntervalSince(tab.lastActive) >= seconds
+            && now.timeIntervalSince(tab.lastActive) >= seconds
             && tab.webView.cameraCaptureState == .none && tab.webView.microphoneCaptureState == .none
             && !WebKitExtras.isPictureInPictureActive(tab.webView) {   // its floating video is still on screen
             tab.webView.requestMediaPlaybackState { [weak self, weak tab] state in

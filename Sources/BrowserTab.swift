@@ -174,13 +174,38 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// wouldn't play until Ufolio restarted). Checked when you click in the page (when you'd
     /// press play) and when its window comes to the front: never on a timer, so it costs nothing
     /// while you're not using Ufolio.
+    /// Pauses this tab's media as you switch away, noting which videos were playing. Some sites
+    /// (X, for one) treat that pause as you pausing, and their player stayed paused when you came
+    /// back until you pressed play again.
+    func holdMedia() {
+        webView.evaluateJavaScript(Self.markPlaying, in: nil, in: .defaultClient) { _ in }
+        webView.setAllMediaPlaybackSuspended(true)
+    }
+
+    /// Back on this tab: its media carries on, and the videos that were playing as you left
+    /// play again (one you had paused yourself stays paused).
+    func resumeMedia() {
+        webView.setAllMediaPlaybackSuspended(false)
+        webView.evaluateJavaScript(Self.replayMarked, in: nil, in: .defaultClient) { _ in }
+    }
+
+    private static let markPlaying = """
+    document.querySelectorAll('video').forEach(v => { if (!v.paused && !v.ended && v.readyState > 1) v.dataset.ufolioResume = '1'; });
+    """
+    private static let replayMarked = """
+    setTimeout(() => document.querySelectorAll('video[data-ufolio-resume]').forEach(v => {
+      delete v.dataset.ufolioResume;
+      if (v.paused && !v.ended) v.play().catch(() => {});
+    }), 150);
+    """
+
     func ensureMediaRunning() {
         guard !isAsleep, !isPagePaused else { return }
         webView.requestMediaPlaybackState { [weak self] state in
             guard let self, state == .suspended, !self.isPagePaused,
                   let model = self.model, model.selectedTab === self || (model.splitPair?.contains(self.id) ?? false && model.splitPair?.contains(model.selectedID) ?? false)
             else { return }
-            self.webView.setAllMediaPlaybackSuspended(false)
+            self.resumeMedia()
         }
     }
 
@@ -357,7 +382,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     /// A small picture of the page for the preview shown when you hover its tab: taken as you
     /// switch away from it (one snapshot, nothing kept running), JPEG, about 20 KB.
-    private(set) var previewData: Data?
+    private(set) var previewData: Data? { didSet { decodedPreview = nil } }
     private(set) var previewTaken: Date?
 
     func capturePreview() {
@@ -385,9 +410,15 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     var hasPreview: Bool { previewData != nil || snapshotData != nil }
 
     /// The best picture there is for a preview: the latest taken, or the one from when it slept.
+    /// Decoded once: the preview card redraws whenever the tab changes (title, progress…), and the
+    /// picture used to be decoded again, on the main thread, every time.
     var previewImage: NSImage? {
-        (previewData ?? snapshotData).flatMap(NSImage.init(data:))
+        if previewData == nil { return snapshot }   // the sleeping picture, itself decoded once
+        if let decodedPreview { return decodedPreview }
+        decodedPreview = previewData.flatMap(NSImage.init(data:))
+        return decodedPreview
     }
+    private var decodedPreview: NSImage?
     /// Decoded once (the page area redraws many times while a tab wakes up).
     private var decodedSnapshot: NSImage?
     var snapshot: NSImage? {

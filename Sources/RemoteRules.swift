@@ -87,10 +87,13 @@ final class RemoteRules {
 
     /// Applies the pack: its rule list is compiled (named by version, so a new pack compiles afresh)
     /// and every tab is set up again, so switches take effect on each tab's next page.
-    func apply() {
+    /// At launch (`changed: false`) tabs are only set up again if the pack has rules to add: an
+    /// empty pack used to rebuild every restored tab's rules and scripts for nothing.
+    func apply(changed: Bool = true) {
         guard let json = ruleJSON else {
+            let had = ruleListID != nil
             ruleListID = nil
-            ContentBlocker.shared.refresh()
+            if changed || had { ContentBlocker.shared.refresh() }
             return
         }
         let id = "ufolio-remote-\(pack.version)"
@@ -103,7 +106,7 @@ final class RemoteRules {
 
     /// Checks a couple of minutes after launch, then every 4 hours while Ufolio stays open.
     func startUpdates() {
-        apply()
+        apply(changed: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 100) {
             self.checkForUpdate()
             self.timer = Timer.scheduledTimer(withTimeInterval: 4 * 3_600, repeats: true) { [weak self] _ in
