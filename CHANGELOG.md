@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.55.2
+
+**A cleaner toolbar**
+- Force Field now sits inside the address bar, as a small shield showing what it stopped on the page you're on. Click it for the site's settings.
+- The toolbar buttons are simple icons, without words underneath. Their names show when you point at them.
+- New Stealth Window lives in the More menu (⇧⌘N still works).
+
+**YouTube fixes**
+- YouTube's "Ad blockers aren't allowed" pop-up no longer leaves the page frozen: the pop-up and the invisible layer it left over the page are removed, and the video carries on.
+- Videos only available in newer formats now play on Macs without the hardware to decode those formats, instead of never starting.
+- YouTube's ad-blocker check is now switched off every time, not just the first, and checking for it costs older Macs far less work.
+- Shorts get the same guarantee as videos: if one ever doesn't start, Force Field steps aside so it plays.
+- YouTube fixes now reach Ufolio within 4 hours instead of a day.
+
 ## 0.55.2-beta.3
 
 **A cleaner toolbar**
