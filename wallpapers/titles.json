@@ -1,7 +1,18 @@
 {
-  "we-are-not-alone.jpg": {"title": "We Are Not Alone", "credit": "Hubble eXtreme Deep Field: NASA, ESA, G. Illingworth, D. Magee, P. Oesch (UC Santa Cruz), R. Bouwens (Leiden) and the HUDF09 Team"},
-  "cosmic-cliffs.jpg": {"title": "Cosmic Cliffs", "credit": "Webb's Cosmic Cliffs in Carina: NASA, ESA, CSA and STScI"},
-  "pillars-of-creation.jpg": {"title": "Pillars of Creation", "credit": "Webb's Pillars of Creation: NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI)"},
-  "earthset.jpg": {"title": "Earthset", "credit": "Earthset from Artemis II's Orion spacecraft: NASA"},
-  "earthrise.jpg": {"title": "Earthrise", "credit": "Earthrise, Apollo 8, 24 December 1968: NASA / Bill Anders"}
+  "cosmic-cliffs.jpg": {
+    "title": "Cosmic Cliffs",
+    "credit": "Webb's Cosmic Cliffs in Carina: NASA, ESA, CSA and STScI"
+  },
+  "pillars-of-creation.jpg": {
+    "title": "Pillars of Creation",
+    "credit": "Webb's Pillars of Creation: NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI)"
+  },
+  "earthset.jpg": {
+    "title": "Earthset",
+    "credit": "Earthset from Artemis II's Orion spacecraft: NASA"
+  },
+  "earthrise.jpg": {
+    "title": "Earthrise",
+    "credit": "Earthrise, Apollo 8, 24 December 1968: NASA / Bill Anders"
+  }
 }

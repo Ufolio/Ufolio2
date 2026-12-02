@@ -9,7 +9,7 @@ enum StartBackground: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .frosted: return "Frosted Glass"
-        case .alien: return "Alien"
+        case .alien: return "NASA Space"
         case .daily: return "Photo of the Day"
         case .photo: return "Your Photo"
         case .sky: return "Live Sky"
@@ -51,9 +51,9 @@ final class BackgroundStore: ObservableObject {
         switch choice {
         case .frosted, .sky: image = nil; credit = nil; loadedKey = nil; return   // drawn, not loaded
         case .alien:
-            // A wallpaper pushed from GitHub is a picture; Ufolio's own drawn ones aren't.
-            let id = Prefs.string(Prefs.startAlien)
-            guard MainActor.assumeIsolated({ WallpaperPack.shared.pictureURL(id) }) != nil else {
+            // NASA wallpapers pushed from GitHub. The chosen one, or the first there is if it was
+            // withdrawn; frosted glass until any have downloaded.
+            guard let id = WallpaperPack.shared.shownID else {
                 image = nil; credit = nil; loadedKey = nil; return
             }
             key = "alien:" + id
@@ -71,7 +71,7 @@ final class BackgroundStore: ObservableObject {
             case .photo: url = Prefs.string(Prefs.startPhoto).isEmpty ? nil : URL(fileURLWithPath: Prefs.string(Prefs.startPhoto))
             case .daily: (url, credit) = await DailyPhoto.today()
             case .alien:
-                let id = Prefs.string(Prefs.startAlien)
+                let id = WallpaperPack.shared.shownID ?? ""
                 url = WallpaperPack.shared.pictureURL(id)   // (this task runs on the main thread)
                 credit = WallpaperPack.shared.ready.first { $0.id == id }?.credit
             case .frosted, .sky: break
@@ -192,19 +192,11 @@ struct StartBackdrop: View {
     @Environment(\.colorScheme) private var scheme
 
     @AppStorage(Prefs.theme) private var theme = "classic"
-    @AppStorage(Prefs.startAlien) private var alienChoice = AlienWallpaper.notAlone.rawValue
 
     var body: some View {
         ZStack {
             if choice == StartBackground.sky.rawValue {
                 LiveSky()
-            } else if StartBackground.current == .alien, store.image == nil {
-                // Ufolio's own drawn alien wallpapers (a wallpaper pushed from GitHub is a picture,
-                // shown below like any other).
-                (AlienWallpaper(rawValue: alienChoice) ?? .notAlone).view
-                    .id(alienChoice)
-                    .transition(.opacity)
-                LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
             } else {
             // Always frosted: your desktop shows softly through (there's no solid version).
             VisualEffect(material: .underWindowBackground, blending: .behindWindow)
@@ -241,7 +233,7 @@ struct StartBackdrop: View {
 /// Pick the start page's background: tiles for each kind, then Apple's wallpapers as thumbnails.
 struct BackgroundPicker: View {
     @AppStorage(Prefs.startBackground) private var choice = StartBackground.frosted.rawValue
-    @AppStorage(Prefs.startAlien) private var alien = AlienWallpaper.notAlone.rawValue
+    @AppStorage(Prefs.startAlien) private var alien = "cosmic-cliffs"
     @ObservedObject private var pack = WallpaperPack.shared
     @State private var message: String?
 
@@ -270,21 +262,16 @@ struct BackgroundPicker: View {
             }
             if StartBackground.current == .alien {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 128, maximum: 140), spacing: 10)], spacing: 12) {
-                    // Wallpapers pushed from GitHub first, then Ufolio's own drawn ones.
                     ForEach(pack.ready) { wallpaper in
-                        RemoteWallpaperThumb(wallpaper: wallpaper, selected: alien == wallpaper.id) {
+                        RemoteWallpaperThumb(wallpaper: wallpaper, selected: pack.shownID == wallpaper.id) {
                             alien = wallpaper.id
                             BackgroundStore.shared.refresh()
                         }
                     }
-                    ForEach(AlienWallpaper.allCases) { wallpaper in
-                        AlienWallpaperThumb(wallpaper: wallpaper, selected: alien == wallpaper.rawValue) {
-                            withAnimation(.easeOut(duration: 0.3)) { alien = wallpaper.rawValue }
-                            BackgroundStore.shared.refresh()
-                        }
-                    }
                 }
-                Footnote("Ufolio’s own alien wallpapers, drawn to fit your screen.")
+                Footnote(pack.ready.isEmpty
+                         ? "Downloading the NASA wallpapers… they’ll appear here in a moment."
+                         : "Photographs from NASA’s Webb and Hubble telescopes and Apollo and Artemis missions. New ones arrive by themselves.")
             }
         }
         .padding(.vertical, 4)

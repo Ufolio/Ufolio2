@@ -49,6 +49,13 @@ final class WallpaperPack: ObservableObject {
         ready = manifest.wallpapers.filter { hasFiles($0) }
     }
 
+    /// The wallpaper shown: the one chosen, or the first there is (if it was withdrawn, or none
+    /// was chosen); nil until any have downloaded.
+    var shownID: String? {
+        let chosen = Prefs.string(Prefs.startAlien)
+        return ready.contains { $0.id == chosen } ? chosen : ready.first?.id
+    }
+
     /// The local picture for a wallpaper (nil until it's downloaded and checked).
     func pictureURL(_ id: String) -> URL? {
         guard let w = ready.first(where: { $0.id == id }) else { return nil }
@@ -72,7 +79,9 @@ final class WallpaperPack: ObservableObject {
     // MARK: Updating
 
     func startUpdates() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 110) {
+        // With none downloaded yet (a new install, or a new version with this for the first time),
+        // fetched straight away: the drawn wallpapers used to be all there was for two minutes.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (ready.isEmpty ? 5 : 110)) {
             self.checkForUpdate()
             self.timer = Timer.scheduledTimer(withTimeInterval: 4 * 3_600, repeats: true) { _ in
                 Task { @MainActor in WallpaperPack.shared.checkForUpdate() }

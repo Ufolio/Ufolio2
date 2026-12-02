@@ -155,7 +155,7 @@ enum Prefs {
         torrentSiteMode: true,
         torrentFakeWarnings: true,
         startBackground: StartBackground.alien.rawValue,   // Ufolio's own alien wallpapers
-        startAlien: "we-are-not-alone",   // the Hubble deep field (pushed from GitHub; the drawn one until it arrives)
+        startAlien: "cosmic-cliffs",   // Webb's Cosmic Cliffs (NASA wallpapers are pushed from GitHub)
         startGreeting: true,
         startBookmarks: true,
         startFrequent: true,

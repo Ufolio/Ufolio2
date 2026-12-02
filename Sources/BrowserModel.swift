@@ -8,6 +8,10 @@ final class BrowserModel: NSObject, ObservableObject {
         didSet {
             // The tab you leave starts its idle clock; the one you pick wakes if it was asleep.
             let old = tabs.first(where: { $0.id == oldValue })
+            // How long the tab you're leaving was in front (a quick flick through tabs takes no
+            // snapshots: each one cost the switch a moment).
+            let shownFor = Date().timeIntervalSince(selectedSince)
+            selectedSince = Date()
             old?.lastActive = Date()
             old?.backCacheReleased = false   // a fresh idle spell starts
             old?.memoryReleased = false
@@ -19,7 +23,7 @@ final class BrowserModel: NSObject, ObservableObject {
             // Its hover preview, while it's still on screen (one snapshot; nothing kept awake).
             // Not when it's still showing in Split View: clicking from one side to the other
             // took a snapshot every time.
-            if let old, old !== selectedTab, !stillVisible { old.capturePreview() }
+            if let old, old !== selectedTab, !stillVisible, shownFor > 1 { old.capturePreview() }
             selectedTab?.wakeIfNeeded()
             // Instant Translate, for a tab opened in the background. A tab left behind lets go of its
             // decoded pictures (a sleeping tab's full-size picture stayed in memory for good).
@@ -263,14 +267,15 @@ final class BrowserModel: NSObject, ObservableObject {
         // used to repeat it for every tab, every minute.
         let selected = selectedTab
         let now = Date()
-        for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false)
-            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > 300 {
+        let recent = recentTabIDs
+        for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false) && !recent.contains(tab.id)
+            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > 900 {
             tab.dropParkedPages()
         }
         // The same for the earlier pages WebKit itself keeps whole in each tab for an instant
         // Back: once a tab has been left alone for five minutes they go (once per idle spell).
-        for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false)
-            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > 300 {
+        for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false) && !recent.contains(tab.id)
+            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > 900 {
             tab.backCacheReleased = true
             WebKitExtras.clearBackForwardCache(tab.webView)
         }
@@ -297,14 +302,15 @@ final class BrowserModel: NSObject, ObservableObject {
         guard Prefs.bool(Prefs.freeMemoryAutomatically), !Self.lightSleepOff else { return }
         let onScreen = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
         let selected = selectedTab, now = Date()
+        let recent = recentTabIDs
         func busy(_ tab: BrowserTab) -> Bool {
-            tab === selected || (onScreen?.contains(tab.id) ?? false) || tab.isLoading || tab.isPlayingAudio
+            tab === selected || recent.contains(tab.id) || (onScreen?.contains(tab.id) ?? false) || tab.isLoading || tab.isPlayingAudio
                 || tab.webView.cameraCaptureState != .none || tab.webView.microphoneCaptureState != .none
                 || WebKitExtras.isPictureInPictureActive(tab.webView)
         }
         let awake = tabs.filter { !$0.isAsleep && $0.hasPageView }
         let busyProcesses = Set(awake.filter(busy).map { WebKitExtras.processID($0.webView) })
-        for tab in awake where !tab.memoryReleased && !busy(tab) && now.timeIntervalSince(tab.lastActive) > 120 {
+        for tab in awake where !tab.memoryReleased && !busy(tab) && now.timeIntervalSince(tab.lastActive) > 600 {
             let pid = WebKitExtras.processID(tab.webView)
             guard pid > 0, !busyProcesses.contains(pid) else { continue }
             tab.memoryReleased = true
@@ -318,7 +324,11 @@ final class BrowserModel: NSObject, ObservableObject {
         // The other side of Split View is on screen too: never put it to sleep.
         let visible = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
         let selected = selectedTab, now = Date()   // looked up once, not once per tab
+        // Your recently used tabs stay awake (except when memory is critically low, idle 0):
+        // flicking between a few tabs kept waking ones that had just been put to sleep.
+        let recent = seconds > 0 ? recentTabIDs : []
         for tab in tabs where tab !== selected && !(visible?.contains(tab.id) ?? false) && !tab.isAsleep && !tab.isLoading
+            && !recent.contains(tab.id)
             && (only?.contains(tab.id) ?? true)
             && now.timeIntervalSince(tab.lastActive) >= seconds
             && tab.webView.cameraCaptureState == .none && tab.webView.microphoneCaptureState == .none
@@ -381,6 +391,15 @@ final class BrowserModel: NSObject, ObservableObject {
         }
     }
     let sidebar = SidebarState()
+    /// When the tab in front was chosen.
+    private var selectedSince = Date()
+
+    /// The tabs you used most recently (the one in front and the five before it): never put to
+    /// sleep or light sleep, by the timer or by Memory Saver, so switching between them is instant.
+    var recentTabIDs: Set<UUID> {
+        Set(tabs.sorted { $0.lastActive > $1.lastActive }.prefix(6).map(\.id)).union(selectedTab.map { [$0.id] } ?? [])
+    }
+
     /// The Shelf (Link Collector) is showing at the page's right edge.
     @Published var shelfOpen = false
 

@@ -388,10 +388,14 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// switch away from it (one snapshot, nothing kept running), JPEG, about 20 KB.
     private(set) var previewData: Data? { didSet { decodedPreview = nil } }
     private(set) var previewTaken: Date?
+    private var previewURL: URL?
 
     func capturePreview() {
         // Only with tab previews on (Settings › Appearance): it was taken on every tab switch anyway.
         guard Prefs.bool(Prefs.tabPreviews), !isAsleep, url != nil, webView.window != nil, webView.bounds.width > 50 else { return }
+        // Not again within 30 seconds for the same page: a fresh enough picture is already here.
+        if let taken = previewTaken, Date().timeIntervalSince(taken) < 30, url == previewURL { return }
+        previewURL = url
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = 340
         webView.takeSnapshot(with: config) { [weak self] image, _ in

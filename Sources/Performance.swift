@@ -388,11 +388,12 @@ final class PerformanceCenter: ObservableObject {
         var candidates: [(tab: BrowserTab, bytes: UInt64)] = []
         for model in BrowserModel.all.allObjects {
             let visibleSplit = model.splitPair.flatMap { $0.contains(model.selectedID) ? $0 : nil }
+            let recent = model.recentTabIDs   // your recent tabs stay awake (switching back is instant)
             for tab in model.tabs where tab !== model.selectedTab && !tab.isAsleep && !tab.isLoading && !tab.isPlayingAudio
                 && !WebKitExtras.isPictureInPictureActive(tab.webView)   // its floating video is still on screen
                 && !(visibleSplit?.contains(tab.id) ?? false)
                 && tab.webView.cameraCaptureState == .none && tab.webView.microphoneCaptureState == .none
-                && !isProtectedHeavy(tab) {
+                && !isProtectedHeavy(tab) && !recent.contains(tab.id) {
                 candidates.append((tab, bytesByTab[tab.id] ?? 0))
             }
         }

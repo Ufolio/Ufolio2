@@ -1,5 +1,5 @@
 {
-  "version": 2026120201,
+  "version": 2026120202,
   "wallpapers": [
     {
       "id": "cosmic-cliffs",
@@ -36,15 +36,6 @@
       "sha256": "6414e9dc4602a2d157726b4812c89a95e4a2856ce573b96c705c11365c522ec8",
       "thumb": "wallpapers/thumbs/pillars-of-creation.jpg",
       "thumbSHA256": "50114bd96514a895f38b41b065509da0a8f7d1b1c79944b33b4853579a8c525e"
-    },
-    {
-      "id": "we-are-not-alone",
-      "title": "We Are Not Alone",
-      "credit": "Hubble eXtreme Deep Field: NASA, ESA, G. Illingworth, D. Magee, P. Oesch (UC Santa Cruz), R. Bouwens (Leiden) and the HUDF09 Team",
-      "file": "wallpapers/we-are-not-alone.jpg",
-      "sha256": "f905ab0a819f563691da5f873bc2ed15732e64bbf373fa293b40eb79776c0cec",
-      "thumb": "wallpapers/thumbs/we-are-not-alone.jpg",
-      "thumbSHA256": "eb790de147e9cd4b3bb1bef411b0a7e1eb34a60470b4312dddb050068456c59b"
     }
   ]
 }
