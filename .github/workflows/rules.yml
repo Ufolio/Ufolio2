@@ -12,7 +12,7 @@ name: Publish rules
 on:
   push:
     branches: [main]
-    paths: ['rules/**', 'tests/youtube/**', 'Sources/VideoCodecs.swift', 'Sources/ContentBlocker.swift']
+    paths: ['rules/**', 'tests/youtube/**', 'Sources/VideoCodecs.swift', 'Sources/ContentBlocker.swift', '.github/workflows/rules.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,9 @@ concurrency:
 
 jobs:
   test-and-publish:
-    runs-on: macos-15
+    # GitHub's Intel Macs, as for releases: its Apple Silicon ones were too busy to pick the job up
+    # (the first run waited 15 minutes and was dropped).
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
