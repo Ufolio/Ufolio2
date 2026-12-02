@@ -5,7 +5,7 @@
 <h1 align="center">Ufolio 🛸</h1>
 
 <p align="center">
-  <b>Small but mighty. Extraordinarily fast. Light on RAM.</b><br>
+  <b>Beyond light speed. Out of this world performance. Remarkably light on RAM.</b><br>
   A native Mac browser built on WebKit, with an ad blocker at its core. Light enough to sip memory,
   yet powerful enough to run 250 open tabs of all your favourite content.
 </p>
