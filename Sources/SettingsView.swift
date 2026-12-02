@@ -165,6 +165,8 @@ struct SettingsView: View {
                     }
                 }
                 .id(tab)
+                // Every button on every Settings page is the same size (they used to vary with their words).
+                .buttonStyle(SettingsButtonStyle())
                 .transition(.opacity.combined(with: .offset(y: 6)))
             }
             .animation(.easeOut(duration: 0.18), value: tab)
@@ -451,7 +453,7 @@ struct DescribedToggle: View {
         "Hide cookie banners": ("eye.slash.fill", grey),
         "Personalise the start page": ("cloud.sun.fill", blue),
         "Download and install updates automatically": ("arrow.down.circle.fill", green),
-        "Little notices": ("bell.badge.fill", orange),
+        "Show Browser Alerts": ("bell.badge.fill", orange),
     ]
 
     var body: some View {
@@ -813,8 +815,8 @@ struct AppearanceSettings: View {
                 DescribedToggle(title: "Effects",
                                 detail: "The little touches: shooting stars, warp speed between Orbits, the Stealth shimmer and the download beam.",
                                 isOn: $funEffects)
-                DescribedToggle(title: "Little notices",
-                                detail: "Now and then, a small card in the corner of the page shows a win: how many ads Force Field stopped, or a page that opened instantly.",
+                DescribedToggle(title: "Show Browser Alerts",
+                                detail: "Small alerts in the corner of the page: how many ads Force Field stopped, a page that opened instantly, or something added to the Shelf.",
                                 isOn: $showNotices)
                 DescribedToggle(title: "Achievements",
                                 detail: "Badges on the weekly report card, such as First Contact at 1,000 ads blocked. Never any pop-ups.",
@@ -1181,7 +1183,7 @@ private struct AdBlockerSettings: View {
     @AppStorage(Prefs.hideCookieBanners) private var cookieBanners = true
     @AppStorage(Prefs.collapseAdSpace) private var collapse = true
     @AppStorage(Prefs.autoRejectCookies) private var autoReject = true
-    @AppStorage(Prefs.blockingMode) private var mode = BlockingMode.standard.rawValue
+    @AppStorage(Prefs.blockingMode) private var mode = BlockingMode.strict.rawValue
     @AppStorage(Prefs.blockAnnoyances) private var annoyances = true
     @AppStorage(Prefs.blockChatWidgets) private var chatWidgets = false
     @AppStorage(Prefs.autoUpdateLists) private var autoUpdateLists = true
@@ -1208,7 +1210,7 @@ private struct AdBlockerSettings: View {
                 }
             }
 
-            Section { HushlistCard() }
+            HaGeZiSection()
 
             Section {
                 HStack(alignment: .top, spacing: 10) {
@@ -1253,11 +1255,11 @@ private struct AdBlockerSettings: View {
             } header: { SectionTitle("Built-in protection") }
 
             Section {
-                if blocker.lists.isEmpty {
+                if !blocker.lists.contains(where: { !HaGeZi.isHaGeZi($0) }) {
                     Text("Add EasyList, a hosts file or any Adblock Plus–style list to block even more.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(blocker.lists) { list in
+                ForEach(blocker.lists.filter { !HaGeZi.isHaGeZi($0) }) { list in   // (HaGeZi lists are chosen above)
                     FilterListRow(list: list)
                 }
                 HStack {
@@ -1635,10 +1637,15 @@ private struct UpdateSettings: View {
             } header: { SectionTitle("Automatic updates") }
 
             Section {
-                Picker("Update channel", selection: channelBinding) {
-                    ForEach(channels) { Text($0.title).tag($0) }
+                // A card for each channel (it was a plain two-part switch).
+                HStack(spacing: 10) {
+                    ForEach(channels) { channel in
+                        ChannelCard(channel: channel, chosen: channelBinding.wrappedValue == channel) {
+                            withAnimation(FluidSwitch.spring) { channelBinding.wrappedValue = channel }
+                        }
+                    }
                 }
-                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
                 Text(channelBinding.wrappedValue.detail)
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1864,16 +1871,37 @@ private struct PasswordSettings: View {
             Section {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Import passwords from another browser")
+                        Text("Bring your passwords from another browser")
                         if let importMessage {
                             Text(importMessage).font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
-                    Button("Choose File…") { PasswordImporter.run { importMessage = $0; if unlocked { logins = PasswordVault.logins() } } }
+                    // Pick the browser: Ufolio shows how to export from it, then opens the file.
+                    Menu {
+                        ForEach(PasswordSource.all) { source in
+                            Button(source.name) {
+                                source.guide { PasswordImporter.run { importMessage = $0; if unlocked { logins = PasswordVault.logins() } } }
+                            }
+                        }
+                        Divider()
+                        Button("Choose a File…") { PasswordImporter.run { importMessage = $0; if unlocked { logins = PasswordVault.logins() } } }
+                    } label: {
+                        HStack {
+                            Text("Transfer from…").font(.system(size: 12.5, weight: .medium))
+                            Spacer(minLength: 2)
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .bold)).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(width: SettingsButtonStyle.size.width, height: SettingsButtonStyle.size.height)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                        .contentShape(Rectangle())
+                    }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 }
-            } header: { SectionTitle("Import") } footer: {
-                Footnote("First export your passwords as a file. Chrome, Brave and Edge: Settings › Passwords › Export. Safari: File › Export › Passwords. Firefox: Passwords › ⋯ › Export Passwords.")
+            } header: { SectionTitle("Transfer passwords") } footer: {
+                Footnote("Choose the browser or password manager you’re coming from: Ufolio shows how to export your passwords from it, then brings them in. Delete the exported file afterwards: it isn’t protected.")
             }
 
             Section {
@@ -2316,5 +2344,98 @@ private struct SearchPreview: View {
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .padding(.vertical, 4)
         .accessibilityHidden(true)
+    }
+}
+
+
+/// An update channel, as a card: its symbol, name and what it means, the chosen one outlined.
+private struct ChannelCard: View {
+    let channel: Updater.Channel
+    let chosen: Bool
+    let choose: () -> Void
+    @State private var hovering = false
+
+    private var symbol: String {
+        switch channel {
+        case .stable: return "checkmark.seal.fill"
+        case .beta: return "flask.fill"
+        case .experimental: return "atom"
+        }
+    }
+    private var tint: Color {
+        switch channel {
+        case .stable: return .green
+        case .beta: return .orange
+        case .experimental: return .purple
+        }
+    }
+    private var line: String {
+        switch channel {
+        case .stable: return "Finished releases"
+        case .beta: return "New features first"
+        case .experimental: return "Very early builds"
+        }
+    }
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: symbol)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.gradient))
+                    Spacer()
+                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 16))
+                        .foregroundStyle(chosen ? Color.accentColor : Color.secondary.opacity(0.5))
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(channel.title).font(.system(size: 13, weight: .semibold))
+                    Text(line).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(chosen ? 0.08 : hovering ? 0.06 : 0.035)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(chosen ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: chosen ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .accessibilityLabel("\(channel.title) channel")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+
+/// Where passwords can be brought in from, and how to export them there.
+private struct PasswordSource: Identifiable {
+    let name: String
+    let steps: String
+    var id: String { name }
+
+    static let all: [PasswordSource] = [
+        PasswordSource(name: "Safari or the Passwords app", steps: "In the Passwords app (or Safari on older macOS), choose File › Export All Passwords…, save the file, then choose it in the next step."),
+        PasswordSource(name: "Chrome", steps: "In Chrome, open chrome://password-manager/settings, click Export passwords › Download file, then choose that file in the next step."),
+        PasswordSource(name: "Edge", steps: "In Edge, open edge://wallet/passwords, click ⋯ › Export passwords, then choose that file in the next step."),
+        PasswordSource(name: "Brave", steps: "In Brave, open brave://password-manager/settings, click Export passwords, then choose that file in the next step."),
+        PasswordSource(name: "Arc", steps: "In Arc, open arc://password-manager/settings, click Export passwords, then choose that file in the next step."),
+        PasswordSource(name: "Firefox", steps: "In Firefox, open about:logins, click ⋯ › Export Passwords…, then choose that file in the next step."),
+        PasswordSource(name: "1Password or Bitwarden", steps: "Export your vault as a CSV file (1Password: File › Export; Bitwarden: Tools › Export vault › .csv), then choose that file in the next step."),
+    ]
+
+    /// Shows how to export from here, then (on Continue) asks for the file.
+    func guide(then choose: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "Transfer passwords from \(name)"
+        alert.informativeText = steps + "\n\nYour passwords stay on this Mac. Delete the exported file afterwards: it isn’t protected."
+        alert.addButton(withTitle: "Choose Exported File…")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { choose() }
     }
 }

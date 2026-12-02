@@ -119,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + 30) { FaviconCache.pruneDisk() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) { PerformanceCenter.tidyDisk() }
         ContentBlocker.shared.prepare()
+        MainActor.assumeIsolated { HaGeZi.retireHushlist() }   // Hushlist has been retired
         ContentBlocker.shared.startListUpdates()
         YouTubeAds.startUpdates()
         RemoteRules.shared.startUpdates()   // Force Field's rules pack from GitHub

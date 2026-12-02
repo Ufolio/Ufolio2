@@ -29,7 +29,7 @@ struct SetupGuide: View {
     /// (bookmarks are never doubled, but every visit was counted twice).
     @State private var imported: String?
     @AppStorage(Prefs.searchEngine) private var engine = SearchEngine.google.rawValue
-    @AppStorage(Prefs.blockingMode) private var blocking = BlockingMode.standard.rawValue
+    @AppStorage(Prefs.blockingMode) private var blocking = BlockingMode.strict.rawValue
     @AppStorage(Prefs.tabLayout) private var tabLayout = TabLayout.top.rawValue
     @AppStorage(Prefs.appearance) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(Prefs.accent) private var accent = AccentChoice.system.rawValue

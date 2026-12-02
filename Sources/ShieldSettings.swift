@@ -78,7 +78,7 @@ final class ShieldSettings: ObservableObject {
         let scripts = d.string(forKey: Prefs.scriptPolicy).flatMap(ScriptPolicy.init(rawValue:)) ?? .allow
         // Older versions had simple on/off switches for these; carry their answers over.
         let fingerprint = d.string(forKey: Prefs.fingerprintMode).flatMap(FingerprintLevel.init(rawValue:))
-            ?? (Prefs.bool(Prefs.fingerprintProtection) ? .standard : .off)
+            ?? (Prefs.bool(Prefs.fingerprintProtection) ? .strict : .off)   // Strict by default
         let cookies = d.string(forKey: Prefs.cookiePolicy).flatMap(CookiePolicy.init(rawValue:))
             ?? (Prefs.bool(Prefs.blockThirdPartyCookies) ? .blockThirdParty : .allowAll)
         return Shields(blocking: BlockingMode.current, scripts: scripts, fingerprinting: fingerprint, cookies: cookies)

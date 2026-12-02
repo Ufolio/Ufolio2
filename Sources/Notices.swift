@@ -3,7 +3,7 @@ import SwiftUI
 /// Little notices: a small frosted card that slides up in the page's corner to show a win, such as
 /// how many ads Force Field stopped or a page that opened instantly, then fades away by itself
 /// after a few seconds (or on a click). Rare by design: one at a time, a few minutes apart, and
-/// Force Field's at most once per site. Settings › Appearance › Little notices turns them off.
+/// Force Field's at most once per site. Settings › Appearance › Show Browser Alerts turns them off.
 /// The card exists only while it's showing.
 final class NoticeCenter: ObservableObject {
     struct Notice: Identifiable, Equatable {

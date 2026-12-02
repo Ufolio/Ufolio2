@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.57.0-beta.3
+
+**Stricter by default**
+- Force Field and fingerprinting protection now start on Strict. You can lower either in Settings › Force Field, or per site from the shield in the address bar.
+
+**HaGeZi block lists**
+- Pick an extra block list from HaGeZi in Settings › Force Field: Light, Normal, Pro, Pro++ or Ultimate, plus a pop-up ads list. It downloads in the background and stays up to date every week.
+- Hushlist has been retired. If you used it, you've been moved to HaGeZi Normal.
+
+**Transfer your passwords**
+- Settings › Passwords & AutoFill › Transfer from… walks you through bringing your passwords over from Safari, the Passwords app, Chrome, Edge, Brave, Arc, Firefox, 1Password or Bitwarden.
+
+**A tidier Settings**
+- Every button and dropdown in Settings is now the same size.
+- The update channel is chosen from cards instead of a switch.
+- "Little notices" is now "Show Browser Alerts".
+
 ## 0.57.0-beta.2
 
 **A new Force Field panel**

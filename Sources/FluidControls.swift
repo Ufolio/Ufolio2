@@ -77,17 +77,20 @@ struct FluidPicker<Value: Hashable>: View {
 
     var body: some View {
         Button { open.toggle() } label: {
+            // Every dropdown is the same size as every Settings button (they used to fit their words).
             HStack(spacing: 6) {
                 Text(current)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .contentTransition(.opacity)
+                Spacer(minLength: 2)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(.secondary)
             }
             .font(.system(size: 12.5))
-            .padding(.leading, 9).padding(.trailing, 7)
-            .frame(height: 22)
+            .padding(.leading, 10).padding(.trailing, 8)
+            .frame(width: SettingsButtonStyle.size.width, height: SettingsButtonStyle.size.height)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(Color.primary.opacity(open ? 0.12 : hovering ? 0.09 : 0.06)))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
@@ -159,5 +162,39 @@ private struct FluidPickerList<Value: Hashable>: View {
         .animation(.easeOut(duration: 0.15), value: picked)
         .animation(.snappy(duration: 0.12), value: hovered)
         .onAppear { shown = true }
+    }
+}
+
+
+/// Settings' one button style: every button the same width and height, its words centred
+/// (shrinking a little rather than growing the button), red for destructive ones.
+struct SettingsButtonStyle: ButtonStyle {
+    static let size = CGSize(width: 160, height: 26)
+
+    func makeBody(configuration: Configuration) -> some View {
+        StyledBody(configuration: configuration)
+    }
+
+    private struct StyledBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var enabled
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12.5, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundStyle(configuration.role == .destructive ? Color.red : Color.primary)
+                .padding(.horizontal, 10)
+                .frame(width: SettingsButtonStyle.size.width, height: SettingsButtonStyle.size.height)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.11 : 0.07)))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                .opacity(enabled ? 1 : 0.45)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.12), value: hovering)
+        }
     }
 }

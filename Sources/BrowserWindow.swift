@@ -839,7 +839,7 @@ struct ShieldsButton: View {
     @AppStorage(Prefs.trackerBlockEnabled) private var trackersOn = true
     @State private var showing = false
 
-    @AppStorage(Prefs.blockingMode) private var blockingMode = BlockingMode.standard.rawValue
+    @AppStorage(Prefs.blockingMode) private var blockingMode = BlockingMode.strict.rawValue
 
     private var shieldsUp: Bool {
         guard blockingMode != BlockingMode.off.rawValue, adsOn || trackersOn else { return false }
@@ -897,7 +897,7 @@ struct ShieldsPanel: View {
     let shieldsUp: Bool
     @ObservedObject private var stats = BlockStats.shared
     @ObservedObject private var report = PrivacyReport.shared
-    @AppStorage(Prefs.blockingMode) private var mode = BlockingMode.standard.rawValue
+    @AppStorage(Prefs.blockingMode) private var mode = BlockingMode.strict.rawValue
     @ObservedObject private var siteShields = ShieldSettings.shared
     @State private var showBlocked = true
     @State private var showSite = false

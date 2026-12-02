@@ -320,7 +320,7 @@ enum FeatureUsage: String, CaseIterable {
     var used: Bool {
         switch self {
         case .sideTabs: return Prefs.string(Prefs.tabLayout) == TabLayout.side.rawValue || UserDefaults.standard.bool(forKey: "used.sideTabs")
-        case .hushlist: return ContentBlocker.shared.hushlist != nil
+        case .hushlist: return ContentBlocker.shared.usesHaGeZi
         default: return UserDefaults.standard.bool(forKey: "used." + rawValue)
         }
     }
@@ -336,7 +336,7 @@ enum FeatureUsage: String, CaseIterable {
         case .orbits: return "Keep work and personal tabs apart with Orbits (the icon left of your tabs)."
         case .find: return "Press ⌘F to find words on a page."
         case .sideTabs: return "Prefer tabs down the side? Switch in Settings › Appearance."
-        case .hushlist: return "Block even more with Hushlist, free in Settings › Force Field."
+        case .hushlist: return "Block even more with a HaGeZi list, free in Settings › Force Field."
         case .linkPreview: return "⌥-click a link to preview it over the page, without leaving where you are."
         case .compact: return "Press ⌃⌘C for Compact mode: just the page, with the tabs and toolbar a push of the pointer away."
         case .docked: return "Keep chat or music beside every page: right-click a tab and choose Dock This Site."

@@ -203,7 +203,6 @@ final class ContentBlocker: ObservableObject {
     func update(_ controller: WKUserContentController, forHost host: String?) {
         let old = hostOf.object(forKey: controller) as String?
         if let host { hostOf.setObject(host as NSString, forKey: controller) } else { hostOf.removeObject(forKey: controller) }
-        HushlistLink.shared.sync(controller, host: host)
         let shields = ShieldSettings.shared
         // Rebuilt only when this site needs different rules from the last page's. A new tab was
         // set up for "no site" when it was made, then rebuilt from scratch for its first page
@@ -291,7 +290,7 @@ final class ContentBlocker: ObservableObject {
                     "rejectcookies": UserScripts.rejectCookieBanners, "hidecookies": UserScripts.hideCookieBanners,
                     "collapse": UserScripts.collapseAdSpace, "gpc": UserScripts.globalPrivacyControl,
                     "deamp": CleanLinks.deAMPScript, "autofill": AutofillCenter.script,
-                    "hushlist": HushlistLink.script, "hover": Speed.hoverScript,
+                    "hover": Speed.hoverScript,
                 ]
                     .merging(skip.contains("youtube") ? ["youtube": YouTubeAds.shared.script].compactMapValues { $0 } : [:]) { a, _ in a }
                 let drop = Set(skip.split(separator: ",").compactMap { named[String($0)] }.map(ObjectIdentifier.init))
@@ -335,7 +334,6 @@ final class ContentBlocker: ObservableObject {
         if Prefs.bool(Prefs.globalPrivacyControl) { controller.addUserScript(UserScripts.globalPrivacyControl) }
         if CleanLinks.deAMPEnabled { controller.addUserScript(CleanLinks.deAMPScript) }
         if AutofillCenter.isEnabled { controller.addUserScript(AutofillCenter.script) }
-        controller.addUserScript(HushlistLink.script)   // only does anything on hushlist.online
         if Speed.prefetchOnHover { controller.addUserScript(Speed.prefetchSwitch) }
         controller.addUserScript(Speed.hoverScript)     // connects to a link's site as you point at it
         if RemoteRules.shared.isOn("videoCodecs"), let codecs = VideoCodecs.script { controller.addUserScript(codecs) }   // hardware-decoded YouTube
@@ -434,13 +432,8 @@ final class ContentBlocker: ObservableObject {
         }
     }
 
-    // MARK: Hushlist
-
-    static let hushlistURL = URL(string: "https://hushlist.online/lists/hushlist.txt")!
-    var hushlist: FilterList? { lists.first { $0.sourceURL == Self.hushlistURL } }
-
-    /// Adds Hushlist (or refreshes it if it's already connected). It keeps itself up to date weekly.
-    func connectHushlist() { importFromWeb(Self.hushlistURL, name: "Hushlist") }
+    /// A HaGeZi block list is in use (see Blocklists.swift; it replaced Hushlist).
+    var usesHaGeZi: Bool { lists.contains { HaGeZi.isHaGeZi($0) } }
 
     func importFromWeb(_ address: URL, name: String? = nil) {
         // Always over HTTPS: a list fetched in the clear could be swapped on the way to switch

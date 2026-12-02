@@ -209,7 +209,7 @@ enum Prefs {
         fingerprintProtection: true,
         debounceLinks: true,
         deAMP: true,
-        blockingMode: BlockingMode.standard.rawValue,
+        blockingMode: BlockingMode.strict.rawValue,   // Strict by default (Force Field and fingerprinting)
         startNews: false,
         pauseBackgroundMedia: false,
         freeMemoryAutomatically: true,
