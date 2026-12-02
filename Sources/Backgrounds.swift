@@ -3,22 +3,26 @@ import ImageIO
 
 /// What sits behind the start page.
 enum StartBackground: String, CaseIterable, Identifiable {
-    case frosted, desktop, daily, wallpaper, photo, sky
+    case frosted, alien, daily, photo, sky
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .frosted: return "Frosted Glass"
-        case .desktop: return "Your Desktop"
+        case .alien: return "Alien"
         case .daily: return "Photo of the Day"
-        case .wallpaper: return "macOS Wallpaper"
         case .photo: return "Your Photo"
         case .sky: return "Live Sky"
         }
     }
 
-    /// The saved choice; anything older (Twilight, Aurora, Plain) becomes Frosted Glass.
-    static var current: StartBackground { StartBackground(rawValue: Prefs.string(Prefs.startBackground)) ?? .frosted }
+    /// The saved choice. macOS wallpapers and your desktop picture were retired for Ufolio's own
+    /// alien wallpapers; anything older (Twilight, Aurora, Plain) becomes Frosted Glass.
+    static var current: StartBackground {
+        let saved = Prefs.string(Prefs.startBackground)
+        if saved == "wallpaper" || saved == "desktop" { return .alien }
+        return StartBackground(rawValue: saved) ?? .frosted
+    }
 }
 
 /// Loads the start page's picture once, at screen size (a 6K wallpaper decoded in full would
@@ -33,21 +37,6 @@ final class BackgroundStore: ObservableObject {
     private var loadedKey: String?
     private var loading: Task<Void, Never>?
 
-    /// Apple's wallpapers that come with macOS (still pictures only).
-    nonisolated static var systemWallpapers: [URL] {
-        let folders = ["/System/Library/Desktop Pictures", "/Library/Desktop Pictures"]
-        let fm = FileManager.default
-        var found: [URL] = []
-        for folder in folders {
-            for name in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] {
-                let ext = (name as NSString).pathExtension.lowercased()
-                guard ["heic", "jpg", "jpeg", "png"].contains(ext) else { continue }
-                found.append(URL(fileURLWithPath: folder).appendingPathComponent(name))
-            }
-        }
-        return found.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-    }
-
     nonisolated static var folder: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Hush Browser/Background", isDirectory: true)
@@ -60,9 +49,7 @@ final class BackgroundStore: ObservableObject {
         let choice = StartBackground.current
         let key: String
         switch choice {
-        case .frosted, .sky: image = nil; credit = nil; loadedKey = nil; return   // the sky is drawn, not loaded
-        case .desktop: key = "desktop:" + (NSScreen.main.flatMap { NSWorkspace.shared.desktopImageURL(for: $0)?.path } ?? "")
-        case .wallpaper: key = "wallpaper:" + Prefs.string(Prefs.startWallpaper)
+        case .frosted, .sky, .alien: image = nil; credit = nil; loadedKey = nil; return   // drawn, not loaded
         case .photo: key = "photo:" + Prefs.string(Prefs.startPhoto)
         case .daily: key = "daily:" + Self.today
         }
@@ -74,11 +61,9 @@ final class BackgroundStore: ObservableObject {
             var url: URL?
             var credit: String?
             switch choice {
-            case .desktop: url = NSScreen.main.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }
-            case .wallpaper: url = Prefs.string(Prefs.startWallpaper).isEmpty ? Self.systemWallpapers.first : URL(fileURLWithPath: Prefs.string(Prefs.startWallpaper))
             case .photo: url = Prefs.string(Prefs.startPhoto).isEmpty ? nil : URL(fileURLWithPath: Prefs.string(Prefs.startPhoto))
             case .daily: (url, credit) = await DailyPhoto.today()
-            case .frosted, .sky: break
+            case .frosted, .sky, .alien: break
             }
             let decoded = await Task.detached(priority: .utility) { url.flatMap { Self.downsampled($0, maxPixels: maxPixels) } }.value
             guard !Task.isCancelled else { return }
@@ -196,11 +181,18 @@ struct StartBackdrop: View {
     @Environment(\.colorScheme) private var scheme
 
     @AppStorage(Prefs.theme) private var theme = "classic"
+    @AppStorage(Prefs.startAlien) private var alienChoice = AlienWallpaper.notAlone.rawValue
 
     var body: some View {
         ZStack {
             if choice == StartBackground.sky.rawValue {
                 LiveSky()
+            } else if StartBackground.current == .alien {
+                // Ufolio's own alien wallpapers, drawn at the page's size.
+                AlienWallpaper.current.view
+                    .id(alienChoice)
+                    .transition(.opacity)
+                LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
             } else {
             // Always frosted: your desktop shows softly through (there's no solid version).
             VisualEffect(material: .underWindowBackground, blending: .behindWindow)
@@ -237,15 +229,14 @@ struct StartBackdrop: View {
 /// Pick the start page's background: tiles for each kind, then Apple's wallpapers as thumbnails.
 struct BackgroundPicker: View {
     @AppStorage(Prefs.startBackground) private var choice = StartBackground.frosted.rawValue
-    @AppStorage(Prefs.startWallpaper) private var wallpaper = ""
-    @State private var wallpapers: [URL] = []
+    @AppStorage(Prefs.startAlien) private var alien = AlienWallpaper.notAlone.rawValue
     @State private var message: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
+                kindTile(.alien, symbol: "sparkles", colors: [Color(red: 0.4, green: 0.85, blue: 0.5), Color(red: 0.2, green: 0.55, blue: 0.4)])
                 kindTile(.frosted, symbol: "square.on.square.dashed", colors: [Color(white: 0.75), Color(white: 0.55)])
-                kindTile(.desktop, symbol: "menubar.dock.rectangle", colors: [Color(red: 0.3, green: 0.6, blue: 1), Color(red: 0.2, green: 0.4, blue: 0.9)])
                 kindTile(.daily, symbol: "sun.horizon.fill", colors: [Color(red: 1, green: 0.62, blue: 0.3), Color(red: 0.95, green: 0.38, blue: 0.3)])
                 kindTile(.sky, symbol: "moon.stars.fill", colors: [Color(red: 0.25, green: 0.3, blue: 0.75), Color(red: 0.08, green: 0.1, blue: 0.3)])
                 Button(action: choosePhoto) {
@@ -264,21 +255,18 @@ struct BackgroundPicker: View {
             if let message {
                 Label(message, systemImage: "exclamationmark.circle").font(.system(size: 11.5)).foregroundStyle(.orange)
             }
-            if !wallpapers.isEmpty {
-                Text("macOS wallpapers").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 130), spacing: 10)], spacing: 10) {
-                    ForEach(wallpapers, id: \.self) { url in
-                        WallpaperThumb(url: url, selected: choice == StartBackground.wallpaper.rawValue && wallpaper == url.path) {
-                            wallpaper = url.path
-                            choice = StartBackground.wallpaper.rawValue
-                            BackgroundStore.shared.refresh()
+            if StartBackground.current == .alien {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128, maximum: 140), spacing: 10)], spacing: 12) {
+                    ForEach(AlienWallpaper.allCases) { wallpaper in
+                        AlienWallpaperThumb(wallpaper: wallpaper, selected: alien == wallpaper.rawValue) {
+                            withAnimation(.easeOut(duration: 0.3)) { alien = wallpaper.rawValue }
                         }
                     }
                 }
+                Footnote("Ufolio’s own alien wallpapers, drawn to fit your screen.")
             }
         }
         .padding(.vertical, 4)
-        .task { wallpapers = await Task.detached(priority: .utility) { BackgroundStore.systemWallpapers }.value }
     }
 
     private func kindTile(_ kind: StartBackground, symbol: String, colors: [Color]) -> some View {
@@ -312,49 +300,6 @@ struct BackgroundPicker: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         BackgroundStore.shared.usePhoto(from: url) { ok in
             message = ok ? nil : "That file couldn’t be used as a picture."
-        }
-    }
-}
-
-private struct WallpaperThumb: View {
-    let url: URL
-    let selected: Bool
-    let action: () -> Void
-    @State private var image: NSImage?
-    @State private var hovering = false
-
-    /// Small thumbnails only, shared across Settings visits.
-    @MainActor private static let cache: NSCache<NSURL, NSImage> = {
-        let c = NSCache<NSURL, NSImage>()
-        c.countLimit = 80
-        return c
-    }()
-
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                Color.primary.opacity(0.06)
-                if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
-            }
-            .frame(height: 66)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(hovering ? 0.25 : 0.1), lineWidth: selected ? 2.5 : 1))
-            .scaleEffect(hovering ? 1.03 : 1)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: hovering)
-        .help(url.deletingPathExtension().lastPathComponent)
-        .task(id: url) {
-            if let hit = Self.cache.object(forKey: url as NSURL) { image = hit; return }
-            let thumb = await Task.detached(priority: .utility) { BackgroundStore.downsampled(url, maxPixels: 260) }.value
-            if let thumb {
-                let picture = NSImage(cgImage: thumb, size: .zero)
-                Self.cache.setObject(picture, forKey: url as NSURL)
-                image = picture
-            }
         }
     }
 }

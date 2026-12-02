@@ -169,7 +169,7 @@ private struct FluidPickerList<Value: Hashable>: View {
 /// Settings' one button style: every button the same width and height, its words centred
 /// (shrinking a little rather than growing the button), red for destructive ones.
 struct SettingsButtonStyle: ButtonStyle {
-    static let size = CGSize(width: 160, height: 26)
+    static let size = CGSize(width: 160, height: 30)
 
     func makeBody(configuration: Configuration) -> some View {
         StyledBody(configuration: configuration)

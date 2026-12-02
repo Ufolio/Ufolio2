@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.57.0-beta.5
+
+**Alien wallpapers**
+- Five new start page wallpapers, drawn by Ufolio itself so they're sharp on any screen: We Are Not Alone, The Tripods, Mothership, Area 51 Nights and The Sighting. Choose them in Settings › Appearance › Start page.
+- They replace the macOS wallpapers and Your Desktop. Your own photo and Bing's Photo of the Day are still there.
+
+**Fixes**
+- With tabs down the side, the page's rounded corners no longer turn square now and then.
+- Buttons and dropdowns in Settings are a little taller.
+
 ## 0.57.0-beta.4
 
 **Fixes**

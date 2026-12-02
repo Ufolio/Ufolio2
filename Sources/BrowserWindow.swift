@@ -685,10 +685,37 @@ private struct TabPage: View {
     }
 }
 
+/// The page, in a container that rounds its corners. The web view's own layer used to be rounded,
+/// but WebKit draws pages in layers of its own and can reset that clipping as a page loads, so a
+/// square corner showed past the card's curve (on Google, say). The container is never touched by
+/// WebKit, so its rounding holds.
 struct WebViewHost: NSViewRepresentable {
     let webView: WKWebView
-    func makeNSView(context: Context) -> WKWebView { PageCorners.round(webView, context.environment.pageCornerRadius); return webView }
-    func updateNSView(_ nsView: WKWebView, context: Context) { PageCorners.round(nsView, context.environment.pageCornerRadius) }
+    func makeNSView(context: Context) -> PageClipView {
+        let container = PageClipView()
+        container.host(webView)
+        PageCorners.round(container, context.environment.pageCornerRadius)
+        return container
+    }
+    func updateNSView(_ container: PageClipView, context: Context) {
+        container.host(webView)
+        PageCorners.round(container, context.environment.pageCornerRadius)
+    }
+}
+
+final class PageClipView: NSView {
+    override var isFlipped: Bool { true }
+    func host(_ webView: WKWebView) {
+        guard webView.superview !== self else { return }
+        webView.removeFromSuperview()
+        webView.frame = bounds
+        webView.autoresizingMask = [.width, .height]
+        addSubview(webView)
+    }
+    override func layout() {
+        super.layout()
+        for view in subviews where view.frame != bounds { view.frame = bounds }
+    }
 }
 
 /// The page card's rounded corners. Web pages are rounded by their own layer, which Core
@@ -700,10 +727,12 @@ enum PageCorners {
 
     static func round(_ view: NSView, _ radius: CGFloat = PageCorners.radius) {
         view.wantsLayer = true
-        guard let layer = view.layer, layer.cornerRadius != radius else { return }
-        layer.cornerRadius = radius
-        layer.cornerCurve = .continuous
-        layer.masksToBounds = radius > 0   // square: nothing to clip (cheaper too)
+        guard let layer = view.layer else { return }
+        // Set every time, not only when the radius changes: anything that resets the clipping
+        // used to leave it off for good.
+        if layer.cornerRadius != radius { layer.cornerRadius = radius }
+        if layer.cornerCurve != .continuous { layer.cornerCurve = .continuous }
+        if layer.masksToBounds != (radius > 0) { layer.masksToBounds = radius > 0 }   // square: nothing to clip (cheaper too)
     }
 }
 

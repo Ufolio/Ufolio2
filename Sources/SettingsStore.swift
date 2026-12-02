@@ -52,7 +52,8 @@ enum Prefs {
     static let startFrequent = "startShowFrequent"
     static let startRecentlyClosed = "startShowRecentlyClosed"
     static let startPrivacyReport = "startShowPrivacyReport"
-    static let startWallpaper = "startWallpaper"
+    static let startWallpaper = "startWallpaper"   // (retired: macOS wallpapers)
+    static let startAlien = "startAlien"
     static let startPhoto = "startPhoto"
     static let startShowAdult = "startShowAdult"
     static let defaultZoom = "defaultZoom"
@@ -153,7 +154,7 @@ enum Prefs {
         torrentPreview: true,
         torrentSiteMode: true,
         torrentFakeWarnings: true,
-        startBackground: StartBackground.frosted.rawValue,
+        startBackground: StartBackground.alien.rawValue,   // Ufolio's own alien wallpapers
         startGreeting: true,
         startBookmarks: true,
         startFrequent: true,
