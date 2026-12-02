@@ -157,6 +157,30 @@ final class ContentBlocker: ObservableObject {
         }
     }
 
+    /// Force Field's rules pack from GitHub (RemoteRules): compiled under its version's name, older
+    /// versions removed, and every tab set up again.
+    func installRemoteRules(json: String, identifier: String, completion: @escaping (Bool) -> Void) {
+        let finish: (WKContentRuleList?) -> Void = { [weak self] list in
+            guard let self else { return }
+            DispatchQueue.main.async {
+                for old in self.compiled.keys where old.hasPrefix("ufolio-remote-") && old != identifier {
+                    self.compiled[old] = nil
+                    self.store.removeContentRuleList(forIdentifier: old) { _ in }
+                }
+                if let list { self.compiled[identifier] = list }
+                completion(list != nil)
+                self.refresh()
+            }
+        }
+        store.lookUpContentRuleList(forIdentifier: identifier) { [weak self] list, _ in
+            if let list { finish(list); return }
+            self?.store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json) { list, error in
+                if let error { NSLog("Ufolio: Force Field rules pack didn't compile: \(error)") }
+                finish(list)
+            }
+        }
+    }
+
     /// Several lists finish loading together at launch: apply them to the tabs once, not once each.
     private var refreshScheduled = false
     private func scheduleRefresh() {
@@ -206,7 +230,10 @@ final class ContentBlocker: ObservableObject {
     private func identifiers(for shields: Shields) -> [String] {
         var ids: [String] = []
         if shields.blocking != .off {
-            if Prefs.bool(Prefs.adBlockEnabled) { ids.append(BuiltInRules.ads.identifier) }
+            if Prefs.bool(Prefs.adBlockEnabled) {
+                ids.append(BuiltInRules.ads.identifier)
+                if let remote = RemoteRules.shared.ruleListID { ids.append(remote) }   // rules pack from GitHub
+            }
             if Prefs.bool(Prefs.trackerBlockEnabled) { ids.append(BuiltInRules.trackers.identifier) }
             if shields.blocking == .strict { ids.append(BuiltInRules.strict.identifier) }
             if Prefs.bool(Prefs.blockAnnoyances) { ids.append(BuiltInRules.annoyances.identifier) }
@@ -296,8 +323,9 @@ final class ContentBlocker: ObservableObject {
                 // YouTube's video ads: its own script, on YouTube's pages only.
                 if Prefs.bool(Prefs.adBlockEnabled), YouTubeAds.applies(to: host) {
                     // The shield first (stops ads being planned), then the skipper (anything that gets through).
-                    if let shield = YouTubeAds.shield.script { controller.addUserScript(shield) }
-                    if let script = YouTubeAds.shared.script { controller.addUserScript(script) }
+                    // Either can be switched off remotely by the rules pack, if one ever misbehaves.
+                    if RemoteRules.shared.isOn("youtubeShield"), let shield = YouTubeAds.shield.script { controller.addUserScript(shield) }
+                    if RemoteRules.shared.isOn("youtubeAds"), let script = YouTubeAds.shared.script { controller.addUserScript(script) }
                 }
             }
         }
@@ -310,7 +338,7 @@ final class ContentBlocker: ObservableObject {
         controller.addUserScript(HushlistLink.script)   // only does anything on hushlist.online
         if Speed.prefetchOnHover { controller.addUserScript(Speed.prefetchSwitch) }
         controller.addUserScript(Speed.hoverScript)     // connects to a link's site as you point at it
-        if let codecs = VideoCodecs.script { controller.addUserScript(codecs) }   // hardware-decoded YouTube
+        if RemoteRules.shared.isOn("videoCodecs"), let codecs = VideoCodecs.script { controller.addUserScript(codecs) }   // hardware-decoded YouTube
     }
 
     // MARK: Sites without https

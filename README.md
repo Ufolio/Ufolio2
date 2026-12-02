@@ -29,8 +29,8 @@
   the moment Ufolio opens, and Back and Forward are instant.
 - **Light on RAM, yet powerful.** Tabs you're not using rest and hand their memory back, so Ufolio
   stays light even with 250 tabs open, and every one wakes exactly where you left it.
-- **An ad blocker at its core.** Force Field stops ads and trackers before they download, YouTube
-  ads included, so pages land sooner and use less data.
+- **An ad blocker at its core.** Force Field stops ads and trackers before they download, so pages
+  land sooner and use less data. On YouTube it blocks what it can (see below).
 - **Everything else on board:** Chrome and Safari extensions, Split View, Orbits, Profiles, Link
   Preview, Docked Sites, Compact Mode, a Command Palette, Stealth windows, a password vault,
   Send to iPhone and more.
@@ -81,7 +81,10 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 
 ### 🛡️ Force Field: ad & tracker shield
 - **Deflects ads and trackers** out of the box, with a live count of everything it zapped.
-- **YouTube without ads**: video ads are skipped the moment they start.
+- **YouTube, honestly**: Force Field blocks and skips YouTube's ads where it can, and your video
+  always starts. No browser can promise every YouTube ad: YouTube changes how ads arrive almost
+  every week, and every ad blocker struggles to keep up. Force Field's YouTube fixes reach you
+  within hours, without waiting for a new version of Ufolio.
 - **Hides cookie banners**, so you don't have to click "Reject all" a hundred times a day.
 - **Collapses empty ad craters**, so pages look clean instead of full of holes.
 - **Lower the shield for one site** with a single click, whenever you need to.
@@ -115,8 +118,9 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 ### 🌌 Out-of-this-world looks
 - **Frosted glass everywhere**, in Day and Night themes. With tabs along the top the page fills
   the window edge to edge; down the side it sits as a rounded card.
-- **Crisp, Apple-style toolbar buttons** with a word under each (Downloads, Blocking, Stealth,
-  More) that light up when you point at them. While a file downloads, a ring travels round it.
+- **A calm toolbar**: Force Field sits inside the address bar as a small shield with what it
+  stopped on the page; the rest are simple icons (More, Downloads while something downloads, and
+  your extensions), named when you point at them.
 - **Start page skies**: frosted glass, your desktop picture, a fresh Photo of the Day, Apple's
   macOS wallpapers or your own photo.
 - **Tabs along the top or down the side**, in a frosted column you can resize or shrink to icons.
@@ -148,8 +152,8 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
   Edge, Arc, Vivaldi or Firefox, right from the setup guide.
 - **Updates itself** quietly, and shows you what's new after each update. If an update ever
   won't start, Ufolio offers to go back to the version before. Every version sits on a **release
-  timeline** in Settings › Software Update. Want new features first? Switch on **Get beta
-  versions** there.
+  timeline** in Settings › Software Update. Want new features first? Choose the **Beta**
+  channel there.
 - **A heads-up for heavy pages** that keep your Mac busy, with one click to pause them.
 
 ---
@@ -241,6 +245,29 @@ GitHub is too busy to start the build, run it again from **Actions › Release �
 </details>
 
 <details>
+<summary><b>Updating Force Field without a release</b></summary>
+
+The YouTube scripts (`rules/youtube-shield.js`, `rules/youtube-ads.js`) and Force Field's rules
+pack (`rules/forcefield.json`: remote off-switches, extra blocked domains and hidden elements)
+reach every copy of Ufolio within 4 hours, with no new version.
+
+1. Edit the file and raise its version (the `Version:` line, or `"version"` in the pack).
+2. Sign it: `./scripts/sign-youtube-ads.sh youtube-shield` (or `youtube-ads`), or
+   `./scripts/sign-forcefield.sh`.
+3. Push to `main`. GitHub Actions (`.github/workflows/rules.yml`) checks the signatures, plays real
+   YouTube videos in WebKit with the new rules, and only if every video starts publishes them to
+   the `rules-live` branch, which is where Ufolio downloads them from.
+
+If YouTube won't play videos for GitHub's machines (nothing can be checked, so nothing is
+published), run the same test on your Mac and publish from there:
+
+```bash
+python3 tests/youtube/run.py --publish
+```
+
+</details>
+
+<details>
 <summary><b>Project layout</b></summary>
 
 | File | What it does |
@@ -263,6 +290,8 @@ GitHub is too busy to start the build, run it again from **Actions › Release �
 | `Sources/SettingsStore.swift` | Every setting's key and default |
 | `Sources/SettingsView.swift` | The Settings window and its sections |
 | `Sources/ContentBlocker.swift` | Force Field: blocking, per-site on/off, blocked counter |
+| `Sources/YouTubeAds.swift` | Force Field's YouTube scripts, updated from GitHub |
+| `Sources/RemoteRules.swift` | Force Field's rules pack from GitHub: remote off-switches and extra rules |
 | `Sources/FilterConverter.swift` | Turns imported filter lists into WebKit rules |
 | `Sources/ElementZapper.swift` | Click-to-hide for page elements |
 | `Sources/CleanLinks.swift` | Removes tracking tags from links |

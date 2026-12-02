@@ -8,7 +8,7 @@ import CryptoKit
 /// page can't see it or change it.
 ///
 /// YouTube changes how ads arrive every few weeks, so the script updates itself without waiting
-/// for an Ufolio release: a newer copy is fetched from Ufolio's GitHub repository once a day. It's
+/// for an Ufolio release: a newer copy is fetched from Ufolio's GitHub repository every 4 hours. It's
 /// only used if it carries Ufolio's own signature (the same key that signs updates) and is newer
 /// than the copy already in use. It runs on YouTube's pages only, nowhere else.
 final class YouTubeAds {
@@ -20,8 +20,9 @@ final class YouTubeAds {
 
     private let name: String
     private let world: WKContentWorld
-    private var remote: URL { URL(string: "https://raw.githubusercontent.com/\(Updater.repo)/main/rules/\(name).js")! }
-    private var remoteSignature: URL { URL(string: "https://raw.githubusercontent.com/\(Updater.repo)/main/rules/\(name).js.sig")! }
+    // From the rules-live branch, which only gets a script after it passes the YouTube test run.
+    private var remote: URL { RemoteRules.url("\(name).js") }
+    private var remoteSignature: URL { RemoteRules.url("\(name).js.sig") }
     /// Signed together with the script (and its name), so one script's signature can never pass as
     /// another's, or as an update's.
     private var signingPrefix: Data { Data("ufolio-\(name)\n".utf8) }

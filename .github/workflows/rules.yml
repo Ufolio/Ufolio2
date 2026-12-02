@@ -1,0 +1,39 @@
+# Publishes Force Field's YouTube scripts and rules pack, but only after they pass the YouTube test run.
+#
+# Ufolio downloads rules/youtube-*.js and rules/forcefield.json (each signed) from the rules-live
+# branch every 4 hours. Pushing a change to rules/ on main runs tests/youtube/run.py here: real
+# YouTube videos are played in WebKit with the new rules, and only if every video starts is this
+# commit pushed to rules-live. A change that stops videos playing never reaches anyone.
+#
+# YouTube sometimes won't play videos for GitHub's machines (a bot check). Then nothing can be
+# checked and nothing is published: run `python3 tests/youtube/run.py --publish` on a Mac instead.
+name: Publish rules
+
+on:
+  push:
+    branches: [main]
+    paths: ['rules/**', 'tests/youtube/**', 'Sources/VideoCodecs.swift', 'Sources/ContentBlocker.swift']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-rules
+  cancel-in-progress: true
+
+jobs:
+  test-and-publish:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Every published file must carry Ufolio's signature (installed copies refuse it otherwise).
+      - name: Check the rules are signed
+        run: swift tests/youtube/verify-signatures.swift
+
+      - name: Play YouTube with the new rules, and publish if every video starts
+        run: python3 tests/youtube/run.py --publish

@@ -1,0 +1,12 @@
+{
+  "version": 2026120201,
+  "switches": {
+    "youtubeShield": true,
+    "youtubeAds": true,
+    "videoCodecs": true,
+    "youtubeNotice": true
+  },
+  "blockDomains": [],
+  "hideSelectors": [],
+  "siteHide": {}
+}

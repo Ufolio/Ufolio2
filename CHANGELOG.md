@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.56.0-beta.1
+
+**Force Field updates itself**
+- Force Field now has a rules pack that updates from GitHub every few hours, without a new version of Ufolio: extra ads and trackers to block, page clutter to hide, and the ability to switch off any of its YouTube features within hours if YouTube changes something that breaks them.
+- Every YouTube fix is now tested on real YouTube videos before it reaches you. If a change would stop videos starting, it's never sent out.
+
 ## 0.55.2
 
 **A cleaner toolbar**

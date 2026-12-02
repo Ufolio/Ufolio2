@@ -1239,7 +1239,8 @@ extension BrowserTab: WKNavigationDelegate {
             // videos is one visit), when Force Field is blocking there.
             if YouTubeAds.applies(to: url.host) {
                 if !shownYouTubeNotice, model?.selectedTab === self, let host = url.host,
-                   Prefs.bool(Prefs.adBlockEnabled), !ContentBlocker.shared.isShieldsDown(host),
+                   Prefs.bool(Prefs.adBlockEnabled), RemoteRules.shared.isOn("youtubeNotice"),
+                   !ContentBlocker.shared.isShieldsDown(host),
                    ShieldSettings.shared.effective(for: host).blocking != .off {
                     shownYouTubeNotice = true
                     model?.notices.youTube()

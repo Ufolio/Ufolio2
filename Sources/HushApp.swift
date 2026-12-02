@@ -121,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ContentBlocker.shared.prepare()
         ContentBlocker.shared.startListUpdates()
         YouTubeAds.startUpdates()
+        RemoteRules.shared.startUpdates()   // Force Field's rules pack from GitHub
         ExtensionEvents.launch()
         PerformanceCenter.shared.start()
         Updater.shared.start()

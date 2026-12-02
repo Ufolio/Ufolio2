@@ -1,0 +1,5 @@
+# Videos the YouTube test run plays (tests/youtube/run.py). Popular videos that usually carry ads,
+# plus one that never does. A video YouTube won't play at all is skipped, not failed.
+https://www.youtube.com/watch?v=dQw4w9WgXcQ
+https://www.youtube.com/watch?v=kJQP7kiw5Fk
+https://www.youtube.com/watch?v=jNQXAC9IVRw
