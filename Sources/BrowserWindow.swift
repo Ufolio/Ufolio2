@@ -42,7 +42,9 @@ struct BrowserWindow: View {
                 VisualEffect(material: .titlebar, blending: .behindWindow)
                 PrivateChrome.glassTint
             } else {
-                VisualEffect(material: .titlebar, blending: .behindWindow)
+                // The lighter window material: the desktop shows through a little more than the
+                // title-bar one used before.
+                VisualEffect(material: .underWindowBackground, blending: .behindWindow)
                 if AlienTheme.isActive(theme) { AlienTheme.glass }
             }
         }

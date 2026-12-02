@@ -35,7 +35,8 @@ struct LibrarySidebar: View {
         .frame(width: 275)
         .background {
             if active {
-                VisualEffect(material: .sidebar)
+                // The same lighter glass as the window (over the page, so the page shows through).
+                VisualEffect(material: .underWindowBackground)
                 if AlienTheme.isActive(theme) { AlienTheme.glass }   // the Area 51 theme's green glass
             }
         }

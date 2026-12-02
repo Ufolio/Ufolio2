@@ -1,4 +1,5 @@
-# Publishes Force Field's YouTube scripts and rules pack, but only after they pass the YouTube test run.
+# Publishes Force Field's YouTube scripts and rules pack, and the start page wallpapers
+# (wallpapers/, rules/wallpapers.json), but only after the YouTube test run passes.
 #
 # Ufolio downloads rules/youtube-*.js and rules/forcefield.json (each signed) from the rules-live
 # branch every 4 hours. Pushing a change to rules/ on main runs tests/youtube/run.py here: real
@@ -12,7 +13,7 @@ name: Publish rules
 on:
   push:
     branches: [main]
-    paths: ['rules/**', 'tests/youtube/**', 'Sources/VideoCodecs.swift', 'Sources/ContentBlocker.swift', '.github/workflows/rules.yml']
+    paths: ['rules/**', 'wallpapers/**', 'tests/youtube/**', 'Sources/VideoCodecs.swift', 'Sources/ContentBlocker.swift', '.github/workflows/rules.yml']
   workflow_dispatch:
 
 permissions:

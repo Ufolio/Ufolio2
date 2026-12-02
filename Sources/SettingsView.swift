@@ -145,6 +145,9 @@ struct SettingsView: View {
                 }
             }
             .listStyle(.sidebar)
+            // The same light glass as the browser window (the system sidebar's was heavier).
+            .scrollContentBackground(.hidden)
+            .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
             .searchable(text: $query, placement: .sidebar, prompt: "Search settings")
             .navigationSplitViewColumnWidth(min: 220, ideal: 235, max: 260)
         } detail: {

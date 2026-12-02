@@ -49,7 +49,14 @@ final class BackgroundStore: ObservableObject {
         let choice = StartBackground.current
         let key: String
         switch choice {
-        case .frosted, .sky, .alien: image = nil; credit = nil; loadedKey = nil; return   // drawn, not loaded
+        case .frosted, .sky: image = nil; credit = nil; loadedKey = nil; return   // drawn, not loaded
+        case .alien:
+            // A wallpaper pushed from GitHub is a picture; Ufolio's own drawn ones aren't.
+            let id = Prefs.string(Prefs.startAlien)
+            guard MainActor.assumeIsolated({ WallpaperPack.shared.pictureURL(id) }) != nil else {
+                image = nil; credit = nil; loadedKey = nil; return
+            }
+            key = "alien:" + id
         case .photo: key = "photo:" + Prefs.string(Prefs.startPhoto)
         case .daily: key = "daily:" + Self.today
         }
@@ -63,7 +70,11 @@ final class BackgroundStore: ObservableObject {
             switch choice {
             case .photo: url = Prefs.string(Prefs.startPhoto).isEmpty ? nil : URL(fileURLWithPath: Prefs.string(Prefs.startPhoto))
             case .daily: (url, credit) = await DailyPhoto.today()
-            case .frosted, .sky, .alien: break
+            case .alien:
+                let id = Prefs.string(Prefs.startAlien)
+                url = WallpaperPack.shared.pictureURL(id)   // (this task runs on the main thread)
+                credit = WallpaperPack.shared.ready.first { $0.id == id }?.credit
+            case .frosted, .sky: break
             }
             let decoded = await Task.detached(priority: .utility) { url.flatMap { Self.downsampled($0, maxPixels: maxPixels) } }.value
             guard !Task.isCancelled else { return }
@@ -187,9 +198,10 @@ struct StartBackdrop: View {
         ZStack {
             if choice == StartBackground.sky.rawValue {
                 LiveSky()
-            } else if StartBackground.current == .alien {
-                // Ufolio's own alien wallpapers, drawn at the page's size.
-                AlienWallpaper.current.view
+            } else if StartBackground.current == .alien, store.image == nil {
+                // Ufolio's own drawn alien wallpapers (a wallpaper pushed from GitHub is a picture,
+                // shown below like any other).
+                (AlienWallpaper(rawValue: alienChoice) ?? .notAlone).view
                     .id(alienChoice)
                     .transition(.opacity)
                 LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
@@ -230,6 +242,7 @@ struct StartBackdrop: View {
 struct BackgroundPicker: View {
     @AppStorage(Prefs.startBackground) private var choice = StartBackground.frosted.rawValue
     @AppStorage(Prefs.startAlien) private var alien = AlienWallpaper.notAlone.rawValue
+    @ObservedObject private var pack = WallpaperPack.shared
     @State private var message: String?
 
     var body: some View {
@@ -257,9 +270,17 @@ struct BackgroundPicker: View {
             }
             if StartBackground.current == .alien {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 128, maximum: 140), spacing: 10)], spacing: 12) {
+                    // Wallpapers pushed from GitHub first, then Ufolio's own drawn ones.
+                    ForEach(pack.ready) { wallpaper in
+                        RemoteWallpaperThumb(wallpaper: wallpaper, selected: alien == wallpaper.id) {
+                            alien = wallpaper.id
+                            BackgroundStore.shared.refresh()
+                        }
+                    }
                     ForEach(AlienWallpaper.allCases) { wallpaper in
                         AlienWallpaperThumb(wallpaper: wallpaper, selected: alien == wallpaper.rawValue) {
                             withAnimation(.easeOut(duration: 0.3)) { alien = wallpaper.rawValue }
+                            BackgroundStore.shared.refresh()
                         }
                     }
                 }
@@ -301,5 +322,36 @@ struct BackgroundPicker: View {
         BackgroundStore.shared.usePhoto(from: url) { ok in
             message = ok ? nil : "That file couldn’t be used as a picture."
         }
+    }
+}
+
+
+/// A wallpaper pushed from GitHub, as a thumbnail in Settings.
+private struct RemoteWallpaperThumb: View {
+    let wallpaper: WallpaperPack.Wallpaper
+    let selected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(spacing: 5) {
+                Group {
+                    if let image = NSImage(contentsOf: WallpaperPack.shared.thumbnailURL(wallpaper)) {
+                        Image(nsImage: image).resizable().scaledToFill()
+                    } else {
+                        Color.primary.opacity(0.06)
+                    }
+                }
+                .frame(width: 128, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: selected ? 2.5 : 1))
+                Text(wallpaper.title).font(.system(size: 11, weight: selected ? .semibold : .regular)).lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(wallpaper.credit ?? wallpaper.title)
+        .accessibilityLabel(wallpaper.title)
     }
 }

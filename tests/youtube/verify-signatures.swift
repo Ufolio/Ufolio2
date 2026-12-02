@@ -9,10 +9,11 @@ let files: [(path: String, prefix: String)] = [
     ("rules/youtube-ads.js", "ufolio-youtube-ads\n"),
     ("rules/youtube-shield.js", "ufolio-youtube-shield\n"),
     ("rules/forcefield.json", "ufolio-forcefield\n"),
+    ("rules/wallpapers.json", "ufolio-wallpapers\n"),
 ]
 let key = try Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: publicKey)!)
 var ok = true
-for file in files {
+for file in files where FileManager.default.fileExists(atPath: file.path) || !file.path.hasSuffix("wallpapers.json") {
     guard let data = FileManager.default.contents(atPath: file.path),
           let sigText = try? String(contentsOfFile: file.path + ".sig", encoding: .utf8),
           let sig = Data(base64Encoded: sigText.trimmingCharacters(in: .whitespacesAndNewlines)),

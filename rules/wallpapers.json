@@ -1,0 +1,50 @@
+{
+  "version": 2026120201,
+  "wallpapers": [
+    {
+      "id": "cosmic-cliffs",
+      "title": "Cosmic Cliffs",
+      "credit": "Webb's Cosmic Cliffs in Carina: NASA, ESA, CSA and STScI",
+      "file": "wallpapers/cosmic-cliffs.jpg",
+      "sha256": "e2685eade1fb3c219095413f2a6d64a9632a936f24e05579550944daf7ba470e",
+      "thumb": "wallpapers/thumbs/cosmic-cliffs.jpg",
+      "thumbSHA256": "7ce46a2793a4ac7d462ab1fceb6e64db43579b76a303a690be1db17eee421021"
+    },
+    {
+      "id": "earthrise",
+      "title": "Earthrise",
+      "credit": "Earthrise, Apollo 8, 24 December 1968: NASA / Bill Anders",
+      "file": "wallpapers/earthrise.jpg",
+      "sha256": "8a20b07e462cc16afea94d140c8e4c3e703fe35d8d5178041415bfef1274f04f",
+      "thumb": "wallpapers/thumbs/earthrise.jpg",
+      "thumbSHA256": "9627ef28e07ae9f024741fe684cfd5f143a8c6cea3e52e37a59a13caa8517f90"
+    },
+    {
+      "id": "earthset",
+      "title": "Earthset",
+      "credit": "Earthset from Artemis II's Orion spacecraft: NASA",
+      "file": "wallpapers/earthset.jpg",
+      "sha256": "c6a4031d5d4f01bbbc4cac15b58a5a15616713be16c77af08d62eb9a9ef67ea0",
+      "thumb": "wallpapers/thumbs/earthset.jpg",
+      "thumbSHA256": "56bf0b412c04d89a2060ccf0798b572dec51aec88300486a00005063a5b6754c"
+    },
+    {
+      "id": "pillars-of-creation",
+      "title": "Pillars of Creation",
+      "credit": "Webb's Pillars of Creation: NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI)",
+      "file": "wallpapers/pillars-of-creation.jpg",
+      "sha256": "6414e9dc4602a2d157726b4812c89a95e4a2856ce573b96c705c11365c522ec8",
+      "thumb": "wallpapers/thumbs/pillars-of-creation.jpg",
+      "thumbSHA256": "50114bd96514a895f38b41b065509da0a8f7d1b1c79944b33b4853579a8c525e"
+    },
+    {
+      "id": "we-are-not-alone",
+      "title": "We Are Not Alone",
+      "credit": "Hubble eXtreme Deep Field: NASA, ESA, G. Illingworth, D. Magee, P. Oesch (UC Santa Cruz), R. Bouwens (Leiden) and the HUDF09 Team",
+      "file": "wallpapers/we-are-not-alone.jpg",
+      "sha256": "f905ab0a819f563691da5f873bc2ed15732e64bbf373fa293b40eb79776c0cec",
+      "thumb": "wallpapers/thumbs/we-are-not-alone.jpg",
+      "thumbSHA256": "eb790de147e9cd4b3bb1bef411b0a7e1eb34a60470b4312dddb050068456c59b"
+    }
+  ]
+}

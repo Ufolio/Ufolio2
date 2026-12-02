@@ -123,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ContentBlocker.shared.startListUpdates()
         YouTubeAds.startUpdates()
         RemoteRules.shared.startUpdates()   // Force Field's rules pack from GitHub
+        MainActor.assumeIsolated { WallpaperPack.shared.startUpdates() }   // wallpapers pushed from GitHub
         ExtensionEvents.launch()
         PerformanceCenter.shared.start()
         Updater.shared.start()
