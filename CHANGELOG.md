@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.58.0-beta.2
+
+**Changes**
+- The Apps rail has been removed.
+- Sync Now shows a spinning animation while it works.
+- Ufolio Sync is in the app menu and the ⌘K command palette (including Sync Now).
+
+**Ufolio Sync fixes**
+- Syncing could wipe history on another Mac, or bring deleted history back. Deletions now sync properly and survive a restart.
+- Clearing or removing history now syncs straight away, and the Clear History message says when it clears your other Macs too.
+- History retention set on another Mac now applies here.
+- Turning a kind of data off now stops sharing it with your other Macs.
+- Sync no longer rewrites its file at every launch or every round when nothing has changed, so iCloud has far less to do.
+- Settings applied from another Mac are no longer sent straight back.
+- Your other Macs are no longer republished every round.
+- Encoding sync data no longer slows the window down.
+- Finding this Mac's name could freeze Ufolio for several seconds.
+- Sync Now no longer says "Up to Date" when it failed, and waits for a sync already running instead of doing nothing.
+- Turning sync off straight after a change could turn it back on.
+- Files still downloading from iCloud are no longer mistaken for Macs that have gone.
+- Duplicate bookmarks and duplicate history entries from another Mac are merged.
+- History past your retention setting, or beyond the limit, is no longer kept from other Macs.
+- The Sync icon no longer keeps pulsing after a sync.
+- The sync guide opens even with no window open.
+- Remote tabs say when only the first 25 are shown.
+- A button opens iCloud settings when iCloud Drive is off, and "Your Macs" explains when it's empty.
+- Removing a Mac or opening a remote tab could crash Ufolio.
+- The setup guide no longer says passwords sync through iCloud Keychain: they stay on this Mac.
+
+**Fixes**
+- Removing a download that's still running now stops it.
+- The address bar shows the right address after switching tabs while hovering over it.
+- Switching Orbit refreshes the history list in the sidebar.
+- Searches in the sidebar, History window and Passwords ignore stray spaces, and Passwords says when nothing matches.
+- Web pages asking you to type an answer (a prompt box) now get one: they used to get nothing.
+- Tab moves between the name and password fields when a site asks you to sign in.
+- Generated passwords are offered newest first.
+- Unfollowing a News channel you're reading goes back to all news, and "1 publisher" is no longer "1 publishers".
+- Saving your location no longer leaves it spinning, or shows a problem when there wasn't one.
+- The setup guide fits small windows.
+- YouTube tips respect Settings › Show tips.
+- Recording a shortcut says when a key can't be used, instead of doing nothing.
+- Splitting a tab and closing one side no longer stops video in the other.
+- ⌘D no longer bookmarks the page behind a link preview.
+- News pictures and wallpapers are prepared off the main thread, so scrolling and opening the start page are smoother.
+- Settings › Privacy no longer says "Checking…" forever when there's no website data.
+- The torrent app message shows when only unusable apps were found.
+- Move All in Passwords can no longer be started twice.
+- Importing passwords reports what happened in plain English ("Imported 3 new passwords").
+- Adding an extension with Return no longer runs twice or with nothing pasted, and Settings › Extensions no longer says no Safari extensions were found before it's finished looking.
+- The Clear History message and the import menu are clearer, and the import menu is unavailable when there's nothing to import.
+- Closing the update banner could crash Ufolio.
+- Close, clear and remove buttons across Ufolio now have names for VoiceOver.
+- Typographic apostrophes throughout Force Field, extensions and the setup guide.
+- Searching Settings for the Apps rail no longer finds Appearance.
+
 ## 0.58.0-beta.1
 
 **Ufolio Sync**

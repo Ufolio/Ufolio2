@@ -40,8 +40,10 @@ final class NoticeCenter: ObservableObject {
     /// stopped. Shown every time a tab arrives at YouTube (not for each video within it), whatever
     /// the other notices' limits, because it sets expectations rather than celebrating a win.
     func youTube() {
+        // (Turning Browser Alerts off in Settings used to leave this one coming back every visit.)
+        guard Prefs.bool(Prefs.showNotices) else { return }
         post(Notice(symbol: "exclamationmark.shield.fill", colors: Self.amber, title: "Force Field on YouTube",
-                    detail: "Ufolio can't guarantee that Force Field blocks every ad on YouTube. This isn't something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too.",
+                    detail: "Ufolio can’t guarantee that Force Field blocks every ad on YouTube. This isn’t something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too.",
                     long: true))
     }
 

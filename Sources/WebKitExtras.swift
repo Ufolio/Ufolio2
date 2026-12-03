@@ -98,8 +98,8 @@ enum WebCryptoKey {
     private static let sessionKey = random()
 
     private static let saved: Data = {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Hush Browser", isDirectory: true)
+        // (Through AppPaths: a test copy used to share, and could overwrite, the real key.)
+        let folder = AppPaths.support
         let file = folder.appendingPathComponent("WebCrypto.key")
         if let data = try? Data(contentsOf: file), data.count == 16 { return data }
         let key = random()

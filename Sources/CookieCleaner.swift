@@ -103,10 +103,7 @@ enum CookieCleaner {
                 for store in stores {
                     store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
                         // A site opened while the vault or WebKit lookup ran must keep its cookies.
-                        // So must your docked sites (a chat or music site kept in the sidebar is in use
-                        // even when it hasn't reloaded for a month: it was cleaned, signing you out).
-                        let docked = DockedSites.shared.sites.compactMap { $0.url.host }.map(Domains.site)
-                        let open = Set(BrowserModel.all.allObjects.flatMap(\.tabs).compactMap { $0.url?.host }.map(Domains.site) + docked)
+                        let open = Set(BrowserModel.all.allObjects.flatMap(\.tabs).compactMap { $0.url?.host }.map(Domains.site))
                         let old = records.filter { record in
                             let site = Domains.site(record.displayName)
                             return !recent.contains(site) && !open.contains(site) && !keep.contains(site) && !signedIn.contains(site)
@@ -139,7 +136,7 @@ struct CookieCleanerSection: View {
     var body: some View {
         Section {
             DescribedToggle(title: "Clean up old cookies and website data",
-                            detail: "Deletes the data of sites you haven’t used for 30 days. Never sites open in a tab or docked, ones you have a saved password for, the sign-in services other sites use (Google, Apple, Microsoft), or ones you keep below. Runs quietly once a day.",
+                            detail: "Deletes the data of sites you haven’t used for 30 days. Never sites open in a tab, ones you have a saved password for, the sign-in services other sites use (Google, Apple, Microsoft), or ones you keep below. Runs quietly once a day.",
                             isOn: $enabled)
                 .onChange(of: enabled) { _, on in if on { CookieCleaner.switchedOn() } else { CookieCleaner.switchedOff() } }
             if enabled {

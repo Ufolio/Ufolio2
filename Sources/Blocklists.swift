@@ -138,7 +138,7 @@ struct HaGeZiSection: View {
 
     private var summary: String {
         guard let level = HaGeZi.levels.first(where: { $0.id == chosen }) else {
-            return "Off. Force Field's own protection is still on."
+            return "Off. Force Field’s own protection is still on."
         }
         if settingUp {
             if blocker.statusIsError, let status = blocker.status { return status + " Choose it again to retry." }

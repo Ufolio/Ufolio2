@@ -210,6 +210,9 @@ final class LocalWeather: ObservableObject {
         place = newPlace
         temperature = nil
         lastUpdate = nil
+        // A look-up for the old place still under way used to stop this one starting (the new
+        // place then showed no weather for minutes). Its answer is thrown away when it comes.
+        loading = false
         refresh()
     }
 
@@ -260,7 +263,7 @@ final class LocalWeather: ObservableObject {
               let current = json["current"] as? [String: Any],
               // A sensible range only: converting a wild value to a whole number would crash.
               let temp = current["temperature_2m"] as? Double, temp.isFinite, abs(temp) < 200 else {
-            await MainActor.run { self.problem = "Couldn’t get the weather right now" }
+            await MainActor.run { if self.place == place { self.problem = "Couldn’t get the weather right now" } }
             return
         }
         let code = current["weather_code"] as? Int ?? 0

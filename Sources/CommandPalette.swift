@@ -338,6 +338,10 @@ final class PaletteModel: ObservableObject {
                     m.switchSpace(to: space.id)
                 }
             },
+            .init(title: "Ufolio Sync…", symbol: "arrow.triangle.2.circlepath.icloud", keywords: "icloud sync devices macs",
+                  available: { !$0.isPrivate }) { _, _ in SyncWindow.show() },
+            .init(title: "Sync Now", symbol: "arrow.triangle.2.circlepath", keywords: "icloud refresh",
+                  available: { !$0.isPrivate && UfolioSync.shared.isOn }) { _, _ in UfolioSync.shared.syncSoon(after: 0) },
             .init(title: "Check for Updates", symbol: "arrow.down.circle", keywords: "version") { _, _ in
                 SettingsOpener.open(tab: .updates)
                 Task { await Updater.shared.check(userInitiated: true) }

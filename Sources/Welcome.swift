@@ -69,6 +69,7 @@ struct DefaultBrowserBanner: View {
             }
             .buttonStyle(.plain)
             .onHover { hoveringClose = $0 }
+            .accessibilityLabel("Close")
 
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()

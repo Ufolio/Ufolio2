@@ -121,12 +121,15 @@ final class WallpaperPack: ObservableObject {
                 let target = localFile(sha, name)
                 if FileManager.default.fileExists(atPath: target.path) { continue }
                 guard let url = URL(string: base + name), let data = await Self.fetch(url, limit: limit) else { continue }
-                let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                guard digest == sha.lowercased() else {
-                    NSLog("Ufolio: wallpaper \(name) didn't match its fingerprint, so it was ignored")
-                    continue
-                }
-                try? data.write(to: target, options: .atomic)
+                // Checked and saved away from the main thread: a 25 MB picture's fingerprint and
+                // write held the window up for a moment each.
+                let matched = await Task.detached(priority: .utility) { () -> Bool in
+                    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                    guard digest == sha.lowercased() else { return false }
+                    try? data.write(to: target, options: .atomic)
+                    return true
+                }.value
+                if !matched { NSLog("Ufolio: wallpaper \(name) didn't match its fingerprint, so it was ignored") }
             }
         }
         // Only what's listed is kept.
@@ -140,10 +143,17 @@ final class WallpaperPack: ObservableObject {
         if StartBackground.current == .alien { BackgroundStore.shared.refresh() }
     }
 
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
     private static func fetch(_ url: URL, limit: Int) async -> Data? {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.setValue("Ufolio", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
+        // Its own session with no cache: the shared one kept a second copy of every picture.
+        guard let (data, response) = try? await session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200, data.count < limit else { return nil }
         return data
     }

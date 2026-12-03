@@ -80,6 +80,7 @@ struct LibrarySidebar: View {
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear Search")
                 }
             }
             .padding(.horizontal, 9).frame(height: 28)
@@ -116,7 +117,7 @@ private struct BookmarksList: View {
     enum Field { case title, address }
 
     private var filtered: [Bookmark] {
-        let q = query.lowercased()
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         return store.items.filter { $0.title.lowercased().contains(q) || $0.url.absoluteString.lowercased().contains(q) }
     }
 
@@ -140,7 +141,7 @@ private struct BookmarksList: View {
                         }
                         .padding(.horizontal, 8).padding(.vertical, 4)
                     }
-                    if !query.isEmpty {
+                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                         ForEach(filtered) { row($0) }
                         if filtered.isEmpty { EmptyNote(symbol: "star", text: "No bookmarks match “\(query)”.") }
                     } else if store.items.isEmpty && store.folders.isEmpty {
@@ -320,7 +321,7 @@ private struct HistoryList: View {
     @State private var revision = 0
 
     nonisolated private static func group(_ all: [HistoryEntry], query: String) -> [(day: Date, entries: [HistoryEntry])] {
-        let q = query.lowercased()
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         let matching = (q.isEmpty ? all : all.filter { $0.title.lowercased().contains(q) || $0.url.absoluteString.lowercased().contains(q) })
             .sorted { $0.lastVisit > $1.lastVisit }
             .prefix(400)
@@ -331,7 +332,7 @@ private struct HistoryList: View {
 
     var body: some View {
         content
-            .task(id: "\(revision)|\(query)") {
+            .task(id: "\(ObjectIdentifier(history).hashValue)|\(revision)|\(query)") {
                 if ready { try? await Task.sleep(nanoseconds: 150_000_000) }
                 guard !Task.isCancelled else { return }
                 let all = Array(history.entries.values), q = query

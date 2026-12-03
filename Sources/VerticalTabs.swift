@@ -262,6 +262,7 @@ private struct SideTabRow: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Close Tab")
                 }
             }
         }

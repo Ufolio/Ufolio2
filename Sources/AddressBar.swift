@@ -136,16 +136,16 @@ struct AddressBar: View {
         // or read the selected tab from the model, never the captured `tab`.
         .onChange(of: tab.url) { _, newURL in
             // A page arriving while the bar is focused but untouched (e.g. a link from another app).
-            if !isEditing || text.isEmpty { text = display(newURL) }
+            if !isEditing || text.isEmpty { text = display(newURL, hovering: hovering) }
         }
         // Switching tabs must show the new tab's address (or nothing, for a new tab).
         // (Even while typing: half-typed text used to follow you to the other tab, where Return
         // then opened it.)
         .onChange(of: tab.id) { _, _ in
-            text = display(model.selectedTab?.url)
+            text = display(model.selectedTab?.url, hovering: hovering)
             suggestions.dismiss()
         }
-        .onChange(of: showFullAddress) { _, _ in if !isEditing { text = display(model.selectedTab?.url) } }
+        .onChange(of: showFullAddress) { _, _ in if !isEditing { text = display(model.selectedTab?.url, hovering: hovering) } }
     }
 
     private var leadingSymbol: String {

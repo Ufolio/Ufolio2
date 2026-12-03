@@ -300,7 +300,9 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
     private var popover: NSPopover?
     private var lastSaveOffer: (key: String, date: Date)?
     /// Strong passwords Ufolio filled in this session (kept in memory only).
-    private var generatedPasswords: Set<String> = []
+    /// (Oldest first: trimming a set dropped one at random, sometimes the one just made, which
+    /// then couldn't be saved from a Stealth window.)
+    private var generatedPasswords: [String] = []
 
     static var isEnabled: Bool {
         Prefs.bool(Prefs.autofillPasswords) || Prefs.bool(Prefs.autofillCards) || Prefs.bool(Prefs.autofillContact)
@@ -501,7 +503,8 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
         switch option {
         case .generate(let password):
             // Filled into every new-password box; Hush offers to save it when the form is sent.
-            generatedPasswords.insert(password)
+            generatedPasswords.removeAll { $0 == password }
+            generatedPasswords.append(password)
             if generatedPasswords.count > 20 { generatedPasswords.removeFirst() }
             send(kind: "newpassword", data: ["password": password], host: host, tab: tab)
         case .login(let login):

@@ -106,8 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchTimer.mark("did finish launching")
-        AppNotifications.setUp()   // clicking an app's notification opens its panel
         UfolioSync.shared.start()
+        // The Apps rail (docked sites) is gone: its saved settings go too.
+        ["dockedSites", "dock.wide", "appsRail", "sync.kind.apps"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
         defer { LaunchTimer.mark("did finish launching done") }
         // If Hush last quit with its window closed, show it again. With a single-window
         // scene this can only ever show the one window, never a second.
@@ -174,6 +175,7 @@ struct HushCommands: Commands {
                 SettingsOpener.open(tab: .updates)
                 Task { await Updater.shared.check(userInitiated: true) }
             }
+            Button("Ufolio Sync…") { SyncWindow.show() }
         }
 
         CommandGroup(replacing: .newItem) {

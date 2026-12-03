@@ -129,9 +129,8 @@ struct BrowserWindow: View {
                 // Questions still waiting (a site asking for the camera, say) are answered "no" as the
                 // window goes: nothing would ever answer them, and the page was left waiting.
                 model.dialogs.cancelAll()
-                // A link preview or docked site doesn't outlive its window.
+                // A link preview doesn't outlive its window.
                 model.closePreview()
-                model.releaseDocks()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
@@ -332,7 +331,6 @@ struct BrowserWindow: View {
             .overlay(alignment: .leading) { SidebarSlot(model: model) }
             .overlay { LinkPreviewOverlay(model: model) }
             .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
-            DockArea(model: model)
             }
         }
         // Compact mode: the tabs and toolbar come back over the page from the top edge.
@@ -388,7 +386,6 @@ struct BrowserWindow: View {
                     .overlay(alignment: .leading) { SidebarSlot(model: model) }
                     .overlay { LinkPreviewOverlay(model: model) }
                     .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
-                    DockArea(model: model)
                 }
                 .padding(.trailing, 8)
                 .padding(.bottom, 8)

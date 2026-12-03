@@ -213,10 +213,35 @@ final class HistoryStore: ObservableObject {
             .map(\.entry)
     }
 
+    /// Pages you removed, and when you last cleared everything, for Ufolio Sync (pages dropped
+    /// because they're old, or past the limit, aren't removals to send to your other Macs).
+    /// (Kept on disk until sync has taken them: a page removed, or history cleared, just before
+    /// quitting used to come back from your other Macs.)
+    private(set) var removals: [String: Date] {
+        get { (UserDefaults.standard.dictionary(forKey: hiddenKey + ".syncRemovals") as? [String: Date]) ?? [:] }
+        set {
+            // Only noted while sync is on (otherwise there's nobody to tell), and never too many.
+            let keep = UfolioSync.shared.isOn && hiddenKey == "hiddenFrequentHosts" ? newValue : [:]   // (only the default profile syncs)
+            let trimmed = keep.count > 5_000 ? Dictionary(uniqueKeysWithValues: keep.sorted { $0.value > $1.value }.prefix(5_000).map { ($0.key, $0.value) }) : keep
+            UserDefaults.standard.set(trimmed.isEmpty ? nil : trimmed, forKey: hiddenKey + ".syncRemovals")
+        }
+    }
+    private(set) var clearedAt: Date? {
+        get { UserDefaults.standard.object(forKey: hiddenKey + ".syncClearedAt") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: hiddenKey + ".syncClearedAt") }
+    }
+    func takeRemovals() -> [String: Date] {
+        let taken = removals
+        if !taken.isEmpty { removals = [:] }
+        return taken
+    }
+
     /// Removes one page from history.
     func remove(_ entry: HistoryEntry) {
         if !isLoaded { let id = entry.id; removedWhileLoading.append { $0.id == id } }
+        removals[entry.id] = Date()
         entries[entry.id] = nil
+        UfolioSync.shared.syncSoon(after: 3)
         scheduleSave()
     }
 
@@ -224,7 +249,15 @@ final class HistoryStore: ObservableObject {
     func remove(site: String) {
         let site = Domains.site(site)
         if !isLoaded { removedWhileLoading.append { Domains.site($0.url.host ?? "") == site } }
-        entries = entries.filter { Domains.site($0.value.url.host ?? "") != site }
+        let now = Date()
+        var kept: [String: HistoryEntry] = [:]
+        var gone = removals
+        for (id, entry) in entries {
+            if Domains.site(entry.url.host ?? "") == site { gone[id] = now } else { kept[id] = entry }
+        }
+        removals = gone
+        entries = kept
+        UfolioSync.shared.syncSoon(after: 3)
         scheduleSave()
     }
 
@@ -237,6 +270,9 @@ final class HistoryStore: ObservableObject {
         BookmarkOffer.shared.reset()
         DispatchQueue.global(qos: .utility).async { FaviconCache.clearDisk() }
         if !isLoaded { clearedWhileLoading = true }
+        clearedAt = Date()
+        removals = [:]
+        UfolioSync.shared.syncSoon(after: 1)
         entries = [:]
         hiddenHosts = []
         UserDefaults.standard.removeObject(forKey: hiddenKey)

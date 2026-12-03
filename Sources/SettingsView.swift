@@ -32,7 +32,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var keywords: String {
         switch self {
         case .general: return "default browser homepage startup new tab window search engine suggestions history import downloads safe files favourites translate translation language"
-        case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page background wallpaper photo picture daily desktop motion animation zoom bookmarks bar tab bar address apps rail docked sites whatsapp messenger mail"
+        case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page background wallpaper photo picture daily desktop motion animation zoom bookmarks bar tab bar address"
         case .spaces: return "spaces profiles workspaces work personal accounts sign in cookies separate containers"
         case .performance: return "performance speed fast power battery saver eco carbon energy green memory ram tab sleep graphics 120hz smooth frame rate video pause"
         case .adBlocker: return "blocking mode strict standard off ads ad blocker trackers block filter list easylist cookie banners collapse zapper hidden elements counter statistics"
@@ -631,7 +631,8 @@ private struct GeneralSettings: View {
                         }
                     }
                     .fixedSize()
-                    .disabled(importing)
+                    // No other browsers found: it used to open an empty menu.
+                    .disabled(importing || importSources.isEmpty)
                     if importing { ProgressView().controlSize(.small) }
                     if let importStatus { Text(importStatus).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2) }
                     Spacer()
@@ -641,7 +642,10 @@ private struct GeneralSettings: View {
                                 detail: "When you visit a site at least 6 times a day for 3 days in a row, Ufolio offers to add it to your Favourites.",
                                 isOn: $offerBookmarks)
             } header: { SectionTitle("History") } footer: {
-                Footnote("History stays on this Mac. It powers Frequently Visited and address-bar suggestions.")
+                // (It said "stays on this Mac" even with Ufolio Sync sending it to your other Macs.)
+                Footnote(UfolioSync.shared.isOn && UfolioSync.shared.syncs(.history)
+                         ? "History syncs with your other Macs through your iCloud Drive. It powers Frequently Visited and address-bar suggestions."
+                         : "History stays on this Mac. It powers Frequently Visited and address-bar suggestions.")
             }
 
             Section {
@@ -708,7 +712,6 @@ private struct GeneralSettings: View {
 // MARK: - Appearance
 
 struct AppearanceSettings: View {
-    @AppStorage(Prefs.appsRail) private var appsRail = true
     @AppStorage(Prefs.appearance) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(Prefs.tabLayout) private var tabLayout = TabLayout.top.rawValue
     @AppStorage(Prefs.accent) private var accent = AccentChoice.system.rawValue
@@ -797,12 +800,6 @@ struct AppearanceSettings: View {
                                 detail: "Headlines from publishers you choose, fetched privately by Ufolio. Customise topics from the start page.",
                                 isOn: $startNews)
             } header: { SectionTitle("Start page") }
-
-            Section {
-                DescribedToggle(title: "Show the Apps rail",
-                                detail: "Keep apps like WhatsApp, Messenger and Gmail beside every page, in a slim rail at the window’s right edge. Click + on the rail to add one.",
-                                isOn: $appsRail)
-            } header: { SectionTitle("Apps") }
 
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
@@ -1052,6 +1049,8 @@ private struct PrivacySettings: View {
     /// Counted across the default profile and every other profile.
     private func countSites() {
         let stores = SpaceStore.shared.allDataStores
+        // No stores at all left it saying "Checking…" for good.
+        guard !stores.isEmpty else { siteCount = 0; return }
         var sites = Set<String>()
         var remaining = stores.count
         for store in stores {
@@ -1067,7 +1066,7 @@ private struct PrivacySettings: View {
         // What's held in memory goes too: a page loading ahead, pages kept for an instant Back,
         // and closed tabs' cached page processes (Back used to show a page still signed in).
         Preloader.discard()
-        for model in BrowserModel.all.allObjects { model.tabs.forEach { $0.dropParkedPages(forget: true) }; model.releaseDocks(); model.closePreview() }
+        for model in BrowserModel.all.allObjects { model.tabs.forEach { $0.dropParkedPages(forget: true) }; model.closePreview() }
         Speed.releaseCachedProcesses()
         let stores = SpaceStore.shared.allDataStores
         var remaining = stores.count
@@ -1120,7 +1119,7 @@ private struct TorrentToolsSection: View {
                                 isOn: $fakeWarnings)
             }
         } header: { SectionTitle("Torrent tools") } footer: {
-            if on && apps.isEmpty {
+            if on && uniqueApps.isEmpty {   // apps without an ID aren't listed, so they don't count
                 Footnote("No torrent app found on this Mac. Magnet links can still be copied.")
             }
         }
@@ -1738,9 +1737,11 @@ private struct PasswordSettings: View {
     /// Contacts lookup, every time Settings redrew this pane.)
     @State private var myName: String?
     @State private var copiedID: String?
+    /// Move All is running: a second click started a second move (and a second set of macOS questions).
+    @State private var moving = false
 
     private var filtered: [SavedLogin] {
-        let q = search.lowercased()
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()   // a stray space found nothing
         return q.isEmpty ? logins : logins.filter { $0.host.contains(q) || $0.account.lowercased().contains(q) }
     }
 
@@ -1785,16 +1786,20 @@ private struct PasswordSettings: View {
                     }
                     Spacer()
                     Button("Move All") {
+                        guard !moving else { return }
+                        moving = true
                         moveMessage = "Moving…"
                         DispatchQueue.global(qos: .userInitiated).async {
                             let moved = Vault.moveFromKeychain()
                             DispatchQueue.main.async {
+                                moving = false
                                 moveMessage = moved > 0 ? "Moved \(moved) item\(moved == 1 ? "" : "s")." : "Nothing to move."
                                 cardList = CardVault.list()
                                 if unlocked { logins = PasswordVault.logins() }
                             }
                         }
                     }
+                    .disabled(moving)
                 }
             } header: { SectionTitle("Security") } footer: {
                 Footnote("Seeing or copying a password here always asks. Your vault is encrypted on your Mac, and FileVault protects it while your Mac is locked or off.")
@@ -1815,6 +1820,11 @@ private struct PasswordSettings: View {
                 } else {
                     TextField("Search", text: $search, prompt: Text("Search passwords"))
                         .textFieldStyle(.roundedBorder)
+                    if filtered.isEmpty {
+                        // A search that matched nothing left a blank list, as if every password had gone.
+                        Text("No passwords match “\(search.trimmingCharacters(in: .whitespaces))”.")
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(filtered) { login in
                         HStack(spacing: 10) {
                             Favicon(url: URL(string: "https://\(login.host)"), size: 20)
@@ -1840,7 +1850,8 @@ private struct PasswordSettings: View {
                                     }
                                 }
                             } label: { Image(systemName: revealed[login.id] == nil ? "eye" : "eye.slash") }
-                                .buttonStyle(.borderless).accessibilityLabel("Show password")
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(revealed[login.id] == nil ? "Show password" : "Hide password")
                             Button { copy(login) } label: {
                                 Image(systemName: copiedID == login.id ? "checkmark" : "doc.on.doc")
                             }
@@ -2124,6 +2135,8 @@ private struct ExtensionSettings: View {
     @ObservedObject private var store = ExtensionStore.shared
     @State private var link = ""
     @State private var safariExtensions: [SafariExtensionInfo] = []
+    /// Still looking: "No Safari extensions found" used to show first, before the search had finished.
+    @State private var searchingSafari = true
 
     var body: some View {
         Form {
@@ -2147,7 +2160,7 @@ private struct ExtensionSettings: View {
                             .onSubmit(add)
                         Button("Add", action: add)
                             .keyboardShortcut(.defaultAction)
-                            .disabled(link.isEmpty || store.isWorking)
+                            .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isWorking)
                     }
                     HStack {
                         Button("Open the Chrome Web Store") {
@@ -2168,7 +2181,9 @@ private struct ExtensionSettings: View {
                 }
 
                 Section {
-                    if safariExtensions.isEmpty {
+                    if searchingSafari {
+                        HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking for Safari extensions…").foregroundStyle(.secondary) }
+                    } else if safariExtensions.isEmpty {
                         Text("No Safari extensions found. They come inside apps, usually from the Mac App Store — install one and it appears here.")
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -2201,12 +2216,15 @@ private struct ExtensionSettings: View {
     private func refreshSafari() {
         DispatchQueue.global(qos: .userInitiated).async {
             let found = SafariExtensionFinder.find()
-            DispatchQueue.main.async { safariExtensions = found }
+            DispatchQueue.main.async { safariExtensions = found; searchingSafari = false }
         }
     }
 
     private func add() {
-        let text = link
+        // Return in the field still ran while an install was under way, or with nothing pasted
+        // (the Add button was disabled, the field wasn't); a pasted link's stray spaces broke it.
+        let text = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !store.isWorking else { return }
         Task { @MainActor in
             await store.install(fromWebStore: text)
             if !store.statusIsError { link = "" }

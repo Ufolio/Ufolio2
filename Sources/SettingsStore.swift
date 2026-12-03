@@ -31,8 +31,6 @@ enum Prefs {
     static let translateAutomatically = "translateAutomatically"
     static let translateNeverLanguages = "translate.neverLanguages"
     static let translateNeverSites = "translate.neverSites"
-    /// The Apps rail at the window's right edge (WhatsApp, mail… beside every page).
-    static let appsRail = "appsRail"
     /// Downloads sorted into Images, Documents, Videos… folders (off by default).
     static let sortDownloads = "sortDownloads"
     /// Deletes old sites' cookies and data after 30 days unused (off by default).
@@ -75,8 +73,6 @@ enum Prefs {
     static let tabLayout = "tabLayout"
     /// Compact mode: the tabs and toolbar hide until the pointer reaches the window's edge.
     static let compactMode = "compactMode"
-    /// Docked sites (chat, music…) kept loaded in a panel beside the page.
-    static let dockedSites = "dockedSites"
     static let sideTabsWidth = "sideTabsWidth"
     // AutoFill
     static let autofillPasswords = "autofillPasswords"
@@ -144,7 +140,6 @@ enum Prefs {
         preloadPages: true,
         tabPreviews: true,
         translateAutomatically: true,
-        appsRail: true,
         sortDownloads: false,
         cookieCleaner: false,
         autoPictureInPicture: true,

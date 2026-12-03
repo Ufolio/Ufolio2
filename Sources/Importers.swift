@@ -184,7 +184,13 @@ enum PasswordImporter {
                 var imported = false
                 do {
                     let r = try importCSV(file)
-                    message = "Imported \(r.added) new and updated \(r.updated) passwords" + (r.skipped > 0 ? " (\(r.skipped) skipped)." : ".")
+                    // "Imported 1 new and updated 0 passwords": every count, wanted or not, in one sentence.
+                    func count(_ n: Int, _ what: String) -> String { "\(n) \(what)\(n == 1 ? "" : "s")" }
+                    var parts: [String] = []
+                    if r.added > 0 { parts.append("imported \(count(r.added, "new password"))") }
+                    if r.updated > 0 { parts.append("updated \(count(r.updated, "password"))") }
+                    let done = parts.isEmpty ? "No new passwords were found" : parts.joined(separator: " and ")
+                    message = done.prefix(1).uppercased() + done.dropFirst() + (r.skipped > 0 ? " (\(r.skipped) skipped)." : ".")
                     imported = r.added + r.updated > 0
                 } catch {
                     message = error.localizedDescription

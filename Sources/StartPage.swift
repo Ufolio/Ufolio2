@@ -16,6 +16,9 @@ struct StartPage: View {
     @AppStorage(Prefs.startBookmarks) private var showFavourites = true
     @AppStorage(Prefs.startFrequent) private var showSuggestions = true
     @AppStorage(Prefs.startPrivacyReport) private var showPrivacy = true
+    /// (Watched: turning News on or off, here or from another Mac by Ufolio Sync, used to show
+    /// only once something else redrew the page.)
+    @AppStorage(Prefs.startNews) private var showNews = false
     @AppStorage(Prefs.startShowAdult) private var showAdult = false
     @AppStorage(Prefs.startBackground) private var backgroundChoice = StartBackground.frosted.rawValue
     @State private var personalising = false
@@ -119,7 +122,7 @@ struct StartPage: View {
         if showFavourites && bookmarks.items.contains(where: { $0.folder == nil }) { parts.append(.favourites) }
         if !suggestions.isEmpty { parts.append(.suggestions) }
         if showPrivacy { parts.append(.privacy) }
-        if Prefs.bool(Prefs.startNews) { parts.append(.news) }
+        if showNews { parts.append(.news) }
         return parts
     }
 

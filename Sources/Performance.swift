@@ -125,7 +125,6 @@ final class PerformanceCenter: ObservableObject {
             Preloader.discard()
             for model in BrowserModel.all.allObjects {
                 model.tabs.forEach { $0.dropParkedPages(); if $0 !== model.selectedTab { $0.releaseDecodedPictures() } }
-                model.releaseHiddenDocks()
             }
             MainActor.assumeIsolated {
                 CacheWarmer.stop()                   // no pages loaded ahead while memory is short

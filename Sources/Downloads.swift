@@ -437,6 +437,9 @@ final class Downloads: NSObject, ObservableObject, WKDownloadDelegate {
     }
 
     func remove(_ item: DownloadItem) {
+        // A download still going (or paused) is stopped first: it used to carry on unseen, with no
+        // way left to stop it, and its half-written file stayed behind.
+        if item.state == .downloading || item.state == .paused { cancel(item) }
         items.removeAll { $0.id == item.id }
         save()
     }

@@ -253,6 +253,7 @@ private struct ChromeTab: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Close Tab")
             }
         }
         .padding(.horizontal, showsTitle ? 12 : 0)
@@ -319,9 +320,6 @@ struct TabMenuItems: View {
             Button { AutoPictureInPicture.setOff(!off, for: host) } label: {
                 Label(off ? "Pop Out Videos on This Site" : "Don’t Pop Out Videos on This Site", systemImage: "pip")
             }
-        }
-        if !model.isPrivate, tab.url != nil, !DockedSites.shared.isDocked(tab.url) {
-            Button { model.dock(tab) } label: { Label("Dock This Site", systemImage: "sidebar.right") }
         }
         if !model.isPrivate && SpaceStore.shared.spaces.count > 1 {
             Menu {

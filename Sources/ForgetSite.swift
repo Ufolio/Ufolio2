@@ -51,7 +51,6 @@ enum SiteForgetter {
             // And the earlier pages WebKit keeps whole in each tab for an instant Back (Back still
             // works: they load again).
             browser.tabs.filter(\.hasPageView).forEach { WebKitExtras.clearBackForwardCache($0.webView) }
-            browser.releaseDocks(site: site)
             if let preview = browser.preview, Domains.site(preview.url?.host ?? "") == site { browser.closePreview() }
         }
         Speed.releaseCachedProcesses()

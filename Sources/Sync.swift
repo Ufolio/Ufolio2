@@ -1,8 +1,9 @@
 import SwiftUI
 import AppKit
 import Combine
+import SystemConfiguration
 
-/// Ufolio Sync: bookmarks, history, open tabs, docked apps and settings, the same on every Mac
+/// Ufolio Sync: bookmarks, history, open tabs and settings, the same on every Mac
 /// you use, through your own iCloud Drive. No account and no Ufolio servers.
 ///
 /// Each Mac writes one file of its own (iCloud Drive › Ufolio › Macs › <this Mac>.json) and reads
@@ -15,14 +16,13 @@ final class UfolioSync: ObservableObject {
     // MARK: What syncs
 
     enum Kind: String, CaseIterable, Identifiable {
-        case bookmarks, history, tabs, apps, settings
+        case bookmarks, history, tabs, settings
         var id: String { rawValue }
         var title: String {
             switch self {
             case .bookmarks: return "Bookmarks"
             case .history: return "History"
             case .tabs: return "Open Tabs"
-            case .apps: return "Docked Apps"
             case .settings: return "Settings"
             }
         }
@@ -31,7 +31,6 @@ final class UfolioSync: ObservableObject {
             case .bookmarks: return "Every bookmark and folder, in the same order."
             case .history: return "Pages you’ve visited, for suggestions and History."
             case .tabs: return "See what’s open on your other Macs, and pick up where you left off."
-            case .apps: return "WhatsApp, Gmail and the rest of your Apps rail."
             case .settings: return "Your look, search engine and privacy choices."
             }
         }
@@ -40,7 +39,6 @@ final class UfolioSync: ObservableObject {
             case .bookmarks: return "book.fill"
             case .history: return "clock.fill"
             case .tabs: return "square.on.square"
-            case .apps: return "sidebar.right"
             case .settings: return "gearshape.fill"
             }
         }
@@ -49,7 +47,6 @@ final class UfolioSync: ObservableObject {
             case .bookmarks: return [Color(red: 1.0, green: 0.62, blue: 0.2), Color(red: 0.95, green: 0.42, blue: 0.1)]
             case .history: return [Color(red: 0.35, green: 0.62, blue: 1.0), Color(red: 0.2, green: 0.4, blue: 0.95)]
             case .tabs: return [Color(red: 0.45, green: 0.85, blue: 0.55), Color(red: 0.2, green: 0.65, blue: 0.4)]
-            case .apps: return [Color(red: 0.75, green: 0.55, blue: 1.0), Color(red: 0.55, green: 0.35, blue: 0.95)]
             case .settings: return [Color(white: 0.62), Color(white: 0.45)]
             }
         }
@@ -97,13 +94,14 @@ final class UfolioSync: ObservableObject {
     func setSyncs(_ kind: Kind, _ on: Bool) {
         UserDefaults.standard.set(on, forKey: Key.kind(kind))
         objectWillChange.send()
-        if on { syncSoon(after: 0.5) }
+        localChanged = true
+        syncSoon(after: 0.5)   // (off too: this Mac's file is written again without it)
     }
 
     /// This Mac's own name for its file (changeable in setup).
     var deviceName: String {
-        get { UserDefaults.standard.string(forKey: Key.name) ?? Host.current().localizedName ?? "Mac" }
-        set { UserDefaults.standard.set(String(newValue.prefix(60)), forKey: Key.name); syncSoon(after: 1) }
+        get { UserDefaults.standard.string(forKey: Key.name) ?? Self.computerName }
+        set { UserDefaults.standard.set(String(newValue.prefix(60)), forKey: Key.name); localChanged = true; syncSoon(after: 1) }
     }
     private var deviceID: String {
         if let id = UserDefaults.standard.string(forKey: Key.device) { return id }
@@ -111,6 +109,11 @@ final class UfolioSync: ObservableObject {
         UserDefaults.standard.set(id, forKey: Key.device)
         return id
     }
+    /// The Mac's name from Sharing settings. (Host.current() looks the Mac up on the network and
+    /// could hold Ufolio up for seconds.)
+    private static let computerName: String = {
+        (SCDynamicStoreCopyComputerName(nil, nil) as String?).flatMap { $0.isEmpty ? nil : $0 } ?? "Mac"
+    }()
     private static let isLaptop: Bool = {
         var size = 0
         sysctlbyname("hw.model", nil, &size, nil, 0)
@@ -129,6 +132,9 @@ final class UfolioSync: ObservableObject {
     private var again = false
     private var timer: Timer?
     private var soon: DispatchWorkItem?
+    private var soonAt: Date = .distantFuture
+    /// Bumped when sync is turned off, so a round already under way doesn't finish the job.
+    private var generation = 0
     private var observers: Set<AnyCancellable> = []
     /// While Ufolio itself is putting merged changes in place (they aren't new changes to send).
     private var applying = false
@@ -167,6 +173,7 @@ final class UfolioSync: ObservableObject {
     func turnOn() async {
         UserDefaults.standard.set(true, forKey: Key.on)
         objectWillChange.send()
+        localChanged = true
         watch()
         await sync()
     }
@@ -174,6 +181,8 @@ final class UfolioSync: ObservableObject {
     /// Stops syncing. Everything stays on this Mac; its file stays in iCloud Drive unless removed.
     func turnOff(removeThisMac: Bool) {
         UserDefaults.standard.set(false, forKey: Key.on)
+        generation += 1
+        soonAt = .distantFuture
         timer?.invalidate(); timer = nil
         observers.removeAll()
         soon?.cancel()
@@ -200,7 +209,6 @@ final class UfolioSync: ObservableObject {
     private func watch() {
         observers.removeAll()
         BookmarkStore.shared.$items.dropFirst().sink { [weak self] _ in self?.changedHere(after: 3) }.store(in: &observers)
-        DockedSites.shared.$sites.dropFirst().sink { [weak self] _ in self?.changedHere(after: 3) }.store(in: &observers)
         HistoryStore.shared.$entries.dropFirst().sink { [weak self] _ in self?.changedHere(after: 30) }.store(in: &observers)
         // Only the settings that sync (Ufolio's own notes, like when it last synced, aren't changes).
         settingsSeen = settingsNow()
@@ -229,19 +237,40 @@ final class UfolioSync: ObservableObject {
 
     private func changedHere(after seconds: Double) {
         guard isOn, !applying else { return }
+        localChanged = true
         syncSoon(after: seconds)
     }
 
+    /// Something here changed since the last round (or nothing has been worked out yet).
+    private var localChanged = true
+
     func syncSoon(after seconds: Double) {
         guard isOn else { return }
-        // A sooner sync replaces a later one; a later one never delays a sooner one.
+        // A sooner sync replaces a later one; a later one never delays a sooner one (browsing,
+        // which syncs history half a minute on, kept putting off a new bookmark's sync).
+        let when = Date().addingTimeInterval(seconds)
+        if soon != nil, soonAt <= when { return }
         soon?.cancel()
-        let work = DispatchWorkItem { [weak self] in Task { @MainActor in await self?.sync() } }
+        let work = DispatchWorkItem { [weak self] in
+            self?.soon = nil
+            self?.soonAt = .distantFuture
+            Task { @MainActor in await self?.sync() }
+        }
         soon = work
+        soonAt = when
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     // MARK: Syncing
+
+    /// Sync Now: waits for a round already under way, then runs one of its own (pressing it
+    /// mid-round used to show "Up to Date" straight away, before anything new was read).
+    @MainActor
+    func syncNow() async {
+        let start = Date()
+        while running, Date().timeIntervalSince(start) < 30 { try? await Task.sleep(nanoseconds: 100_000_000) }
+        await sync()
+    }
 
     /// One round: note what changed here, read the other Macs, merge, put the result in place,
     /// and write this Mac's file.
@@ -251,7 +280,10 @@ final class UfolioSync: ObservableObject {
         guard let folder = Self.folder else { status = .needsICloud; return }
         if running { again = true; return }
         running = true
-        status = .syncing
+        let round = generation
+        // Rounds in the background stay quiet (the toolbar icon pulsed every 45 seconds); only
+        // the first, or one after a problem, shows "Syncing…".
+        if status != .upToDate { status = .syncing }
         defer {
             running = false
             if again { again = false; syncSoon(after: 1) }
@@ -263,17 +295,32 @@ final class UfolioSync: ObservableObject {
             let read = await Task.detached(priority: .utility) { Self.readOthers(in: folder, except: me, known: known) }.value
             for (id, entry) in read.changed { others[id] = entry }
             for id in others.keys where !read.present.contains(id) { others[id] = nil }
+            // Only when something changed, here or on another Mac: going through all of history
+            // (thousands of pages, several times over) every 45 seconds made Ufolio stutter.
+            let tabsNow = syncs(.tabs) ? openTabs() : nil
+            let fresh = Date().timeIntervalSince(mine.updated ?? .distantPast) < 86_400
+            if !localChanged, read.changed.isEmpty, lastWritten != nil, tabsNow == mine.tabs, fresh {
+                lastSynced = Date()
+                UserDefaults.standard.set(lastSynced, forKey: Key.last)
+                refreshDevices()
+                status = .upToDate
+                return
+            }
+            localChanged = false
             collectHere(joining: !others.isEmpty)
             merge(others.values.map(\.file))
             applyHere()
             // What was just put in place counts as this Mac's own now.
             collectHere(joining: false)
+            guard round == generation, isOn else { return }   // turned off meanwhile
             try await writeMine(to: folder)
+            guard round == generation, isOn else { return }
             lastSynced = Date()
             UserDefaults.standard.set(lastSynced, forKey: Key.last)
             refreshDevices()
             status = .upToDate
         } catch {
+            guard round == generation else { return }
             status = .failed("Ufolio couldn’t reach iCloud Drive. It’ll try again shortly.")
         }
     }
@@ -288,8 +335,13 @@ final class UfolioSync: ObservableObject {
         for name in names {
             // A file iCloud hasn't downloaded yet shows as ".<name>.icloud": ask for it.
             if name.hasPrefix("."), name.hasSuffix(".json.icloud") {
-                let real = folder.appendingPathComponent(String(name.dropFirst().dropLast(".icloud".count)))
+                let realName = String(name.dropFirst().dropLast(".icloud".count))
+                let real = folder.appendingPathComponent(realName)
                 try? manager.startDownloadingUbiquitousItem(at: real)
+                // Still one of your Macs while macOS fetches it (or after it cleared space): it used
+                // to drop off the list until the download finished.
+                let id = String(realName.dropLast(5))
+                if id != me, UUID(uuidString: id) != nil { present.insert(id) }
                 continue
             }
             guard name.hasSuffix(".json"), !name.contains(" ") else { continue }   // "x 2.json": a conflict copy
@@ -313,24 +365,42 @@ final class UfolioSync: ObservableObject {
         mine.laptop = Self.isLaptop
         mine.app = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         mine.tabs = syncs(.tabs) ? openTabs() : nil
-        var check = mine
-        check.updated = nil
-        let snapshot = check
         let target = folder.appendingPathComponent(deviceID + ".json"), state = mineFile
         let unchanged = lastWritten
         // Only written when something changed (iCloud uploads every write), at least daily
-        // (so your other Macs see this one is still about).
+        // (so your other Macs see this one is still about). Worked out away from the main thread:
+        // with thousands of pages of history, encoding it all made Ufolio stutter every 45 seconds.
         let fresh = Date().timeIntervalSince(mine.updated ?? .distantPast) < 86_400
-        let comparable = try? Self.encoder.encode(snapshot)
-        if fresh, comparable == unchanged, FileManager.default.fileExists(atPath: target.path) { return }
-        mine.updated = Date()
-        let file = mine
-        try await Task.detached(priority: .utility) {
-            let data = try Self.encoder.encode(file)
+        // What you've switched off leaves iCloud Drive too (it used to stay in this Mac's file,
+        // for your other Macs to keep reading). This Mac keeps its own records, for if you switch
+        // it back on.
+        var shared = mine
+        if !syncs(.bookmarks) { shared.bookmarks = nil; shared.bookmarkOrder = nil; shared.bookmarkOrderModified = nil }
+        if !syncs(.history) { shared.history = nil; shared.historyCleared = nil }
+        if !syncs(.settings) { shared.settings = nil }
+        let file = shared, full = mine, now = Date()
+        let result: (comparable: Data, wrote: Bool) = try await Task.detached(priority: .utility) {
+            var check = file
+            check.updated = nil
+            let comparable = try Self.encoder.encode(check)
+            // Just opened: compare with what's already there (it used to be written again at every launch).
+            var before = unchanged
+            if before == nil, let data = try? Data(contentsOf: target), var there = try? Self.decoder.decode(SyncFile.self, from: data) {
+                there.updated = nil
+                before = try? Self.encoder.encode(there)
+            }
+            if fresh, comparable == before, FileManager.default.fileExists(atPath: target.path) { return (comparable, false) }
+            var stamped = file
+            stamped.updated = now
+            let data = try Self.encoder.encode(stamped)
             try data.write(to: target, options: .atomic)
-            try? data.write(to: state, options: .atomic)
+            var kept = full
+            kept.updated = now
+            try? Self.encoder.encode(kept).write(to: state, options: .atomic)
+            return (comparable, true)
         }.value
-        lastWritten = comparable
+        lastWritten = result.comparable
+        if result.wrote { mine.updated = now }
     }
 
     // MARK: This Mac → records
@@ -342,7 +412,6 @@ final class UfolioSync: ObservableObject {
         let now = Date()
         if syncs(.bookmarks) { collectBookmarks(now, joining: joining) }
         if syncs(.history) { collectHistory(now) }
-        if syncs(.apps) { collectApps(now) }
         if syncs(.settings) { collectSettings(now) }
     }
 
@@ -360,7 +429,9 @@ final class UfolioSync: ObservableObject {
         var here = Set<String>()
         for bookmark in local {
             let key = BookmarkStore.key(bookmark.url)
-            here.insert(key)
+            // The same page bookmarked twice counts once (the two used to take turns, each round
+            // a new "change" that was written to iCloud and flipped the name on your other Macs).
+            guard here.insert(key).inserted else { continue }
             if let r = records[key], r.deleted != true, r.title == bookmark.title, r.folder == bookmark.folder { continue }
             records[key] = .init(title: bookmark.title, url: bookmark.url, folder: bookmark.folder, modified: when, deleted: nil)
         }
@@ -369,7 +440,8 @@ final class UfolioSync: ObservableObject {
             records[key]?.modified = now
         }
         mine.bookmarks = records.filter { $0.value.deleted != true || now.timeIntervalSince($0.value.modified) < SyncFile.keepDeletions }
-        let order = local.map { BookmarkStore.key($0.url) }
+        var listed = Set<String>()
+        let order = local.map { BookmarkStore.key($0.url) }.filter { listed.insert($0).inserted }
         if order != mine.bookmarkOrder {
             mine.bookmarkOrder = order
             mine.bookmarkOrderModified = first ? SyncFile.beginning : now
@@ -381,70 +453,49 @@ final class UfolioSync: ObservableObject {
         guard store.isLoaded else { return }
         let local = store.entries
         var records = mine.history ?? [:]
-        let first = mine.history == nil
-        // Cleared here (everything gone at once): cleared everywhere.
-        if local.isEmpty, records.values.contains(where: { $0.deleted == nil }) {
-            mine.history = [:]
-            mine.historyCleared = now
-            return
+        // Cleared here (Clear History): cleared everywhere. Only when you clear it: an empty
+        // history (everything older than a day, say) used to wipe your other Macs' too.
+        if let cleared = store.clearedAt, cleared > (mine.historyCleared ?? .distantPast) {
+            mine.historyCleared = cleared
+            records = records.filter { $0.value.deleted != nil || $0.value.last > cleared }
         }
         for (id, entry) in local {
             if let r = records[id], r.deleted == nil, r.last == entry.lastVisit, r.title == entry.title, r.visits == entry.visits { continue }
             if let r = records[id], let gone = r.deleted, entry.lastVisit <= gone { continue }   // removed elsewhere since
             records[id] = .init(url: entry.url, title: entry.title, visits: entry.visits, last: entry.lastVisit, deleted: nil)
         }
-        if !first {
-            // Removed here (one page, or Forget This Site). Pages simply too old for this Mac's
-            // history setting are left alone: another Mac may keep history for longer.
-            let cutoff = HistoryRetention.current.maxAge.map { now.addingTimeInterval(-$0) } ?? .distantPast
-            for (id, r) in records where r.deleted == nil && local[id] == nil && r.last >= cutoff {
-                records[id]?.deleted = now
-            }
+        // Removed here (one page, or Forget This Site). Pages dropped for being old, or past
+        // history's limit, are left alone: they used to be removed from your other Macs too.
+        for (id, when) in store.takeRemovals() where local[id] == nil {
+            if let r = records[id], r.deleted == nil { records[id]?.deleted = max(when, r.last) }
         }
-        mine.history = records.filter { $0.value.deleted.map { now.timeIntervalSince($0) < SyncFile.keepDeletions } ?? true }
-    }
-
-    private func collectApps(_ now: Date) {
-        let first = mine.apps == nil
-        let when = first ? SyncFile.beginning : now
-        var records = mine.apps ?? [:]
-        let local = DockedSites.shared.sites
-        var here = Set<String>()
-        for site in local {
-            let key = Self.appKey(site)
-            here.insert(key)
-            if let r = records[key], r.deleted != true, r.title == site.title, r.url == site.url { continue }
-            records[key] = .init(title: site.title, url: site.url, app: site.app, modified: when, deleted: nil)
+        // Only as much as history itself keeps: pages past its age limit, or beyond its size limit,
+        // used to stay in the sync file for good, which grew with every page you ever visited.
+        let cutoff = HistoryRetention.current.maxAge.map { now.addingTimeInterval(-$0) } ?? .distantPast
+        records = records.filter { $0.value.deleted.map { now.timeIntervalSince($0) < SyncFile.keepDeletions } ?? ($0.value.last >= cutoff) }
+        let live = records.filter { $0.value.deleted == nil }
+        if live.count > HistoryStore.maxEntries {
+            for (id, _) in live.sorted(by: { $0.value.last > $1.value.last }).dropFirst(HistoryStore.maxEntries) { records[id] = nil }
         }
-        for (key, r) in records where r.deleted != true && !here.contains(key) {
-            // A Mac app this Mac doesn't have (so isn't on its rail) isn't removed everywhere.
-            if let app = r.app, NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) == nil { continue }
-            records[key]?.deleted = true
-            records[key]?.modified = now
-        }
-        mine.apps = records.filter { $0.value.deleted != true || now.timeIntervalSince($0.value.modified) < SyncFile.keepDeletions }
-        let order = local.map(Self.appKey)
-        if order != mine.appOrder {
-            mine.appOrder = order
-            mine.appOrderModified = first ? SyncFile.beginning : now
-        }
+        mine.history = records
     }
 
     private func collectSettings(_ now: Date) {
         let first = mine.settings == nil
         var records = mine.settings ?? [:]
+        // Read once, and only the first time (it copies every setting Ufolio has, large lists
+        // included, and was copied again for each setting on every round).
+        let chosenKeys = first ? Set(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?.keys.map { $0 } ?? []) : []
         for key in Self.syncedSettings {
             guard let value = SyncFile.Setting.encode(UserDefaults.standard.object(forKey: key)) else { continue }
             if records[key]?.value == value { continue }
             // The first time, a setting you've chosen counts as old, and one you've never touched
             // as older still (so a new Mac takes on your others' choices).
-            let chosen = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[key] != nil
+            let chosen = chosenKeys.contains(key)
             records[key] = .init(value: value, modified: first ? (chosen ? SyncFile.beginning : SyncFile.untouched) : now)
         }
         mine.settings = records
     }
-
-    private static func appKey(_ site: DockedSite) -> String { site.app ?? site.url.host?.lowercased() ?? site.url.absoluteString }
 
     /// What's open in this Mac's windows (not Stealth ones), for the other Macs to show.
     private func openTabs() -> [SyncFile.Tab] {
@@ -487,16 +538,6 @@ final class UfolioSync: ObservableObject {
                     mine.history = records
                 }
             }
-            if syncs(.apps), let theirs = file.apps {
-                var records = mine.apps ?? [:]
-                for (key, r) in theirs where records[key].map({ SyncFile.newer(r.modified, r.title, than: $0.modified, $0.title) }) ?? true { records[key] = r }
-                mine.apps = records
-                if let order = file.appOrder, let when = file.appOrderModified,
-                   SyncFile.newer(when, order.joined(separator: " "), than: mine.appOrderModified ?? .distantPast, (mine.appOrder ?? []).joined(separator: " ")) {
-                    mine.appOrder = order
-                    mine.appOrderModified = when
-                }
-            }
             if syncs(.settings), let theirs = file.settings {
                 var records = mine.settings ?? [:]
                 for (key, r) in theirs where Self.syncedSettings.contains(key) && (records[key].map { SyncFile.newer(r.modified, r.value.text, than: $0.modified, $0.value.text) } ?? true) {
@@ -521,15 +562,14 @@ final class UfolioSync: ObservableObject {
         defer { DispatchQueue.main.async { self.applying = false } }
         if syncs(.bookmarks), let records = mine.bookmarks { applyBookmarks(records) }
         if syncs(.history), let records = mine.history { applyHistory(records) }
-        if syncs(.apps), let records = mine.apps { applyApps(records) }
         if syncs(.settings), let records = mine.settings { applySettings(records) }
     }
 
     /// Live keys in the newest order, then any it doesn't mention.
     private static func ordered(_ live: [String: Date], order: [String]?) -> [String] {
-        var result = (order ?? []).filter { live[$0] != nil }
-        var seen = Set(result)
-        result = result.filter { seen.contains($0) }
+        // (Each once: a key listed twice used to give two bookmarks with the same identity.)
+        var seen = Set<String>()
+        var result = (order ?? []).filter { live[$0] != nil && seen.insert($0).inserted }
         for key in live.keys.sorted(by: { (live[$0]!, $0) < (live[$1]!, $1) }) where !seen.contains(key) {
             result.append(key)
             seen.insert(key)
@@ -569,29 +609,16 @@ final class UfolioSync: ObservableObject {
         if !same { store.replaceFromSync(wanted) }
     }
 
-    private func applyApps(_ records: [String: SyncFile.AppRecord]) {
-        let store = DockedSites.shared
-        let live = records.filter { $0.value.deleted != true }
-        let keys = Self.ordered(live.mapValues(\.modified), order: mine.appOrder)
-        let existing = Dictionary(store.sites.map { (Self.appKey($0), $0) }, uniquingKeysWith: { a, _ in a })
-        let wanted = keys.prefix(DockedSites.limit).compactMap { key -> DockedSite? in
-            guard let r = live[key] else { return nil }
-            // A Mac app (Messages) only if this Mac has it.
-            if let app = r.app, NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) == nil { return nil }
-            var site = existing[key] ?? DockedSite(url: r.url, title: r.title, app: r.app)
-            site.title = r.title
-            site.url = r.url
-            return site
-        }
-        if wanted != store.sites { store.replaceFromSync(wanted) }
-    }
-
     private func applySettings(_ records: [String: SyncFile.Setting]) {
         for (key, record) in records where Self.syncedSettings.contains(key) {
             guard SyncFile.Setting.encode(UserDefaults.standard.object(forKey: key)) != record.value,
                   let value = record.value.decoded else { continue }
             UserDefaults.standard.set(value, forKey: key)
+            // A shorter history limit chosen on another Mac takes effect here straight away (it
+            // used to wait for the next hourly tidy).
+            if key == Prefs.historyRetention { DispatchQueue.main.async { HistoryStore.all.forEach { $0.prune() } } }
         }
+        settingsSeen = settingsNow()   // put in place by sync: not a change to send back
     }
 
     // MARK: Your Macs
@@ -603,8 +630,13 @@ final class UfolioSync: ObservableObject {
         }
         .sorted { $0.seen > $1.seen }
         list.insert(Device(id: deviceID, name: deviceName, laptop: Self.isLaptop, seen: lastSynced ?? Date(), tabs: [], isThisMac: true), at: 0)
-        devices = list
-        counts = (BookmarkStore.shared.items.count, HistoryStore.shared.entries.count, list.count)
+        // Only when something changed (every round redrew the toolbar and the Sync window).
+        if list.map(\.id) != devices.map(\.id) || zip(list, devices).contains(where: { a, b in
+            a.name != b.name || a.tabs != b.tabs || abs(a.seen.timeIntervalSince(b.seen)) > 30 }) {
+            devices = list
+        }
+        let newCounts = (BookmarkStore.shared.items.count, HistoryStore.shared.entries.count, list.count)
+        if newCounts != counts { counts = newCounts }
     }
 
     // MARK: Files
@@ -636,9 +668,6 @@ struct SyncFile: Codable {
     var bookmarkOrderModified: Date?
     var history: [String: HistoryRecord]?
     var historyCleared: Date?
-    var apps: [String: AppRecord]?
-    var appOrder: [String]?
-    var appOrderModified: Date?
     var settings: [String: Setting]?
     var tabs: [Tab]?
 
@@ -678,14 +707,6 @@ struct SyncFile: Codable {
             merged.visits = max(a.visits, b.visits)
             return merged
         }
-    }
-
-    struct AppRecord: Codable, Equatable {
-        var title: String
-        var url: URL
-        var app: String?
-        var modified: Date
-        var deleted: Bool?
     }
 
     struct Setting: Codable, Equatable {

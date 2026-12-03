@@ -659,7 +659,7 @@ extension BrowserTab: WKWebExtensionTab {
         // Web and extension pages only. load() treats an address as typed by you, so a
         // javascript: one would run in the page: an extension could reach sites it has no access to.
         guard ExtensionManager.allowedToOpen(url) else {
-            completionHandler(NSError(domain: "Ufolio", code: 1, userInfo: [NSLocalizedDescriptionKey: "That address can't be opened by an extension."]))
+            completionHandler(NSError(domain: "Ufolio", code: 1, userInfo: [NSLocalizedDescriptionKey: "That address can’t be opened by an extension."]))
             return
         }
         load(url)

@@ -48,7 +48,7 @@ private struct HistoryWindowContent: View {
     @State private var revision = 0
 
     nonisolated private static func group(_ all: [HistoryEntry], query: String) -> [(day: Date, entries: [HistoryEntry])] {
-        let q = query.lowercased()
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         let matching = (q.isEmpty ? all : all.filter { $0.title.lowercased().contains(q) || $0.url.absoluteString.lowercased().contains(q) })
             .sorted { $0.lastVisit > $1.lastVisit }
             .prefix(2000)
@@ -133,6 +133,7 @@ private struct HistoryRow: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .opacity(hovering ? 1 : 0)
+                .accessibilityLabel("Remove from History")
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

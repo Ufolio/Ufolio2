@@ -58,8 +58,17 @@ struct SetupGuide: View {
     @ObservedObject private var sync = UfolioSync.shared
 
     var body: some View {
+        // Shrinks to fit a small window (the card is 860 by 540, and its edges used to be cut off).
+        GeometryReader { geo in
+            content
+                .scaleEffect(min(1, (geo.size.width - 24) / 860, (geo.size.height - 24) / 540))
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .background(SetupBackdrop(hue: step.hue).ignoresSafeArea())
+    }
+
+    private var content: some View {
         ZStack {
-            SetupBackdrop(hue: step.hue).ignoresSafeArea()
             HStack(spacing: 0) {
                 leftPanel
                     .frame(width: 330)
@@ -332,7 +341,7 @@ struct SetupGuide: View {
             } else {
                 ChoiceCard(title: "Yes, make Ufolio my default", subtitle: "macOS will ask you to confirm.", selected: makeDefault) { makeDefault = true }
                     .staggered(0)
-                ChoiceCard(title: "Not yet, I'm still exploring", selected: !makeDefault) { makeDefault = false }
+                ChoiceCard(title: "Not yet, I’m still exploring", selected: !makeDefault) { makeDefault = false }
                     .staggered(1)
             }
         }
@@ -389,7 +398,7 @@ struct SetupGuide: View {
 
     private var syncChoices: some View {
         VStack(spacing: 12) {
-            ChoiceCard(title: "Yes, sync my Macs", subtitle: "Bookmarks, history, tabs, apps and settings.", selected: wantSync,
+            ChoiceCard(title: "Yes, sync my Macs", subtitle: "Bookmarks, history, open tabs and settings.", selected: wantSync,
                        art: AnyView(IconTile(symbol: "arrow.triangle.2.circlepath.icloud",
                                              colors: [Color(red: 0.35, green: 0.8, blue: 0.95), Color(red: 0.3, green: 0.45, blue: 0.95)], size: 34))) {
                 wantSync = true
@@ -439,7 +448,8 @@ struct SetupGuide: View {
             }
             HStack(spacing: 8) {
                 Image(systemName: "key.fill").font(.system(size: 11)).foregroundStyle(.secondary)
-                Text("Passwords stay in your Keychain: iCloud Keychain syncs those.")
+                // (It said iCloud Keychain syncs them: Ufolio keeps passwords in its own vault, which never syncs.)
+                Text("Passwords never sync: they stay on this Mac, in Ufolio’s encrypted vault.")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             .padding(.top, 4)
@@ -535,7 +545,7 @@ extension SetupGuide.Step {
         case .syncIntro: return "Meet Ufolio Sync."
         case .sync: return "Keep your Macs in sync?"
         case .syncKinds: return "Choose what travels."
-        case .done where mode == .sync: return UfolioSync.shared.isOn ? "You're in sync." : "Maybe later, then."
+        case .done where mode == .sync: return UfolioSync.shared.isOn ? "You’re in sync." : "Maybe later, then."
         case .welcome: return "Welcome to Ufolio."
         case .bringStuff: return "Bring your stuff along."
         case .search: return "Pick your search engine."
@@ -543,25 +553,25 @@ extension SetupGuide.Step {
         case .tabs: return "Where should your tabs go?"
         case .look: return "Make it yours."
         case .defaultBrowser: return "Make Ufolio your default?"
-        case .done: return "You're all set."
+        case .done: return "You’re all set."
         }
     }
 
     func detail(_ mode: SetupGuide.Mode) -> String {
         switch self {
-        case .syncIntro: return "Your bookmarks, history, open tabs, apps and settings, the same on every Mac you use. It all travels through your own iCloud Drive: no account to make, and nothing ever touches a Ufolio server."
+        case .syncIntro: return "Your bookmarks, history, open tabs and settings, the same on every Mac you use. It all travels through your own iCloud Drive: no account to make, and nothing ever touches a Ufolio server."
         case .sync: return "Ufolio Sync uses your own iCloud Drive. Turn it on here, then on your other Macs, and everything meets in the middle."
-        case .syncKinds: return "Switch off anything you'd rather keep on this Mac. You can change this whenever you like."
+        case .syncKinds: return "Switch off anything you’d rather keep on this Mac. You can change this whenever you like."
         case .done where mode == .sync:
             return UfolioSync.shared.isOn ? "Find Ufolio Sync any time in the toolbar, at the top right." : "Set up Ufolio Sync whenever you like, from the More menu or Settings › General."
-        case .welcome: return "Light on your Mac, yet seriously powerful. Ads and trackers are blocked before they ever reach the page. Let's set it up: it takes less than a minute."
+        case .welcome: return "Light on your Mac, yet seriously powerful. Ads and trackers are blocked before they ever reach the page. Let’s set it up: it takes less than a minute."
         case .bringStuff: return "Pick a browser to bring over your bookmarks and favourite sites, and pick up right where you left off."
         case .search: return "Used when you type in the address bar. You can change it any time."
         case .guardMode: return "Force Field blocks ads and trackers before they load, so pages are cleaner and faster."
         case .tabs: return "Tabs along the top, or down the side where long titles have room. Switch any time in Settings."
         case .look: return "Day, Night, or follow your Mac. Then pick an accent colour."
         case .defaultBrowser: return "Links from other apps will open in Ufolio. You can always change this later."
-        case .done: return "Fast, private and light. Here's how Ufolio is set up."
+        case .done: return "Fast, private and light. Here’s how Ufolio is set up."
         }
     }
 
@@ -584,7 +594,7 @@ extension SearchEngine {
 
     var setupNote: String? {
         switch self {
-        case .duckduckgo: return "Doesn't track your searches"
+        case .duckduckgo: return "Doesn’t track your searches"
         case .brave: return "Its own private index"
         case .ecosia: return "Plants trees with its profits"
         default: return nil

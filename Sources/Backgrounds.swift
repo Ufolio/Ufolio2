@@ -38,8 +38,8 @@ final class BackgroundStore: ObservableObject {
     private var loading: Task<Void, Never>?
 
     nonisolated static var folder: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Hush Browser/Background", isDirectory: true)
+        // Ufolio's own folder (a test copy's, for a test copy: they used to share the real one's).
+        let dir = AppPaths.support.appendingPathComponent("Background", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }

@@ -11,7 +11,12 @@ enum SyncWindow {
     static func show() {
         DispatchQueue.main.async {
             guard UfolioSync.shared.isOn else {
-                NotificationCenter.default.post(name: SetupGuide.showSync, object: nil)
+                // The guide shows in a browser window: with none open, nothing used to happen.
+                let post = { NotificationCenter.default.post(name: SetupGuide.showSync, object: nil) }
+                if BrowserModel.hasVisibleWindow { post() } else {
+                    WindowOpener.ensureWindow()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: post)
+                }
                 return
             }
             let w = window ?? make()
@@ -57,7 +62,6 @@ enum SyncWindow {
 private struct SyncManage: View {
     @ObservedObject private var sync = UfolioSync.shared
     @State private var confirmStop = false
-    @State private var hoverSync = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -75,29 +79,28 @@ private struct SyncManage: View {
                     VStack(spacing: 6) {
                         Text("Ufolio Sync").font(.system(size: 28, weight: .bold, design: .rounded))
                         SyncStatusLine(sync: sync).font(.system(size: 13))
-                    }
-                    Button { Task { await sync.sync() } } label: {
-                        HStack(spacing: 8) {
-                            if sync.status == .syncing { ProgressView().controlSize(.small).tint(.white) }
-                            else { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 12.5, weight: .bold)) }
-                            Text(sync.status == .syncing ? "Syncing…" : "Sync Now").font(.system(size: 14, weight: .semibold))
+                        // iCloud Drive off: a way to fix it here too (only the toolbar's popover had one).
+                        if sync.status == .needsICloud {
+                            Button("Open iCloud Settings…") {
+                                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings*iCloud")!)
+                            }
+                            .buttonStyle(.link).font(.system(size: 12.5))
                         }
-                        .frame(width: 180, height: 40)
-                        .foregroundStyle(.white)
-                        .background(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.accentColor.gradient)
-                                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .fill(LinearGradient(colors: [Color.white.opacity(hoverSync ? 0.26 : 0.18), .clear], startPoint: .top, endPoint: .center)))
-                                .shadow(color: Color.accentColor.opacity(hoverSync ? 0.45 : 0.28), radius: hoverSync ? 14 : 8, y: 5)
-                        )
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .disabled(sync.status == .syncing)
-                    .onHover { h in withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { hoverSync = h } }
+                    SyncNowButton()
 
                     section("Your Macs") {
-                        VStack(spacing: 6) { ForEach(sync.devices) { DeviceRow(device: $0) } }
+                        VStack(spacing: 6) {
+                            ForEach(sync.devices) { DeviceRow(device: $0) }
+                            // (The heading used to sit over nothing until the first sync finished,
+                            // or for good with iCloud Drive off.)
+                            if sync.devices.isEmpty {
+                                Text(sync.status == .needsICloud ? "Turn on iCloud Drive to see your Macs here."
+                                     : sync.status == .syncing ? "Looking for your Macs…" : "Your Macs appear here once they’ve synced.")
+                                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 10)
+                            }
+                        }
                     }
                     section("What syncs") {
                         VStack(spacing: 6) { ForEach(UfolioSync.Kind.allCases) { SyncToggleCard(kind: $0) } }
@@ -161,7 +164,8 @@ private struct DeviceRow: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("Remove this Mac from Ufolio Sync")
+                // (No tooltip: the row vanishes under the pointer when clicked, which crashes SwiftUI.)
+                .accessibilityLabel("Remove this Mac from Ufolio Sync")
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
@@ -237,6 +241,8 @@ private struct SyncPopover: View {
     let model: BrowserModel
     let close: () -> Void
     @ObservedObject private var sync = UfolioSync.shared
+    @State private var spinning = false
+    @State private var expanded: Set<String> = []
 
     private var others: [UfolioSync.Device] { sync.devices.filter { !$0.isThisMac } }
 
@@ -249,14 +255,31 @@ private struct SyncPopover: View {
                     SyncStatusLine(sync: sync).font(.system(size: 11.5)).labelStyle(.titleOnly)
                 }
                 Spacer()
-                Button { Task { await sync.sync() } } label: {
+                Button {
+                    guard !spinning else { return }
+                    spinning = true
+                    Task {
+                        async let minimum: Void = Task.sleep(nanoseconds: 900_000_000)
+                        await sync.syncNow()
+                        _ = try? await minimum
+                        spinning = false
+                    }
+                } label: {
                     Image(systemName: "arrow.clockwise")
-                        .symbolEffect(.rotate, options: .repeating, isActive: sync.status == .syncing)
+                        .symbolEffect(.rotate, options: .repeating, isActive: spinning || sync.status == .syncing)
                 }
                 .buttonStyle(.borderless)
                 .help("Sync Now")
             }
             .padding(14)
+            if sync.status == .needsICloud {
+                // Off: a way to fix it, not just the news.
+                Button("Open iCloud Settings…") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings*iCloud")!)
+                    close()
+                }
+                .buttonStyle(.borderless).font(.system(size: 12)).padding(.horizontal, 14).padding(.bottom, 10)
+            }
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -281,11 +304,16 @@ private struct SyncPopover: View {
                             if device.tabs.isEmpty {
                                 Text("No open tabs").font(.system(size: 12)).foregroundStyle(.tertiary).padding(.leading, 4)
                             }
-                            ForEach(device.tabs.prefix(25), id: \.self) { tab in
+                            ForEach(device.tabs.prefix(expanded.contains(device.id) ? 80 : 12), id: \.self) { tab in
                                 RemoteTabRow(tab: tab) {
                                     model.open(tab.url, inNewTab: true)
                                     close()
                                 }
+                            }
+                            // The rest used to be left off without a word.
+                            if device.tabs.count > 12 && !expanded.contains(device.id) {
+                                Button("Show \(device.tabs.count - 12) More") { expanded.insert(device.id) }
+                                    .buttonStyle(.borderless).font(.system(size: 11.5)).padding(.leading, 6)
                             }
                         }
                     }
@@ -329,6 +357,76 @@ private struct RemoteTabRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(tab.url.absoluteString)
+        .accessibilityHint(tab.url.absoluteString)   // (no tooltip: the popover closes under it)
+    }
+}
+
+/// Sync Now: the arrows spin and a shimmer sweeps across while it syncs (for at least a moment,
+/// so a quick sync still shows), then a tick.
+struct SyncNowButton: View {
+    @ObservedObject private var sync = UfolioSync.shared
+    private enum Phase { case idle, loading, done }
+    @State private var phase: Phase = .idle
+    @State private var hovering = false
+    @State private var sweep: CGFloat = -1
+
+    var body: some View {
+        Button(action: start) {
+            HStack(spacing: 8) {
+                Image(systemName: phase == .done ? "checkmark" : "arrow.triangle.2.circlepath")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .symbolEffect(.rotate, options: .repeating, isActive: phase == .loading)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(phase == .loading ? "Syncing…" : phase == .done ? "Up to Date" : "Sync Now")
+                    .font(.system(size: 14, weight: .semibold))
+                    .contentTransition(.interpolate)
+            }
+            .frame(width: 180, height: 40)
+            .foregroundStyle(.white)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(phase == .done ? AnyShapeStyle(Color.green.gradient) : AnyShapeStyle(Color.accentColor.gradient))
+                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(LinearGradient(colors: [Color.white.opacity(hovering ? 0.26 : 0.18), .clear], startPoint: .top, endPoint: .center)))
+                    // The shimmer travelling across while it syncs.
+                    .overlay {
+                        if phase == .loading {
+                            GeometryReader { geo in
+                                LinearGradient(colors: [.clear, .white.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing)
+                                    .frame(width: geo.size.width * 0.45)
+                                    .offset(x: sweep * geo.size.width)
+                                    .blendMode(.plusLighter)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .onAppear {
+                                sweep = -0.5
+                                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: false)) { sweep = 1.05 }
+                            }
+                        }
+                    }
+                    .shadow(color: (phase == .done ? Color.green : Color.accentColor).opacity(hovering || phase == .loading ? 0.45 : 0.28),
+                            radius: hovering || phase == .loading ? 14 : 8, y: 5)
+            )
+            .scaleEffect(phase == .loading ? 0.97 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { hovering = h } }
+        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: phase)
+    }
+
+    private func start() {
+        guard phase != .loading else { return }
+        phase = .loading
+        Task {
+            async let minimum: Void = Task.sleep(nanoseconds: 1_200_000_000)
+            await sync.syncNow()
+            _ = try? await minimum
+            // Only a real success shows a tick (it said "Up to Date" with iCloud Drive off).
+            guard sync.status == .upToDate else { phase = .idle; return }
+            phase = .done
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            phase = .idle
+        }
     }
 }

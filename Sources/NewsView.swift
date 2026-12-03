@@ -72,6 +72,11 @@ struct NewsSection: View {
             .padding(.top, 6)
         }
         .animation(.smooth(duration: 0.26), value: channel)
+        // A topic you stop following while it's showing: back to For You (its stories used to stay,
+        // with no topic chip lit).
+        .onChange(of: store.followed) { _, followed in
+            if let channel, !followed.contains(channel) { self.channel = nil; limit = 25 }
+        }
     }
 
     private var header: some View {
@@ -106,10 +111,11 @@ struct NewsSection: View {
     }
 
     private var updatedLine: String {
-        let publishers = Set(store.activeSources.map(\.name)).count
-        guard let updated = store.lastUpdated else { return "From \(publishers) publishers" }
-        if Date().timeIntervalSince(updated) < 60 { return "From \(publishers) publishers · Just updated" }
-        return "From \(publishers) publishers · Updated \(NewsTime.ago(updated))"
+        let count = Set(store.activeSources.map(\.name)).count
+        let publishers = count == 1 ? "1 publisher" : "\(count) publishers"   // (it said "1 publishers")
+        guard let updated = store.lastUpdated else { return "From \(publishers)" }
+        if Date().timeIntervalSince(updated) < 60 { return "From \(publishers) · Just updated" }
+        return "From \(publishers) · Updated \(NewsTime.ago(updated))"
     }
 
     private var chips: some View {

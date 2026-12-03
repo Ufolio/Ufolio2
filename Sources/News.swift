@@ -241,9 +241,13 @@ final class NewsStore: ObservableObject {
     }
 
     func markRead(_ article: NewsArticle) {
-        read.insert(article.id)
-        if read.count > 3000 { read = Set(read.suffix(2000)) }
-        UserDefaults.standard.set(Array(read), forKey: "news.read")
+        guard read.insert(article.id).inserted else { return }
+        // Kept in the order read, so the oldest go first when the list is trimmed (a set has no
+        // order: trimming it dropped any, and articles read moments ago showed as unread again).
+        var order = (UserDefaults.standard.stringArray(forKey: "news.read") ?? []).filter { $0 != article.id }
+        order.append(article.id)
+        if order.count > 3000 { order.removeFirst(order.count - 2000); read = Set(order) }
+        UserDefaults.standard.set(order, forKey: "news.read")
     }
 
     private var adding: Set<URL> = []
@@ -457,8 +461,10 @@ actor NewsImages {
     func purgeMemory() { cache.removeAllObjects() }
 
     func image(_ url: URL, maxPixels: Int) async -> NSImage? {
-        if let hit = cache.object(forKey: url as NSURL) { return hit }
-        if let running = inFlight[url] { return await running.value }
+        // Kept per size: a small thumbnail cached first used to be stretched, blurry, over a big card.
+        let key = (URL(string: url.absoluteString + "#ufolio-\(maxPixels)") ?? url) as NSURL
+        if let hit = cache.object(forKey: key) { return hit }
+        if let running = inFlight[key as URL] { return await running.value }
         let task = Task<NSImage?, Never> {
             guard let (data, response) = try? await NewsStore.session.data(from: url),
                   (response as? HTTPURLResponse)?.statusCode == 200, data.count < 15_000_000,
@@ -471,12 +477,12 @@ actor NewsImages {
             guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
             return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
         }
-        inFlight[url] = task
+        inFlight[key as URL] = task
         let image = await task.value
-        inFlight[url] = nil
+        inFlight[key as URL] = nil
         if let image {
             let cost = image.representations.first.map { $0.pixelsWide * $0.pixelsHigh * 4 } ?? 1_000_000
-            cache.setObject(image, forKey: url as NSURL, cost: cost)
+            cache.setObject(image, forKey: key, cost: cost)
         }
         return image
     }

@@ -419,7 +419,10 @@ enum HushDialogs {
         host.present(HushDialog(
             art: .symbol("clock.arrow.circlepath"), badge: "trash.fill", theme: .danger, motion: .drift,
             title: "Clear all history?",
-            message: "This removes every page Ufolio remembers, including suggestions, recently closed tabs and the privacy report. It can’t be undone.",
+            // (Says so when it reaches your other Macs too: it used to clear them without a word.)
+            message: "This removes every page Ufolio remembers, including suggestions, recently closed tabs and the privacy report."
+                + (UfolioSync.shared.isOn && UfolioSync.shared.syncs(.history) ? " Ufolio Sync clears it on your other Macs too." : "")
+                + " It can’t be undone.",
             choices: [.init(title: "Cancel", role: .cancel), .init(title: "Clear History", role: .destructive)],
             completion: { choice, _ in
                 guard choice == 1 else { return }

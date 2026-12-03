@@ -119,7 +119,10 @@ struct UpdateGateBanner: View {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .help("Remind me next time Ufolio opens")
+                    // No tooltip: the banner goes as it's clicked, and a tooltip on a view that's gone
+                    // can bring Ufolio down (see TabStrip).
+                    .accessibilityLabel("Close")
+                    .accessibilityHint("Reminds you next time Ufolio opens")
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: 22))
                         .foregroundStyle(Color.accentColor)

@@ -427,7 +427,7 @@ final class ContentBlocker: ObservableObject {
                 let data = try Data(contentsOf: url)
                 await importList(data: data, name: name, source: nil)
             } catch {
-                await report("Couldn't read that file: \(error.localizedDescription)", error: true)
+                await report("Couldn’t read that file: \(error.localizedDescription)", error: true)
             }
         }
     }
@@ -476,7 +476,7 @@ final class ContentBlocker: ObservableObject {
                 }
                 await importList(data: data, name: name ?? url.host ?? "Filter list", source: url)
             } catch {
-                await report("Couldn't download the list: \(error.localizedDescription)", error: true)
+                await report("Couldn’t download the list: \(error.localizedDescription)", error: true)
             }
         }
     }
@@ -510,7 +510,7 @@ final class ContentBlocker: ObservableObject {
     private func importList(data: Data, name: String, source: URL?) async {
         await MainActor.run { self.isWorking = true; self.statusIsError = false; self.status = "Converting rules…" }
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
-            await report("That file isn't a text filter list.", error: true)
+            await report("That file isn’t a text filter list.", error: true)
             return
         }
         do {
@@ -603,7 +603,7 @@ final class ContentBlocker: ObservableObject {
                         continuation.resume(returning: list)
                     } else {
                         continuation.resume(throwing: error ?? NSError(domain: "Ufolio", code: 1, userInfo: [
-                            NSLocalizedDescriptionKey: "WebKit couldn't use this list.",
+                            NSLocalizedDescriptionKey: "WebKit couldn’t use this list.",
                         ]))
                     }
                 }

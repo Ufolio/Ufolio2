@@ -3,11 +3,17 @@ import WebKit
 
 /// One browser window: its tabs and which one is showing.
 final class BrowserModel: NSObject, ObservableObject {
-    @Published private(set) var tabs: [BrowserTab] = []
+    @Published private(set) var tabs: [BrowserTab] = [] {
+        didSet { byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
+    }
+    /// The tabs by ID: the tab in front is asked for many times per redraw, and finding it meant
+    /// a search through every tab (hundreds, restored from last time) each time.
+    private var byID: [UUID: BrowserTab] = [:]
+    func tab(_ id: UUID?) -> BrowserTab? { id.flatMap { byID[$0] } }
     @Published var selectedID: UUID? {
         didSet {
             // The tab you leave starts its idle clock; the one you pick wakes if it was asleep.
-            let old = tabs.first(where: { $0.id == oldValue })
+            let old = tab(oldValue)
             // How long the tab you're leaving was in front (a quick flick through tabs takes no
             // snapshots: each one cost the switch a moment).
             let shownFor = Date().timeIntervalSince(selectedSince)
@@ -115,7 +121,6 @@ final class BrowserModel: NSObject, ObservableObject {
         if let current = selectedID { lastSelected[spaceID] = current }
         closeSplit()   // (pauses the side that goes out of sight)
         spaceID = id
-        releaseDocksFromOtherProfiles()
         let mine = visibleTabs
         if let remembered = lastSelected[id], mine.contains(where: { $0.id == remembered }) {
             selectedID = remembered
@@ -174,7 +179,6 @@ final class BrowserModel: NSObject, ObservableObject {
             if let url = tab.url { if wasSelected { copy.load(url) } else { copy.restoreLazily(url) } }
             if wasSelected { selectedID = copy.id }
         }
-        releaseDocksFromOtherProfiles()
         scheduleSessionSave()
     }
 
@@ -211,7 +215,6 @@ final class BrowserModel: NSObject, ObservableObject {
             }
             selectedTab?.wakeIfNeeded()
         }
-        releaseDocksFromOtherProfiles()
         objectWillChange.send()
         scheduleSessionSave()
     }
@@ -409,9 +412,6 @@ final class BrowserModel: NSObject, ObservableObject {
     @Published var splitPair: SplitPair?
     /// Link preview: a page opened in a floating card over this one (⌥-click a link), not yet a tab.
     @Published private(set) var preview: BrowserTab?
-    /// Docked sites: which panel is open, and the pages of those opened so far (kept loaded).
-    @Published var dockOpen: UUID?
-    var dockTabs: [UUID: BrowserTab] = [:]
     @Published var splitRatio: CGFloat = 0.5
 
     func isInSplit(_ tab: BrowserTab) -> Bool { splitPair?.contains(tab.id) ?? false }
@@ -424,7 +424,7 @@ final class BrowserModel: NSObject, ObservableObject {
     func otherPane(of tab: BrowserTab) -> BrowserTab? {
         guard let pair = splitPair, pair.contains(tab.id) else { return nil }
         let other = pair.left == tab.id ? pair.right : pair.left
-        return tabs.first { $0.id == other }
+        return self.tab(other)
     }
 
     /// Shows a tab beside the current one. Splitting the current tab itself opens a new tab beside it.
@@ -466,7 +466,9 @@ final class BrowserModel: NSObject, ObservableObject {
             hidden.capturePreview()
             if !WebKitExtras.isPictureInPictureActive(hidden.webView),
                PerformanceCenter.shared.pausesBackgroundMedia || !hidden.isPlayingAudio {
-                hidden.webView.setAllMediaPlaybackSuspended(true)
+                // As a tab switch does it: the videos that were playing are noted, so they play
+                // again when you come back (some sites, X for one, stayed paused).
+                hidden.holdMedia()
             }
         }
     }
@@ -641,7 +643,7 @@ final class BrowserModel: NSObject, ObservableObject {
     }
 
     var selectedTab: BrowserTab? {
-        tabs.first { $0.id == selectedID } ?? visibleTabs.first ?? tabs.first
+        tab(selectedID) ?? visibleTabs.first ?? tabs.first
     }
 
     @discardableResult
@@ -945,7 +947,8 @@ final class BrowserModel: NSObject, ObservableObject {
     /// ⌘D, the star and the menus: a page already bookmarked is removed straight away; a new
     /// one asks what to call it first (its title, ready to change).
     func toggleBookmarkForSelectedTab() {
-        guard let tab = selectedTab, let url = tab.url else { return }
+        // The page you're looking at: an open Link preview's (⌘D bookmarked the page under it).
+        guard let tab = pageInFront, let url = tab.url else { return }
         let store = BookmarkStore.store(for: tab.profileID)
         if store.contains(url) { store.toggle(url: url, title: tab.displayTitle); return }
         guard !DialogHost.isBusy(window) else { return }

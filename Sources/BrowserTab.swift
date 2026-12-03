@@ -1191,6 +1191,9 @@ extension BrowserTab: WKNavigationDelegate {
         fields.addSubview(user)
         fields.addSubview(password)
         alert.accessoryView = fields
+        // Tab goes from the username to the password and back (it used to leave the fields).
+        user.nextKeyView = password
+        password.nextKeyView = user
         alert.addButton(withTitle: "Sign In")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = user.stringValue.isEmpty ? user : password
@@ -1479,6 +1482,32 @@ extension BrowserTab: WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         pageDialog(message, frame: frame, confirm: true, completion: completionHandler)
+    }
+
+    /// A page's prompt() (asking you to type something): it used to get nothing back without a
+    /// word, so sites that ask for a name or a link this way simply didn't work.
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        guard !dialogsSilenced, let window = webView.window, window.attachedSheet == nil else { completionHandler(nil); return }
+        dialogsShown += 1
+        let origin = frame.securityOrigin.host
+        let alert = NSAlert()
+        alert.messageText = origin.isEmpty ? "This page asks" : "\(origin.strippingWWW) asks"
+        alert.informativeText = String(prompt.prefix(2_000))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.stringValue = defaultText ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        if dialogsShown > 1 {
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Don’t show more messages from this page"
+        }
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if alert.suppressionButton?.state == .on { self?.dialogsSilenced = true }
+            completionHandler(response == .alertFirstButtonReturn ? field.stringValue : nil)
+        }
     }
 
     // Camera and microphone (public WebKit API, macOS 12+).

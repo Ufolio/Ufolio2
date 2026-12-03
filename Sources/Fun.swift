@@ -311,7 +311,7 @@ enum StealthDays {
 
 /// Which features you've tried, so the start page can suggest one you haven't.
 enum FeatureUsage: String, CaseIterable {
-    case palette, split, reader, stealth, zapper, sidebar, orbits, find, sideTabs, hushlist, linkPreview, compact, docked
+    case palette, split, reader, stealth, zapper, sidebar, orbits, find, sideTabs, hushlist, linkPreview, compact
 
     static func mark(_ feature: FeatureUsage) {
         let key = "used." + feature.rawValue
@@ -339,7 +339,6 @@ enum FeatureUsage: String, CaseIterable {
         case .hushlist: return "Block even more with a HaGeZi list, free in Settings › Force Field."
         case .linkPreview: return "⌥-click a link to preview it over the page, without leaving where you are."
         case .compact: return "Press ⌃⌘C for Compact mode: just the page, with the tabs and toolbar a push of the pointer away."
-        case .docked: return "Keep chat or music beside every page: right-click a tab and choose Dock This Site."
         }
     }
 }
@@ -369,6 +368,7 @@ struct SignalFromSpace: View {
                 } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                 .buttonStyle(.plain)
                 .foregroundStyle(.tertiary)
+                .accessibilityLabel("Dismiss")
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
             .background(Capsule().fill(Color.primary.opacity(0.05)))
