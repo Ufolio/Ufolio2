@@ -36,7 +36,9 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             TAG="${GITHUB_REF_NAME#v}"
             if [ "$TAG" != "$FILE" ]; then echo "Tag v$TAG doesn't match VERSION ($FILE)"; exit 1; fi
-          elif gh release view "v$FILE" >/dev/null 2>&1; then
+          # Run by hand: refused only if that version's update file is already published. (A
+          # release left empty, by a cancelled build or made on GitHub's website, gets filled in.)
+          elif gh release view "v$FILE" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "HushBrowser-$FILE.zip"; then
             echo "Ufolio $FILE is already released."; exit 1
           fi
 
@@ -94,9 +96,14 @@ jobs:
           # A test build ("0.50.0-beta.1") is published as a pre-release: only copies with
           # Settings › Software Update › Get beta versions switched on install it.
           PRE=""; case "$V" in *-*) PRE="--prerelease" ;; esac
-          gh release create "v$V" $PRE --target "$GITHUB_SHA" \
-            "build/UfolioBrowser-$V.dmg" \
-            "build/HushBrowser-$V.zip" \
-            "build/HushBrowser-$V.zip.sig" \
-            --title "Ufolio Browser $V" \
-            --notes "$(awk -v v="## $V" '$0==v || index($0, v":")==1 {f=1;next} /^## /{f=0} f' CHANGELOG.md | sed '1{/^$/d;}'; echo; sed "s/VERSION/$V/g" .github/release-notes.md)"
+          NOTES="$(awk -v v="## $V" '$0==v || index($0, v":")==1 {f=1;next} /^## /{f=0} f' CHANGELOG.md | sed '1{/^$/d;}'; echo; sed "s/VERSION/$V/g" .github/release-notes.md)"
+          FILES=("build/UfolioBrowser-$V.dmg" "build/HushBrowser-$V.zip" "build/HushBrowser-$V.zip.sig")
+          if gh release view "v$V" >/dev/null 2>&1; then
+            # Already there but without its files (a cancelled build, or made by hand on GitHub):
+            # until they're attached, no copy of Ufolio can install it.
+            gh release upload "v$V" "${FILES[@]}" --clobber
+            gh release edit "v$V" $PRE --title "Ufolio Browser $V" --notes "$NOTES"
+          else
+            gh release create "v$V" $PRE --target "$GITHUB_SHA" "${FILES[@]}" \
+              --title "Ufolio Browser $V" --notes "$NOTES"
+          fi
