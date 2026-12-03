@@ -366,24 +366,53 @@ struct ShelfButton: View {
 
 extension ShelfThumbnail {
     /// Addresses on this Mac or the local network (localhost, 10/8, 172.16/12, 192.168/16,
-    /// link-local, IPv6 private ranges and .local names).
+    /// link-local, IPv6 private ranges and .local names). IP addresses are read the way macOS
+    /// reads them, so shorthand forms (127.1, 0x7f.0.0.1, ::ffff:192.168.1.1) count too.
     static func isLocal(_ url: URL) -> Bool {
-        guard let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return true }
+        guard let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")),
+              !host.isEmpty else { return true }
         if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".local") || host.hasSuffix(".lan")
-            || host.hasSuffix(".home") || host.hasSuffix(".internal") || !host.contains(".") && !host.contains(":") { return true }
-        let parts = host.split(separator: ".").compactMap { Int($0) }
-        if parts.count == 4 {
-            switch (parts[0], parts[1]) {
-            case (10, _), (127, _), (0, _), (169, 254), (192, 168): return true
-            case (172, let b) where (16...31).contains(b): return true
-            case (100, let b) where (64...127).contains(b): return true   // carrier-grade NAT
-            default: return false
+            || host.hasSuffix(".home") || host.hasSuffix(".internal") || host.hasSuffix(".arpa") { return true }
+        var v4 = in_addr()
+        if inet_aton(host, &v4) != 0 { return isLocalIPv4(UInt32(bigEndian: v4.s_addr)) }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, host, &v6) == 1 {
+            let b = withUnsafeBytes(of: v6) { Array($0) }
+            if b[0..<10].allSatisfy({ $0 == 0 }) && ((b[10] == 0xff && b[11] == 0xff) || (b[10] == 0 && b[11] == 0)) {
+                // IPv4-mapped (::ffff:a.b.c.d) or IPv4-compatible (::a.b.c.d, which includes :: and ::1)
+                return isLocalIPv4(UInt32(b[12]) << 24 | UInt32(b[13]) << 16 | UInt32(b[14]) << 8 | UInt32(b[15]))
             }
+            return (b[0] & 0xfe) == 0xfc || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80)   // fc00::/7, fe80::/10
         }
-        if host.contains(":") {   // IPv6
-            return host == "::1" || host.hasPrefix("fc") || host.hasPrefix("fd") || host.hasPrefix("fe80")
+        return !host.contains(".")   // a bare name: something on your own network
+    }
+
+    private static func isLocalIPv4(_ a: UInt32) -> Bool {
+        let first = a >> 24, second = (a >> 16) & 0xff
+        switch (first, second) {
+        case (0, _), (10, _), (127, _), (169, 254), (192, 168): return true
+        case (172, 16...31): return true
+        case (100, 64...127): return true   // carrier-grade NAT
+        default: return first >= 224        // multicast and reserved
         }
-        return false
+    }
+
+    /// Pictures are fetched without cookies, and never follow a redirect onto your own network.
+    static let session = URLSession(configuration: {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        return config
+    }(), delegate: NoLocalRedirects(), delegateQueue: nil)
+
+    final class NoLocalRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            guard let url = request.url, url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http",
+                  !ShelfThumbnail.isLocal(url) else { completionHandler(nil); return }
+            completionHandler(request)
+        }
     }
 }
 
@@ -415,7 +444,7 @@ private struct ShelfThumbnail: View {
             guard !Self.isLocal(url) else { return }
             var request = URLRequest(url: url, timeoutInterval: 20)
             request.setValue("image/*", forHTTPHeaderField: "Accept")
-            guard let (data, response) = try? await URLSession.shared.data(for: request),
+            guard let (data, response) = try? await Self.session.data(for: request),
                   (response as? HTTPURLResponse)?.statusCode == 200, data.count < 20_000_000 else { return }
             let thumb = await Task.detached(priority: .utility) { () -> NSImage? in
                 guard let source = CGImageSourceCreateWithData(data as CFData, nil),

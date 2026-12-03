@@ -38,7 +38,11 @@ enum AutoPictureInPicture {
         let check = "return Array.from(document.querySelectorAll('video')).some(v => !v.paused && !v.ended && v.readyState > 2 && v.offsetWidth > 150);"
         tab.webView.callAsyncJavaScript(check, arguments: [:], in: nil, in: .defaultClient) { [weak tab] result in
             guard let tab, case .success(let value) = result, (value as? Bool) == true,
-                  leavingApp || tab.model?.selectedTab !== tab else { completion(false); return }
+                  leavingApp || tab.model?.selectedTab !== tab,
+                  // Already floating: minimising the window also reports Ufolio being left, and a
+                  // second toggle would put the video straight back.
+                  !tab.autoPictureInPicture, !WebKitExtras.isPictureInPictureActive(tab.webView)
+            else { completion(false); return }
             WebKitExtras.togglePictureInPicture(tab.webView)
             tab.autoPictureInPicture = true
             completion(true)

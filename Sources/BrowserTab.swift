@@ -1025,6 +1025,9 @@ extension BrowserTab: WKNavigationDelegate {
             // Links to other apps (mailto:, zoommtg:, facetime:…) open only after you say so.
             if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
                 decisionHandler(.cancel, preferences)
+                // A frame inside the page (an ad, usually) may only ask just after you clicked or
+                // typed: ad frames used to bring up "Open in App Store?" every few seconds by themselves.
+                if !(action.targetFrame?.isMainFrame ?? true), !justClicked { return }
                 confirmOpeningApp(for: url)
                 return
             }

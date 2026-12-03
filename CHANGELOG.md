@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.57.0-beta.8
+
+**Fixes**
+- Minimising the window while a video plays keeps it floating: it could pop out and straight back in.
+- Ads inside a page can no longer ask to open another app (such as the App Store) unless you've just clicked or typed in the page.
+
+**Security**
+- The Shelf's local network protection now also covers shorthand addresses and links that redirect to your network.
+- Shelf pictures are fetched without cookies, so image servers can't use them to follow you.
+
 ## 0.57.0-beta.7
 
 **Picture in Picture and background play**
