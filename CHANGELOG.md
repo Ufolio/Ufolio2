@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.58.0-beta.3
+
+**A new start page**
+- The start page has been rebuilt as the hub of Ufolio, with a big search box and live suggestions as you type.
+- Breaking News, laid out like a newspaper's front page: a big lead story whose headline flips over to the next, a grid of picture stories and a row of headlines. GB News comes first, then Sky News, then the BBC.
+- News by section (UK, World, Politics, Business, Sport, Tech) and from your own town, using the town or postcode you set in Personalise.
+- New cards: Weather (with today's high and low, opening the Ventusky map), Markets, Notes, Tabs from Other Macs and Recent Downloads.
+- Drag cards into any order: the others jiggle out of the way, as on iPhone. Each card comes in three sizes, sits beside others wherever it fits, and can be removed with × or brought back with Add Cards.
+- Stories open in a new tab.
+- The start page uses the whole width of the window and adapts to narrow windows.
+- The start page is frosted glass until you choose a background in Settings.
+- Settings › Appearance › Start page has a switch for every card and a Reset Layout button.
+
+**Changes**
+- The ad-blocking lists section in Settings is tidier: one switch, with its description, for pop-up ads.
+- The download progress ring follows the square shape of the Downloads button.
+- Software Update's buttons are the same size as the others.
+- Releases are now named like v0.58.0-beta3.
+
+**Fixes**
+- Scrolling the start page is smoother: shadows no longer make every news card redraw as it moves.
+- Site icons and news pictures load side by side instead of one at a time.
+- The full News feed is no longer fetched when only Breaking News is shown.
+- Weather, news and "updated" times stay current on a start page left open.
+- A finished download now appears on the start page straight away.
+- Changing your town no longer shows the old town's forecast until the new one loads.
+- Local news shows each story's publisher instead of your town's name.
+- A price that briefly fails to load keeps its last value instead of vanishing.
+- The news refresh spinner no longer keeps spinning after you switch section.
+- Invisible remove and resize buttons can no longer be clicked by accident.
+- Only Ufolio's own cards can be dropped onto the start page.
+- Recent Downloads hides files you've moved or deleted.
+- The search box names your current search engine and ignores stray spaces.
+- "1 ad or tracker" is no longer "1 ads and trackers", and an empty week says so.
+- Personalise explains that your town is also used for local news.
+- Place suggestions in Personalise no longer reappear after the field is cleared.
+- Choosing a photo background again reuses the one you picked, and a failed extension install cleans up after itself.
+- Better VoiceOver labels for the start page.
+
 ## 0.58.0-beta.2
 
 **Changes**

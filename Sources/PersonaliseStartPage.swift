@@ -13,6 +13,9 @@ final class PlaceSearch: NSObject, ObservableObject, MKLocalSearchCompleterDeleg
 
     @Published private(set) var suggestions: [Suggestion] = []
     private let completer = MKLocalSearchCompleter()
+    /// Whether suggestions are wanted at all: results for an older, longer query could arrive just
+    /// after the field was cleared and bring the list back (and Return then chose one of them).
+    private var active = false
 
     override init() {
         super.init()
@@ -23,20 +26,22 @@ final class PlaceSearch: NSObject, ObservableObject, MKLocalSearchCompleterDeleg
     func update(_ text: String) {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if query.count < 2 || query.count > 100 {
+            active = false
             completer.cancel()
             suggestions = []
         } else {
+            active = true
             completer.queryFragment = query
         }
     }
 
-    func cancel() { completer.cancel() }
+    func cancel() { active = false; completer.cancel() }
 
     func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         let found = completer.results.prefix(5).map {
             Suggestion(title: $0.title, subtitle: $0.subtitle, completion: $0)
         }
-        DispatchQueue.main.async { self.suggestions = Array(found) }
+        DispatchQueue.main.async { if self.active { self.suggestions = Array(found) } }
     }
 
     func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
@@ -74,7 +79,7 @@ struct PersonaliseButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.snappy(duration: 0.16), value: hovering)
-        .help("Show your local weather on the start page")
+        .help("Show your local weather and news on the start page")
     }
 }
 
@@ -104,7 +109,7 @@ struct PersonaliseCard: View {
                 }
                 Text("Personalise your start page")
                     .font(.system(size: 22, weight: .semibold, design: .rounded))
-                Text("Tell Ufolio your town or postcode and your start page will show the local weather. More personal touches are on the way.")
+                Text("Tell Ufolio your town or postcode and your start page will show your local weather and news from your area.")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -160,7 +165,7 @@ struct PersonaliseCard: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "hand.raised.fill")
-                Text("Ufolio never uses your Mac’s location. What you type goes to Apple to find the place, and only its rough position goes to Open-Meteo for the weather.")
+                Text("Ufolio never uses your Mac’s location. What you type goes to Apple to find the place; its rough position goes to Open-Meteo for the weather, and the town’s name to Google News for local stories.")
                     .fixedSize(horizontal: false, vertical: true)
             }
             .font(.system(size: 11))
@@ -267,6 +272,7 @@ struct PersonaliseCard: View {
             } else {
                 searching = false
                 error = LocalWeather.LookupError.notFound.message
+                focused = true   // the field was disabled while looking: put the cursor back, as Save does
             }
         }
     }

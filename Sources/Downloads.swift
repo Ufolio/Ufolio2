@@ -291,6 +291,7 @@ final class Downloads: NSObject, ObservableObject, WKDownloadDelegate {
         item.stopWatching()
         item.progress = 1
         item.state = .finished
+        objectWillChange.send()   // so the start page's Recent Downloads card appears
         // A Stealth download that finished after the last Stealth window closed leaves the list
         // too (only ones already finished were removed when the window closed).
         if item.isPrivate, !BrowserModel.all.allObjects.contains(where: { $0.isPrivate }) {
@@ -507,15 +508,37 @@ private struct ActiveBar: View {
         // Read four times a second: the items' own updates aren't watched from here.
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
             let progress = items.isEmpty ? 0 : items.map(\.progress).reduce(0, +) / Double(items.count)
-            // Around the download symbol, from the top, clockwise, round-ended.
-            Circle()
+            // Round the button's own rounded square (a circle didn't match the square button),
+            // from the middle of the top edge, clockwise, round-ended.
+            TileOutline(cornerRadius: 7)
                 .trim(from: 0, to: max(0.02, min(1, progress)))
-                .rotation(.degrees(-90))
                 .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-                .frame(width: 21, height: 21)
-                .padding(.top, -1)
+                .frame(width: ToolbarTile.size.width - 1.8, height: ToolbarTile.size.height - 1.8)
+                .padding(.top, 0.9)
                 .animation(.linear(duration: 0.25), value: progress)
         }
+    }
+}
+
+/// A rounded square drawn from the middle of its top edge, clockwise, so a trimmed stroke
+/// travels round it the way a progress ring does.
+private struct TileOutline: Shape {
+    var cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let r = min(cornerRadius, rect.width / 2, rect.height / 2)
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+        p.addArc(center: CGPoint(x: rect.maxX - r, y: rect.minY + r), radius: r, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+        p.addArc(center: CGPoint(x: rect.maxX - r, y: rect.maxY - r), radius: r, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        p.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+        p.addArc(center: CGPoint(x: rect.minX + r, y: rect.maxY - r), radius: r, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+        p.addArc(center: CGPoint(x: rect.minX + r, y: rect.minY + r), radius: r, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        p.closeSubpath()
+        return p
     }
 }
 

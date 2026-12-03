@@ -97,13 +97,23 @@ jobs:
           # Settings › Software Update › Get beta versions switched on install it.
           PRE=""; case "$V" in *-*) PRE="--prerelease" ;; esac
           NOTES="$(awk -v v="## $V" '$0==v || index($0, v":")==1 {f=1;next} /^## /{f=0} f' CHANGELOG.md | sed '1{/^$/d;}'; echo; sed "s/VERSION/$V/g" .github/release-notes.md)"
+          # Release name: v<version>-<channel><number>, e.g. "0.58.0-beta.3" → "v0.58.0-beta3".
+          case "$V" in
+            *-beta.*) TITLE="v${V%%-beta.*}-beta${V##*-beta.}" ;;
+            *)
+              # The Nth stable release of this major.minor version: 0.59.0 → stable1, 0.59.1 → stable2.
+              MM="$(echo "$V" | cut -d. -f1-2)"
+              N=$(git ls-remote --tags origin | sed 's#.*refs/tags/##; s#\^{}##' | sort -u \
+                  | grep -E "^v${MM//./\\.}(\.[0-9]+)*$" | { cat; echo "v$V"; } | sort -uV | awk -v t="v$V" '$0==t{exit} {print}' | wc -l | tr -d ' ')
+              TITLE="v$V-stable$((N + 1))" ;;
+          esac
           FILES=("build/UfolioBrowser-$V.dmg" "build/HushBrowser-$V.zip" "build/HushBrowser-$V.zip.sig")
           if gh release view "v$V" >/dev/null 2>&1; then
             # Already there but without its files (a cancelled build, or made by hand on GitHub):
             # until they're attached, no copy of Ufolio can install it.
             gh release upload "v$V" "${FILES[@]}" --clobber
-            gh release edit "v$V" $PRE --title "Ufolio Browser $V" --notes "$NOTES"
+            gh release edit "v$V" $PRE --title "$TITLE" --notes "$NOTES"
           else
             gh release create "v$V" $PRE --target "$GITHUB_SHA" "${FILES[@]}" \
-              --title "Ufolio Browser $V" --notes "$NOTES"
+              --title "$TITLE" --notes "$NOTES"
           fi

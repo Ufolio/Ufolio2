@@ -121,7 +121,8 @@ struct WindowTabBar: View {
         let pinned = all.filter(\.isPinned), others = all.filter { !$0.isPinned }
         let sizes = widths(room: room, count: others.count)
         let needed = others.isEmpty ? 0 : sizes.selected + CGFloat(others.count - 1) * sizes.other
-        guard needed > room + 1, others.count > 1 else { return (all, [], sizes) }
+        // (A width that isn't a real number, mid-resize, would crash the sum below.)
+        guard room.isFinite, needed > room + 1, others.count > 1 else { return (all, [], sizes) }
         let overflowButton: CGFloat = 40, minOther: CGFloat = 36, selectedWidth: CGFloat = 120
         let capacity = max(1, min(others.count, Int((room - overflowButton - selectedWidth) / minOther) + 1))
         let current = others.firstIndex { $0.id == selectedID } ?? 0

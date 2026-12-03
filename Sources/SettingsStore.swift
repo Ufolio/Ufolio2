@@ -52,6 +52,15 @@ enum Prefs {
     static let startFrequent = "startShowFrequent"
     static let startRecentlyClosed = "startShowRecentlyClosed"
     static let startPrivacyReport = "startShowPrivacyReport"
+    /// The start page hub's own cards: breaking news, weather and markets, and the order of every card.
+    static let startBulletin = "startShowBulletin"
+    static let startWeather = "startShowWeather"
+    static let startMarkets = "startShowMarkets"
+    static let startHubOrder = "startHubOrder"
+    static let startHubSizes = "startHubSizes"
+    static let startOtherMacs = "startShowOtherMacs"
+    static let startNotes = "startShowNotes"
+    static let startDownloads = "startShowDownloads"
     static let startWallpaper = "startWallpaper"   // (retired: macOS wallpapers)
     static let startAlien = "startAlien"
     static let startPhoto = "startPhoto"
@@ -150,13 +159,19 @@ enum Prefs {
         torrentPreview: true,
         torrentSiteMode: true,
         torrentFakeWarnings: true,
-        startBackground: StartBackground.alien.rawValue,   // Ufolio's own alien wallpapers
+        startBackground: StartBackground.frosted.rawValue,   // frosted glass until you choose a picture in Settings
         startAlien: "cosmic-cliffs",   // Webb's Cosmic Cliffs (NASA wallpapers are pushed from GitHub)
         startGreeting: true,
         startBookmarks: true,
         startFrequent: true,
         startRecentlyClosed: true,
         startPrivacyReport: true,
+        startBulletin: true,
+        startWeather: true,
+        startMarkets: true,
+        startOtherMacs: true,
+        startNotes: true,
+        startDownloads: true,
         defaultZoom: 1.0,
         searchEngine: SearchEngine.google.rawValue,
         searchSuggestions: true,

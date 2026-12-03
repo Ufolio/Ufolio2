@@ -78,8 +78,11 @@ enum NewsCatalogue {
 
     /// Publishers with public RSS feeds, fetched directly (no news service in between).
     static let sources: [NewsSource] = [
-        s("BBC News", "https://feeds.bbci.co.uk/news/rss.xml", "https://www.bbc.co.uk/news", .top),
+        // GB News first, then Sky News, then the BBC.
+        s("GB News", "https://www.gbnews.com/feeds/news.rss", "https://www.gbnews.com", .top),
         s("Sky News", "https://feeds.skynews.com/feeds/rss/home.xml", "https://news.sky.com", .top),
+        s("BBC News", "https://feeds.bbci.co.uk/news/rss.xml", "https://www.bbc.co.uk/news", .top),
+        s("GB News UK", "https://www.gbnews.com/feeds/news/uk.rss", "https://www.gbnews.com/news/uk", .uk),
         s("The Guardian", "https://www.theguardian.com/world/rss", "https://www.theguardian.com", .world),
         s("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml", "https://www.aljazeera.com", .world),
         s("NPR", "https://feeds.npr.org/1001/rss.xml", "https://www.npr.org", .world),
@@ -125,7 +128,7 @@ final class NewsStore: ObservableObject {
         return dir.appendingPathComponent("news.json")
     }()
 
-    static let session: URLSession = {
+    nonisolated static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
@@ -171,6 +174,7 @@ final class NewsStore: ObservableObject {
     private var lastAttempt = Date.distantPast
 
     func refreshIfNeeded() {
+        // Only for the full feed: the breaking-news card fetches its own few feeds.
         guard Prefs.bool(Prefs.startNews) else { return }
         if let lastUpdated, Date().timeIntervalSince(lastUpdated) < 15 * 60, !articles.isEmpty { return }
         if Date().timeIntervalSince(lastAttempt) < 180 { return }
@@ -465,7 +469,9 @@ actor NewsImages {
         let key = (URL(string: url.absoluteString + "#ufolio-\(maxPixels)") ?? url) as NSURL
         if let hit = cache.object(forKey: key) { return hit }
         if let running = inFlight[key as URL] { return await running.value }
-        let task = Task<NSImage?, Never> {
+        // Detached: a task made here would run on this actor, so pictures were decoded one at a
+        // time; now they're fetched and decoded side by side.
+        let task = Task<NSImage?, Never>.detached(priority: .userInitiated) {
             guard let (data, response) = try? await NewsStore.session.data(from: url),
                   (response as? HTTPURLResponse)?.statusCode == 200, data.count < 15_000_000,
                   let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }

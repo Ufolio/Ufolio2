@@ -83,7 +83,6 @@ enum HaGeZi {
 /// Settings › Force Field › Extra block list: one dropdown, with the rest folded away.
 struct HaGeZiSection: View {
     @ObservedObject private var blocker = ContentBlocker.shared
-    @State private var showMore = false
     @AppStorage("hagezi.level") private var chosen = "none"
     @AppStorage("hagezi.popupAds") private var popupWanted = false
 
@@ -107,27 +106,22 @@ struct HaGeZiSection: View {
                     }
                 }
             }
-            DisclosureGroup(isExpanded: $showMore) {
-                Toggle(isOn: Binding(get: { popupWanted }, set: { HaGeZi.setPopupAds($0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Pop-up ads")
-                        Text(HaGeZi.popupAds.detail).font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                }
-                .toggleStyle(FluidSwitchStyle())
-                if let list = current ?? popup {
-                    LabeledContent("Last updated") {
-                        Text(list.updatedAt.formatted(.relative(presentation: .named))).foregroundStyle(.secondary)
-                    }
-                }
-            } label: {
-                Text("More options").font(.system(size: 12.5))
-            }
+            // A plain row like every other setting: inside a collapsible group, the form's layout lost
+            // the switch's label, leaving a lone switch in the middle of the card.
+            DescribedToggle(title: "Block pop-up ads",
+                            detail: HaGeZi.popupAds.detail,
+                            isOn: Binding(get: { popupWanted }, set: { HaGeZi.setPopupAds($0) }))
         } header: { SectionTitle("Extra block list") } footer: {
-            Text("Lists by HaGeZi, downloaded from GitHub and kept up to date every week. Bigger lists block more but take a little longer to set up.")
+            Text("Lists by HaGeZi, downloaded from GitHub and kept up to date every week. Bigger lists block more but take a little longer to set up." + updatedNote)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// " Last updated yesterday." (once a list is in use).
+    private var updatedNote: String {
+        guard let list = current ?? popup else { return "" }
+        return " Last updated \(list.updatedAt.formatted(.relative(presentation: .named)))."
     }
 
     /// The chosen level isn't installed yet: it's downloading, waiting its turn, or failed.

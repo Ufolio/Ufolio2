@@ -49,12 +49,14 @@ final class BackgroundStore: ObservableObject {
         let choice = StartBackground.current
         let key: String
         switch choice {
-        case .frosted, .sky: image = nil; credit = nil; loadedKey = nil; return   // drawn, not loaded
+        // (Any picture still loading is stopped: switching from Your Photo to Frosted Glass while it
+        // loaded put the photo back a moment later.)
+        case .frosted, .sky: loading?.cancel(); image = nil; credit = nil; loadedKey = nil; return   // drawn, not loaded
         case .alien:
             // NASA wallpapers pushed from GitHub. The chosen one, or the first there is if it was
             // withdrawn; frosted glass until any have downloaded.
             guard let id = WallpaperPack.shared.shownID else {
-                image = nil; credit = nil; loadedKey = nil; return
+                loading?.cancel(); image = nil; credit = nil; loadedKey = nil; return
             }
             key = "alien:" + id
         case .photo: key = "photo:" + Prefs.string(Prefs.startPhoto)
@@ -103,7 +105,7 @@ final class BackgroundStore: ObservableObject {
     func usePhoto(from source: URL, completion: @escaping (Bool) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let ext = source.pathExtension.isEmpty ? "jpg" : source.pathExtension.lowercased()
-            let dest = Self.folder.appendingPathComponent("photo-\(Int(Date().timeIntervalSince1970)).\(ext)")
+            let dest = Self.folder.appendingPathComponent("photo-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6)).\(ext)")   // two photos chosen in the same second clashed, and the second failed
             let size = (try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             var ok = size < 150_000_000 && Self.downsampled(source, maxPixels: 64) != nil   // really an image, and sensible
             if ok {
@@ -245,12 +247,26 @@ struct BackgroundPicker: View {
                 kindTile(.frosted, symbol: "square.on.square.dashed", colors: [Color(white: 0.75), Color(white: 0.55)])
                 kindTile(.daily, symbol: "sun.horizon.fill", colors: [Color(red: 1, green: 0.62, blue: 0.3), Color(red: 0.95, green: 0.38, blue: 0.3)])
                 kindTile(.sky, symbol: "moon.stars.fill", colors: [Color(red: 0.25, green: 0.3, blue: 0.75), Color(red: 0.08, green: 0.1, blue: 0.3)])
-                Button(action: choosePhoto) {
+                Button {
+                    // Back to the photo you already chose; the file picker only when there isn't
+                    // one (it used to ask for a photo again every time).
+                    let saved = Prefs.string(Prefs.startPhoto)
+                    if choice != StartBackground.photo.rawValue, !saved.isEmpty, FileManager.default.fileExists(atPath: saved) {
+                        message = nil
+                        choice = StartBackground.photo.rawValue
+                        BackgroundStore.shared.refresh()
+                    } else {
+                        choosePhoto()
+                    }
+                } label: {
                     tileLabel(title: StartBackground.photo.label, symbol: "photo.on.rectangle.angled",
                               colors: [Color(red: 0.6, green: 0.45, blue: 1), Color(red: 0.42, green: 0.3, blue: 0.9)],
                               selected: choice == StartBackground.photo.rawValue)
                 }
                 .buttonStyle(.plain)
+            }
+            if choice == StartBackground.photo.rawValue {
+                Button("Choose a Different Photo…", action: choosePhoto)
             }
             if choice == StartBackground.daily.rawValue {
                 Footnote("A new photo every day from Bing’s public photo of the day, fetched without cookies.")
@@ -280,6 +296,7 @@ struct BackgroundPicker: View {
 
     private func kindTile(_ kind: StartBackground, symbol: String, colors: [Color]) -> some View {
         Button {
+            message = nil   // a problem with a photo no longer applies once something else is chosen
             choice = kind.rawValue
             BackgroundStore.shared.refresh()
         } label: {

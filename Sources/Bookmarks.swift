@@ -610,7 +610,9 @@ actor FaviconCache {
         if let missed = misses[host], Date().timeIntervalSince(missed) < 600 { return nil }
         if let running = inFlight[host] { return await running.value }
 
-        let task = Task<SiteIcon?, Never> {
+        // Detached, so icons load side by side: a task made here ran on this actor, and a start
+        // page full of favourites fetched and decoded its icons one at a time.
+        let task = Task<SiteIcon?, Never>.detached(priority: .userInitiated) {
             // Kept on disk for two weeks, so icons appear instantly after a relaunch.
             if let data = Self.cached(host), let icon = Self.makeIcon(data) { return icon }
             for path in ["/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"] {

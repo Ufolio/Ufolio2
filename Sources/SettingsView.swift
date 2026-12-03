@@ -722,6 +722,12 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.startFrequent) private var startFrequent = true
     @AppStorage(Prefs.startRecentlyClosed) private var startClosed = true
     @AppStorage(Prefs.startPrivacyReport) private var startPrivacy = true
+    @AppStorage(Prefs.startBulletin) private var startBulletin = true
+    @AppStorage(Prefs.startWeather) private var startWeather = true
+    @AppStorage(Prefs.startMarkets) private var startMarkets = true
+    @AppStorage(Prefs.startOtherMacs) private var startOtherMacs = true
+    @AppStorage(Prefs.startNotes) private var startNotes = true
+    @AppStorage(Prefs.startDownloads) private var startDownloads = true
     @AppStorage(Prefs.startShowAdult) private var startAdult = false
     @AppStorage(Prefs.showBookmarkBar) private var bookmarkBar = true
     @AppStorage(Prefs.tabPreviews) private var tabPreviews = true
@@ -790,16 +796,33 @@ struct AppearanceSettings: View {
 
             Section {
                 BackgroundPicker()
-                Toggle("Show greeting", isOn: $greeting)
-                Toggle("Show Recently Closed Tabs", isOn: $startClosed)
+                Toggle("Show Greeting", isOn: $greeting)
+                Toggle("Show Breaking News", isOn: $startBulletin)
+                Toggle("Show Weather", isOn: $startWeather)
+                Toggle("Show Markets", isOn: $startMarkets)
                 Toggle("Show Favourites", isOn: $startBookmarks)
+                Toggle("Show Notes", isOn: $startNotes)
+                Toggle("Show Tabs from Other Macs", isOn: $startOtherMacs)
                 Toggle("Show Suggestions", isOn: $startFrequent)
+                Toggle("Show Recent Downloads", isOn: $startDownloads)
+                Toggle("Show Recently Closed Tabs", isOn: $startClosed)
                 Toggle("Show Privacy Report", isOn: $startPrivacy)
                 Toggle("Show adult sites in Recently Closed and Suggestions", isOn: $startAdult)
                 DescribedToggle(title: "Show News",
                                 detail: "Headlines from publishers you choose, fetched privately by Ufolio. Customise topics from the start page.",
                                 isOn: $startNews)
-            } header: { SectionTitle("Start page") }
+                HStack {
+                    Spacer()
+                    Button("Reset Layout") {
+                        // Every card back in its usual place and at its usual size.
+                        UserDefaults.standard.removeObject(forKey: Prefs.startHubOrder)
+                        UserDefaults.standard.removeObject(forKey: Prefs.startHubSizes)
+                    }
+                    .help("Puts every card back in its usual place and size")
+                }
+            } header: { SectionTitle("Start page") } footer: {
+                Footnote("On the start page, drag cards into any order. Hover over a card to resize it, or click × to remove it.")
+            }
 
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
@@ -1701,14 +1724,14 @@ private struct UpdateSettings: View {
             ProgressView().controlSize(.small)
         case .available:
             Button("Download and Install") { Task { await updater.download() } }
-                .controlSize(.large)
+                .controlSize(.regular)   // the same size as every other button in Settings
         case .ready:
             Button("Restart to Update") { updater.restartToUpdate() }
-                .controlSize(.large)
+                .controlSize(.regular)   // the same size as every other button in Settings
                 .keyboardShortcut(.defaultAction)
         default:
             Button("Check for Updates") { Task { await updater.check(userInitiated: true) } }
-                .controlSize(.large)
+                .controlSize(.regular)   // the same size as every other button in Settings
         }
     }
 

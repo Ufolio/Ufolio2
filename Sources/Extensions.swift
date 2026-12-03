@@ -291,7 +291,10 @@ final class ExtensionStore: ObservableObject {
             throw ExtensionError("This extension’s files are packed in an unsafe way, so Ufolio didn’t add it.")
         }
         let unzip = try await ProcessRunner.run("/usr/bin/ditto", ["-x", "-k", zipFile.path, temp.path])
-        guard unzip.succeeded else { throw ExtensionError("The extension couldn’t be unpacked.") }
+        guard unzip.succeeded else {
+            try? FileManager.default.removeItem(at: temp)   // half-unpacked files were left behind in the temporary folder
+            throw ExtensionError("The extension couldn’t be unpacked.")
+        }
         // Chrome's signature metadata isn't used by WebKit.
         try? FileManager.default.removeItem(at: temp.appendingPathComponent("_metadata"))
         return temp

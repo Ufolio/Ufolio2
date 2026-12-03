@@ -169,7 +169,8 @@ struct AbductionCounter: View {
         Button { showing.toggle() } label: {
             HStack(spacing: 7) {
                 MiniSaucer(size: 18)
-                Text("\(report.summary.today.formatted()) ads and trackers abducted today")
+                Text(report.summary.today == 1 ? "1 ad or tracker abducted today"
+                     : "\(report.summary.today.formatted()) ads and trackers abducted today")
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
             }
             .padding(.horizontal, 12).padding(.vertical, 5)
@@ -238,7 +239,9 @@ struct WeeklyReportCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "calendar.badge.checkmark").foregroundStyle(Color.accentColor)
-                Text("This week the saucer zapped \(summary.week.formatted()) ads and trackers and saved you \(Self.megabytes(summary.week)).")
+                Text(summary.week == 0 ? "Nothing zapped yet this week. The saucer is keeping watch."
+                     : summary.week == 1 ? "This week the saucer zapped 1 ad or tracker and saved you \(Self.megabytes(1))."
+                     : "This week the saucer zapped \(summary.week.formatted()) ads and trackers and saved you \(Self.megabytes(summary.week)).")
                     .font(.system(size: 13, weight: .medium))
                     .fixedSize(horizontal: false, vertical: true)
             }
