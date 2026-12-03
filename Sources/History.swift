@@ -31,7 +31,7 @@ struct FrequentSite: Identifiable {
 final class HistoryStore: ObservableObject {
     /// The default profile's history (the file it has always used).
     static let shared = HistoryStore(profile: nil)
-    private static let maxEntries = 10_000
+    static let maxEntries = 10_000
 
     /// Each profile's own history; the default profile's is `shared`.
     private static var stores: [UUID: HistoryStore] = [:]
@@ -272,6 +272,13 @@ final class HistoryStore: ObservableObject {
         entries = updated
         scheduleSave()
         return added
+    }
+
+    /// Ufolio Sync: puts the merged history in place.
+    func replaceFromSync(_ new: [String: HistoryEntry]) {
+        guard isLoaded else { return }
+        entries = new
+        scheduleSave()
     }
 
     private func scheduleSave() {

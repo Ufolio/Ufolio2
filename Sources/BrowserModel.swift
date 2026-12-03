@@ -400,8 +400,6 @@ final class BrowserModel: NSObject, ObservableObject {
         Set(tabs.sorted { $0.lastActive > $1.lastActive }.prefix(6).map(\.id)).union(selectedTab.map { [$0.id] } ?? [])
     }
 
-    /// The Shelf (Link Collector) is showing at the page's right edge.
-    @Published var shelfOpen = false
 
     var sidebarOpen: Bool {
         get { sidebar.open }

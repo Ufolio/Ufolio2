@@ -3,14 +3,27 @@ import SwiftUI
 /// The setup guide shown the first time Hush opens (and again from Settings › General):
 /// one question per screen, each answer saved as you go, so Back always shows what you picked.
 struct SetupGuide: View {
+    /// The whole guide, or just Ufolio Sync (for those who set Ufolio up before it had sync).
+    enum Mode { case full, sync }
+    var mode: Mode = .full
     let onDone: () -> Void
     static let showAgain = Notification.Name("HushShowSetupGuide")
+    /// Shows the Ufolio Sync guide in the front window.
+    static let showSync = Notification.Name("UfolioShowSyncGuide")
 
     enum Step: Int, CaseIterable {
-        case welcome, bringStuff, search, guardMode, tabs, look, defaultBrowser, done
+        case welcome, bringStuff, search, guardMode, tabs, look, defaultBrowser, sync, syncKinds, done, syncIntro
     }
 
+    private var steps: [Step] {
+        mode == .full ? [.welcome, .bringStuff, .search, .guardMode, .tabs, .look, .defaultBrowser, .sync, .syncKinds, .done]
+                      : [.syncIntro, .sync, .syncKinds, .done]
+    }
+    private var index: Int { steps.firstIndex(of: step) ?? 0 }
+    private var isEnd: Bool { step == .welcome || step == .syncIntro || step == .done }
+
     @State private var step: Step = .welcome
+    @State private var started = false
     @State private var forward = true
     @State private var appeared = false
     @State private var buttonHover = false
@@ -37,6 +50,12 @@ struct SetupGuide: View {
     /// window behind the guide redrew).
     @State private var makeDefault = true
     @State private var isDefault = false
+    // Ufolio Sync.
+    @State private var wantSync = true
+    @State private var hasICloud = UfolioSync.iCloudDrive != nil
+    @State private var macName = UfolioSync.shared.deviceName
+    @State private var syncStarted = false
+    @ObservedObject private var sync = UfolioSync.shared
 
     var body: some View {
         ZStack {
@@ -64,7 +83,12 @@ struct SetupGuide: View {
             .blur(radius: appeared ? 0 : 8)
             .opacity(appeared ? 1 : 0)
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Back from System Settings with iCloud Drive turned on.
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { hasICloud = UfolioSync.iCloudDrive != nil }
+        }
         .onAppear {
+            if !started { started = true; step = steps[0] }
             isDefault = DefaultBrowser.isDefault
             makeDefault = !isDefault
             // Looking for other browsers and their icons touches the disk: done off the main
@@ -95,7 +119,7 @@ struct SetupGuide: View {
     private var leftPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
-                if step != .welcome && step != .done {
+                if !isEnd {
                     Button { go(-1) } label: {
                         Label("Back", systemImage: "arrow.left").font(.system(size: 13, weight: .medium))
                     }
@@ -112,15 +136,15 @@ struct SetupGuide: View {
             .padding(.bottom, 26)
 
             VStack(alignment: .leading, spacing: 14) {
-                if step != .welcome && step != .done {
-                    Text("STEP \(step.rawValue) OF \(Step.allCases.count - 2)")
+                if !isEnd {
+                    Text("STEP \(index) OF \(steps.count - 2)")
                         .font(.system(size: 10.5, weight: .bold)).tracking(1.4)
                         .foregroundStyle(Color.accentColor.opacity(0.9))
                 }
-                Text(step.title)
+                Text(step.title(mode))
                     .font(.system(size: 32, weight: .bold, design: .rounded))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(step.detail)
+                Text(step.detail(mode))
                     .font(.system(size: 14))
                     .foregroundStyle(.secondary)
                     .lineSpacing(3)
@@ -132,13 +156,13 @@ struct SetupGuide: View {
 
             Spacer()
 
-            ProgressDots(count: Step.allCases.count, current: step.rawValue)
+            ProgressDots(count: steps.count, current: index)
                 .padding(.bottom, 18)
 
             Button(action: next) {
                 HStack(spacing: 8) {
                     if importing { ProgressView().controlSize(.small).tint(.white) }
-                    Text(importing ? "Importing…" : step.buttonTitle)
+                    Text(importing ? "Importing…" : buttonTitle)
                         .font(.system(size: 14, weight: .semibold))
                         .contentTransition(.interpolate)
                     if !importing {
@@ -180,7 +204,10 @@ struct SetupGuide: View {
             case .tabs: tabChoices
             case .look: lookChoices
             case .defaultBrowser: defaultChoices
-            case .done: summary
+            case .syncIntro: syncIntroArt
+            case .sync: syncChoices
+            case .syncKinds: syncKindChoices
+            case .done: if mode == .sync { syncSummary } else { summary }
             }
         }
         .id(step)
@@ -325,16 +352,126 @@ struct SetupGuide: View {
                 .staggered(3)
             if let importResult { SummaryRow(symbol: "square.and.arrow.down", text: importResult) }
             if isDefault { SummaryRow(symbol: "checkmark.seal.fill", text: "Ufolio is your default browser") }
+            if syncStarted { SummaryRow(symbol: "arrow.triangle.2.circlepath.icloud", text: "Ufolio Sync is on, through your iCloud Drive") }
             Text("You can change any of these in Settings (⌘,).")
                 .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 6)
         }
         .frame(maxWidth: 380, alignment: .leading)
     }
 
+    private var buttonTitle: String {
+        switch step {
+        case .welcome: return "Get Started"
+        case .syncIntro: return "Set Up Sync"
+        case .sync: return wantSync && !hasICloud ? "Open iCloud Settings" : "Next"
+        case .syncKinds: return "Start Syncing"
+        case .done: return mode == .sync ? "Done" : "Start Browsing"
+        default: return "Next"
+        }
+    }
+
+    // MARK: Ufolio Sync
+
+    private var syncIntroArt: some View {
+        VStack(spacing: 22) {
+            SyncBeam()
+                .frame(height: 190)
+            VStack(alignment: .leading, spacing: 14) {
+                Highlight(symbol: "macbook.and.iphone", color: .blue, text: "Pick up on your other Mac exactly where you left off")
+                    .staggered(0, base: 0.25)
+                Highlight(symbol: "lock.icloud.fill", color: .green, text: "Private: only ever in your own iCloud Drive")
+                    .staggered(1, base: 0.25)
+                Highlight(symbol: "person.crop.circle.badge.xmark", color: .purple, text: "No account to make, nothing to sign in to")
+                    .staggered(2, base: 0.25)
+            }
+        }
+    }
+
+    private var syncChoices: some View {
+        VStack(spacing: 12) {
+            ChoiceCard(title: "Yes, sync my Macs", subtitle: "Bookmarks, history, tabs, apps and settings.", selected: wantSync,
+                       art: AnyView(IconTile(symbol: "arrow.triangle.2.circlepath.icloud",
+                                             colors: [Color(red: 0.35, green: 0.8, blue: 0.95), Color(red: 0.3, green: 0.45, blue: 0.95)], size: 34))) {
+                wantSync = true
+            }
+            .staggered(0)
+            ChoiceCard(title: "Not now", subtitle: "Set it up later from the More menu or Settings.", selected: !wantSync) {
+                wantSync = false
+            }
+            .staggered(1)
+            Group {
+                if wantSync && hasICloud {
+                    HStack(spacing: 12) {
+                        Image(systemName: "checkmark.icloud.fill").font(.system(size: 20)).foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("This Mac’s name").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                            TextField("This Mac", text: $macName)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 14, weight: .medium))
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Color.primary.opacity(0.045)))
+                    .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+                } else if wantSync {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "exclamationmark.icloud.fill").font(.system(size: 20)).foregroundStyle(.orange)
+                        Text("iCloud Drive is off on this Mac. In System Settings, click your name, then iCloud, and turn on iCloud Drive.")
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Color.orange.opacity(0.1)))
+                }
+            }
+            .padding(.top, 6)
+            .transition(.opacity.combined(with: .offset(y: 6)))
+        }
+        .frame(maxWidth: 400)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: wantSync)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hasICloud)
+    }
+
+    private var syncKindChoices: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(UfolioSync.Kind.allCases.enumerated()), id: \.element.id) { index, kind in
+                SyncToggleCard(kind: kind).staggered(index)
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "key.fill").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("Passwords stay in your Keychain: iCloud Keychain syncs those.")
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
+            .padding(.top, 4)
+            .staggered(UfolioSync.Kind.allCases.count)
+        }
+        .frame(maxWidth: 400)
+    }
+
+    private var syncSummary: some View {
+        VStack(spacing: 20) {
+            SyncBeam(active: sync.isOn)
+                .frame(height: 170)
+            if sync.isOn {
+                VStack(alignment: .leading, spacing: 14) {
+                    SummaryRow(symbol: "book.fill", text: "\(BookmarkStore.shared.items.count) bookmarks in sync").staggered(0)
+                    SummaryRow(symbol: "clock.fill", text: "\(HistoryStore.shared.entries.count) pages of history in sync").staggered(1)
+                    SummaryRow(symbol: "laptopcomputer", text: sync.status == .syncing ? "Syncing for the first time…"
+                               : "\(max(sync.devices.count, 1)) Mac\(sync.devices.count > 1 ? "s" : "") in sync").staggered(2)
+                }
+                .frame(maxWidth: 380, alignment: .leading)
+            }
+        }
+    }
+
     // MARK: Moving between steps
 
     private func go(_ delta: Int) {
-        guard let target = Step(rawValue: step.rawValue + delta) else { return }
+        var i = index + delta
+        // Not syncing: what syncs is skipped.
+        if steps.indices.contains(i), steps[i] == .syncKinds, !wantSync { i += delta }
+        guard steps.indices.contains(i) else { return }
+        let target = steps[i]
         forward = delta > 0
         withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) { step = target }
     }
@@ -366,8 +503,23 @@ struct SetupGuide: View {
                 DefaultBrowser.makeDefault { isDefault = $0 }
             }
             go(1)
+        case .sync:
+            if wantSync && !hasICloud {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings*iCloud")!)
+                return
+            }
+            if wantSync {
+                let trimmed = macName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty, trimmed != sync.deviceName { sync.deviceName = trimmed }
+            }
+            go(1)
+        case .syncKinds:
+            syncStarted = true
+            Task { await sync.turnOn() }
+            go(1)
         case .done:
             UserDefaults.standard.set(true, forKey: Prefs.hasOnboarded)
+            UserDefaults.standard.set(true, forKey: Prefs.syncIntroSeen)
             onDone()
         default:
             go(1)
@@ -378,8 +530,12 @@ struct SetupGuide: View {
 // MARK: - Steps
 
 extension SetupGuide.Step {
-    var title: String {
+    func title(_ mode: SetupGuide.Mode) -> String {
         switch self {
+        case .syncIntro: return "Meet Ufolio Sync."
+        case .sync: return "Keep your Macs in sync?"
+        case .syncKinds: return "Choose what travels."
+        case .done where mode == .sync: return UfolioSync.shared.isOn ? "You're in sync." : "Maybe later, then."
         case .welcome: return "Welcome to Ufolio."
         case .bringStuff: return "Bring your stuff along."
         case .search: return "Pick your search engine."
@@ -391,8 +547,13 @@ extension SetupGuide.Step {
         }
     }
 
-    var detail: String {
+    func detail(_ mode: SetupGuide.Mode) -> String {
         switch self {
+        case .syncIntro: return "Your bookmarks, history, open tabs, apps and settings, the same on every Mac you use. It all travels through your own iCloud Drive: no account to make, and nothing ever touches a Ufolio server."
+        case .sync: return "Ufolio Sync uses your own iCloud Drive. Turn it on here, then on your other Macs, and everything meets in the middle."
+        case .syncKinds: return "Switch off anything you'd rather keep on this Mac. You can change this whenever you like."
+        case .done where mode == .sync:
+            return UfolioSync.shared.isOn ? "Find Ufolio Sync any time in the toolbar, at the top right." : "Set up Ufolio Sync whenever you like, from the More menu or Settings › General."
         case .welcome: return "Light on your Mac, yet seriously powerful. Ads and trackers are blocked before they ever reach the page. Let's set it up: it takes less than a minute."
         case .bringStuff: return "Pick a browser to bring over your bookmarks and favourite sites, and pick up right where you left off."
         case .search: return "Used when you type in the address bar. You can change it any time."
@@ -404,17 +565,9 @@ extension SetupGuide.Step {
         }
     }
 
-    var buttonTitle: String {
-        switch self {
-        case .welcome: return "Get Started"
-        case .done: return "Start Browsing"
-        default: return "Next"
-        }
-    }
-
     /// Each step tints the backdrop its own colour.
     var hue: Double {
-        [0.74, 0.58, 0.52, 0.76, 0.62, 0.92, 0.44, 0.33][rawValue]
+        [0.74, 0.58, 0.52, 0.76, 0.62, 0.92, 0.44, 0.5, 0.7, 0.33, 0.56][rawValue]
     }
 }
 
@@ -712,4 +865,85 @@ private struct Staggered: ViewModifier {
 
 extension View {
     fileprivate func staggered(_ index: Int, base: Double = 0.08) -> some View { modifier(Staggered(index: index, base: base)) }
+}
+
+/// Something that syncs, as a card with its switch.
+struct SyncToggleCard: View {
+    let kind: UfolioSync.Kind
+    @ObservedObject private var sync = UfolioSync.shared
+    @State private var hovering = false
+
+    var body: some View {
+        let on = sync.syncs(kind)
+        Button { sync.setSyncs(kind, !on) } label: {
+            HStack(spacing: 13) {
+                IconTile(symbol: kind.symbol, colors: kind.colors, size: 30)
+                    .saturation(on ? 1 : 0.2)
+                    .opacity(on ? 1 : 0.6)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(kind.title).font(.system(size: 13.5, weight: .semibold))
+                    Text(kind.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(get: { on }, set: { sync.setSyncs(kind, $0) }))
+                    .toggleStyle(.switch).labelsHidden().controlSize(.small)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(on ? AnyShapeStyle(Color.accentColor.opacity(0.09)) : AnyShapeStyle(Color.primary.opacity(hovering ? 0.07 : 0.045))))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(on ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GuidePress(scale: 0.98))
+        .onHover { hovering = $0 }
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: on)
+    }
+}
+
+/// Ufolio Sync's picture: the saucer carrying sparks of data between two Macs.
+struct SyncBeam: View {
+    var active = true
+    @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !active || reduceMotion)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            ZStack {
+                Path { p in
+                    p.move(to: CGPoint(x: 60, y: 130))
+                    p.addQuadCurve(to: CGPoint(x: 300, y: 130), control: CGPoint(x: 180, y: 30))
+                }
+                .stroke(Color.accentColor.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 6]))
+                if active {
+                    ForEach(0..<4, id: \.self) { i in
+                        let raw = (t * 0.32 + Double(i) / 4).truncatingRemainder(dividingBy: 1)
+                        let u = i.isMultiple(of: 2) ? raw : 1 - raw
+                        let x = (1 - u) * (1 - u) * 60 + 2 * (1 - u) * u * 180 + u * u * 300
+                        let y = (1 - u) * (1 - u) * 130 + 2 * (1 - u) * u * 30 + u * u * 130
+                        Circle().fill(Color.accentColor.gradient)
+                            .frame(width: 7, height: 7)
+                            .shadow(color: Color.accentColor.opacity(0.7), radius: 5)
+                            .position(x: x, y: y)
+                            .opacity(sin(u * .pi))
+                    }
+                }
+                mac("laptopcomputer").position(x: 60, y: 150)
+                mac("desktopcomputer").position(x: 300, y: 150)
+                SaucerArt(beam: active ? 0.55 + 0.45 * sin(t * 1.6) : 0.3)
+                    .frame(width: 96, height: 96)
+                    .offset(y: active ? sin(t * 1.2) * 5 : 0)
+                    .position(x: 180, y: 56)
+                    .shadow(color: Color.accentColor.opacity(0.3), radius: 16)
+            }
+            .frame(width: 360, height: 190)
+        }
+    }
+
+    private func mac(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 50, weight: .thin))
+            .foregroundStyle(.primary.opacity(0.85))
+            .symbolRenderingMode(.hierarchical)
+    }
 }

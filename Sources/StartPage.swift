@@ -20,7 +20,6 @@ struct StartPage: View {
     @AppStorage(Prefs.startBackground) private var backgroundChoice = StartBackground.frosted.rawValue
     @State private var personalising = false
     /// The icon's turn when the developer area unlocks.
-    @State private var unlockSpin: Double = 0
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
     @State private var customisingNews = false
     /// The measured height of each section (and the header), so the page can tell which
@@ -174,13 +173,6 @@ struct StartPage: View {
     private var header: some View {
         VStack(spacing: 8) {
             AnimatedHushLogo(size: 54)
-                .rotationEffect(.degrees(unlockSpin))
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    // Five clicks: the developer area. The icon whirls round fast, then settles.
-                    guard DeveloperArea.iconClicked(in: model.window), !reduceMotion else { return }
-                    withAnimation(.timingCurve(0.15, 0.6, 0.25, 1, duration: DeveloperArea.spinDuration)) { unlockSpin += 360 * 7 }
-                }
                 .padding(.bottom, 4)
             AlienTitle(size: 50)
             if UFODay.isToday {

@@ -308,7 +308,7 @@ final class BookmarkStore: ObservableObject {
 
     /// The same page, however it was written. Only the scheme and host ignore case: /wiki/Apple
     /// and /wiki/APPLE are different pages (they used to count as one, so only one could be saved).
-    private static func key(_ u: URL) -> String {
+    static func key(_ u: URL) -> String {
         guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return u.absoluteString }
         c.scheme = c.scheme?.lowercased()
         c.host = c.host?.lowercased().strippingWWW
@@ -319,6 +319,14 @@ final class BookmarkStore: ObservableObject {
 
     private static func same(_ a: URL, _ b: URL) -> Bool { key(a) == key(b) }
 
+    /// The bookmarks a new Ufolio starts with.
+    static let starters: [(title: String, url: URL)] = [
+        ("Google", URL(string: "https://www.google.com")!),
+        ("YouTube", URL(string: "https://www.youtube.com")!),
+        ("Wikipedia", URL(string: "https://www.wikipedia.org")!),
+        ("GitHub", URL(string: "https://github.com")!),
+    ]
+
     private func load() {
         if FileManager.default.fileExists(atPath: fileURL.path) {
             // Unreadable files are kept as a copy (see AppPaths.load); the starter bookmarks are
@@ -326,12 +334,7 @@ final class BookmarkStore: ObservableObject {
             items = AppPaths.load([Bookmark].self, from: fileURL) ?? []
         } else {
             // A few starters on first launch; easy to remove (right-click › Remove).
-            items = [
-                Bookmark(title: "Google", url: URL(string: "https://www.google.com")!),
-                Bookmark(title: "YouTube", url: URL(string: "https://www.youtube.com")!),
-                Bookmark(title: "Wikipedia", url: URL(string: "https://www.wikipedia.org")!),
-                Bookmark(title: "GitHub", url: URL(string: "https://github.com")!),
-            ]
+            items = Self.starters.map { Bookmark(title: $0.title, url: $0.url) }
             save()
         }
     }
@@ -340,6 +343,12 @@ final class BookmarkStore: ObservableObject {
     /// list once per bookmark you pass, and writing the whole file each time made dragging stutter.
     private var saveWork: DispatchWorkItem?
     private let saveQueue = DispatchQueue(label: "ufolio.bookmarks.save", qos: .utility)
+
+    /// Ufolio Sync: puts the merged bookmarks in place.
+    func replaceFromSync(_ new: [Bookmark]) {
+        items = new
+        save()
+    }
 
     private func save() {
         saveWork?.cancel()

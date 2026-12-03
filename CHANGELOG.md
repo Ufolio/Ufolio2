@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.58.0-beta.1
+
+**Ufolio Sync**
+- Your bookmarks, history, open tabs, docked apps and settings, the same on every Mac you use. It all travels through your own iCloud Drive: no account to make, and nothing touches a Ufolio server.
+- Set it up in a few steps, in the same style as Ufolio's setup guide, and choose exactly what syncs.
+- A new Sync button at the top right of the toolbar shows how it's doing, your other Macs and the tabs open on them. Click one to open it here.
+- Manage it any time from the toolbar, the More menu or Settings › General.
+
+**Apps rail**
+- Dock WhatsApp, Messenger, Gmail, Outlook, Slack, Discord and more in a slim rail at the window's edge, each in its own panel beside the page.
+- Docked apps stay connected in the background, show their unread count on the rail and can notify you when something new arrives.
+- Messages can sit on the rail too, opening the Messages app.
+
+**Changes**
+- The Shelf has been removed.
+- The Experimental update channel has been removed: Stable and Beta are the two channels now.
+
 ## 0.57.0-beta.8
 
 **Fixes**

@@ -106,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchTimer.mark("did finish launching")
+        AppNotifications.setUp()   // clicking an app's notification opens its panel
+        UfolioSync.shared.start()
         defer { LaunchTimer.mark("did finish launching done") }
         // If Hush last quit with its window closed, show it again. With a single-window
         // scene this can only ever show the one window, never a second.

@@ -31,8 +31,8 @@ enum Prefs {
     static let translateAutomatically = "translateAutomatically"
     static let translateNeverLanguages = "translate.neverLanguages"
     static let translateNeverSites = "translate.neverSites"
-    /// Link Collector: the shelf of links, pictures and quotes.
-    static let shelfEnabled = "shelfEnabled"
+    /// The Apps rail at the window's right edge (WhatsApp, mail… beside every page).
+    static let appsRail = "appsRail"
     /// Downloads sorted into Images, Documents, Videos… folders (off by default).
     static let sortDownloads = "sortDownloads"
     /// Deletes old sites' cookies and data after 30 days unused (off by default).
@@ -70,6 +70,8 @@ enum Prefs {
     static let openSafeFiles = "openSafeFiles"
     static let askDefaultBrowser = "askDefaultBrowser"
     static let hasOnboarded = "hasOnboarded"
+    /// The Ufolio Sync guide has been shown (once, to those who set Ufolio up before sync).
+    static let syncIntroSeen = "syncIntroSeen"
     static let tabLayout = "tabLayout"
     /// Compact mode: the tabs and toolbar hide until the pointer reaches the window's edge.
     static let compactMode = "compactMode"
@@ -97,10 +99,6 @@ enum Prefs {
     static let autoInstallUpdates = "autoInstallUpdates"
     /// Early test builds (off by default). They pass exactly the same signature checks.
     static let betaUpdates = "betaUpdates"
-    /// The hidden developer area (unlocked by clicking the start page's Ufolio icon five times),
-    /// and its experimental builds channel.
-    static let developerUnlocked = "developerUnlocked"
-    static let experimentalUpdates = "experimentalUpdates"
     // Privacy
     static let blockThirdPartyCookies = "blockThirdPartyCookies"
     static let httpsUpgrade = "httpsUpgrade"
@@ -146,7 +144,7 @@ enum Prefs {
         preloadPages: true,
         tabPreviews: true,
         translateAutomatically: true,
-        shelfEnabled: true,
+        appsRail: true,
         sortDownloads: false,
         cookieCleaner: false,
         autoPictureInPicture: true,
@@ -192,8 +190,6 @@ enum Prefs {
         autoCheckUpdates: true,
         autoInstallUpdates: true,
         betaUpdates: false,
-        developerUnlocked: false,
-        experimentalUpdates: false,
         blockThirdPartyCookies: true,
         httpsUpgrade: true,
         globalPrivacyControl: true,

@@ -32,7 +32,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var keywords: String {
         switch self {
         case .general: return "default browser homepage startup new tab window search engine suggestions history import downloads safe files favourites translate translation language"
-        case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page background wallpaper photo picture daily desktop motion animation zoom bookmarks bar tab bar address shelf link collector collect links quotes"
+        case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page background wallpaper photo picture daily desktop motion animation zoom bookmarks bar tab bar address apps rail docked sites whatsapp messenger mail"
         case .spaces: return "spaces profiles workspaces work personal accounts sign in cookies separate containers"
         case .performance: return "performance speed fast power battery saver eco carbon energy green memory ram tab sleep graphics 120hz smooth frame rate video pause"
         case .adBlocker: return "blocking mode strict standard off ads ad blocker trackers block filter list easylist cookie banners collapse zapper hidden elements counter statistics"
@@ -576,6 +576,10 @@ private struct GeneralSettings: View {
             } header: { SectionTitle("Default browser") }
 
             Section {
+                SyncSettingsRow()
+            } header: { SectionTitle("Ufolio Sync") }
+
+            Section {
                 HStack(spacing: 10) {
                     IconTile(symbol: "sparkles", colors: [Color(red: 0.62, green: 0.48, blue: 1.0), Color(red: 0.42, green: 0.30, blue: 0.88)], size: 26)
                     VStack(alignment: .leading, spacing: 2) {
@@ -704,7 +708,7 @@ private struct GeneralSettings: View {
 // MARK: - Appearance
 
 struct AppearanceSettings: View {
-    @AppStorage(Prefs.shelfEnabled) private var shelfEnabled = true
+    @AppStorage(Prefs.appsRail) private var appsRail = true
     @AppStorage(Prefs.appearance) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(Prefs.tabLayout) private var tabLayout = TabLayout.top.rawValue
     @AppStorage(Prefs.accent) private var accent = AccentChoice.system.rawValue
@@ -795,10 +799,10 @@ struct AppearanceSettings: View {
             } header: { SectionTitle("Start page") }
 
             Section {
-                DescribedToggle(title: "Show the Shelf in the toolbar",
-                                detail: "Collect links, pictures and quotes from any page: right-click them and choose Add to Shelf, or drag them onto the Shelf.",
-                                isOn: $shelfEnabled)
-            } header: { SectionTitle("Shelf") }
+                DescribedToggle(title: "Show the Apps rail",
+                                detail: "Keep apps like WhatsApp, Messenger and Gmail beside every page, in a slim rail at the window’s right edge. Click + on the rail to add one.",
+                                isOn: $appsRail)
+            } header: { SectionTitle("Apps") }
 
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
@@ -822,7 +826,7 @@ struct AppearanceSettings: View {
                                 detail: "The little touches: shooting stars, warp speed between Orbits, the Stealth shimmer and the download beam.",
                                 isOn: $funEffects)
                 DescribedToggle(title: "Show Browser Alerts",
-                                detail: "Small alerts in the corner of the page: how many ads Force Field stopped, a page that opened instantly, or something added to the Shelf.",
+                                detail: "Small alerts in the corner of the page: how many ads Force Field stopped, or a page that opened instantly.",
                                 isOn: $showNotices)
                 DescribedToggle(title: "Achievements",
                                 detail: "Badges on the weekly report card, such as First Contact at 1,000 ads blocked. Never any pop-ups.",
@@ -1571,19 +1575,14 @@ private struct UpdateSettings: View {
     @ObservedObject private var updater = Updater.shared
     @AppStorage(Prefs.autoCheckUpdates) private var autoCheck = true
     @AppStorage(Prefs.autoInstallUpdates) private var autoInstall = true
-    // Watched so the channel picker redraws when any of them changes (the developer area too).
+    // Watched so the channel picker redraws when it changes.
     @AppStorage(Prefs.betaUpdates) private var betaUpdates = false
-    @AppStorage(Prefs.experimentalUpdates) private var experimentalUpdates = false
-    @AppStorage(Prefs.developerUnlocked) private var developerUnlocked = false
 
-    private var channels: [Updater.Channel] {
-        developerUnlocked ? Updater.Channel.allCases : [.stable, .beta]
-    }
+    private var channels: [Updater.Channel] { Updater.Channel.allCases }
     private var channelBinding: Binding<Updater.Channel> {
-        Binding(get: { _ = (betaUpdates, experimentalUpdates, developerUnlocked); return Updater.channel },
+        Binding(get: { _ = betaUpdates; return Updater.channel },
                 set: { wanted in
                     guard wanted != Updater.channel else { return }
-                    if wanted == .experimental { DeveloperSection.askToAgree(); return }
                     Updater.channel = wanted
                     Task { await Updater.shared.check(userInitiated: false) }
                 })
@@ -1661,7 +1660,6 @@ private struct UpdateSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            DeveloperSection()   // hidden until unlocked from the start page
 
         }
         .formStyle(SafariFormStyle())
@@ -2365,21 +2363,18 @@ private struct ChannelCard: View {
         switch channel {
         case .stable: return "checkmark.seal.fill"
         case .beta: return "flask.fill"
-        case .experimental: return "atom"
         }
     }
     private var tint: Color {
         switch channel {
         case .stable: return .green
         case .beta: return .orange
-        case .experimental: return .purple
         }
     }
     private var line: String {
         switch channel {
         case .stable: return "Finished releases"
         case .beta: return "New features first"
-        case .experimental: return "Very early builds"
         }
     }
 
@@ -2443,5 +2438,22 @@ private struct PasswordSource: Identifiable {
         alert.addButton(withTitle: "Choose Exported File…")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { choose() }
+    }
+}
+
+/// Settings › General: Ufolio Sync, set up or managed in its own window.
+private struct SyncSettingsRow: View {
+    @ObservedObject private var sync = UfolioSync.shared
+    var body: some View {
+        HStack(spacing: 10) {
+            IconTile(symbol: "arrow.triangle.2.circlepath.icloud", colors: [Color(red: 0.35, green: 0.85, blue: 0.75), Color(red: 0.3, green: 0.45, blue: 0.95)], size: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Bookmarks, history, tabs and more on all your Macs")
+                if sync.isOn { SyncStatusLine(sync: sync).font(.caption).labelStyle(.titleOnly) }
+                else { Text("Through your own iCloud Drive. No account needed.").font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            Button(sync.isOn ? "Manage…" : "Set Up…") { SyncWindow.show() }
+        }
     }
 }

@@ -26,7 +26,7 @@ enum DefaultBrowser {
 enum LaunchPrompts {
     private static var handled = false
 
-    enum Prompt { case welcome, whatsNew(ReleaseNotes.Version), defaultBrowser }
+    enum Prompt { case welcome, whatsNew(ReleaseNotes.Version), defaultBrowser, syncIntro(then: ReleaseNotes.Version?) }
 
     static func next() -> Prompt? {
         guard !handled else { return nil }
@@ -36,9 +36,13 @@ enum LaunchPrompts {
         UserDefaults.standard.set(current, forKey: "lastSeenVersion")
         if !Prefs.bool(Prefs.hasOnboarded) { return .welcome }
         // First launch after an update: show what's new (once).
-        if lastSeen != current, let notes = ReleaseNotes.bundled.notes(since: lastSeen, upTo: current), !notes.sections.isEmpty {
-            return .whatsNew(notes)
+        let notes = lastSeen == current ? nil : ReleaseNotes.bundled.notes(since: lastSeen, upTo: current).flatMap { $0.sections.isEmpty ? nil : $0 }
+        // Set up before Ufolio had sync: the sync guide, once (then what's new).
+        if !Prefs.bool(Prefs.syncIntroSeen) {
+            UserDefaults.standard.set(true, forKey: Prefs.syncIntroSeen)
+            if !UfolioSync.shared.isOn { return .syncIntro(then: notes) }
         }
+        if let notes { return .whatsNew(notes) }
         let snoozed = (UserDefaults.standard.object(forKey: "defaultBannerSnoozedUntil") as? Date).map { $0 > Date() } ?? false
         if Prefs.bool(Prefs.askDefaultBrowser) && !snoozed && !DefaultBrowser.isDefault { return .defaultBrowser }
         return nil

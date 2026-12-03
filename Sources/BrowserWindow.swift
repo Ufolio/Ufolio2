@@ -20,6 +20,9 @@ struct BrowserWindow: View {
     /// Where the address bar is, so its suggestions line up underneath it.
     @State private var addressFrame: CGRect = .zero
     @State private var showWelcome = false
+    @State private var showSyncGuide = false
+    /// What's new, waiting for the sync guide to close.
+    @State private var whatsNewAfterSync: ReleaseNotes.Version?
     /// The window's own title (Window menu, Mission Control, VoiceOver): follows the tab in front.
     @State private var windowTitle = "Ufolio"
     @State private var showDefaultBanner = false
@@ -165,9 +168,20 @@ struct BrowserWindow: View {
                 .onAppear { PopularStart.setupBegan(in: model) }
                 .transition(.opacity)
             }
+            if showSyncGuide {
+                SetupGuide(mode: .sync) {
+                    showSyncGuide = false
+                    if let notes = whatsNewAfterSync {
+                        whatsNewAfterSync = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { whatsNew = notes }
+                    }
+                }
+                .transition(.opacity)
+            }
             UpdateGateOverlay()   // over everything: a version too old to keep using
         }
         .animation(.smooth(duration: 0.26), value: showWelcome)
+        .animation(.smooth(duration: 0.26), value: showSyncGuide)
         .animation(.smooth(duration: 0.26), value: whatsNew?.version)
         // Links opened from other apps (when Hush is the default browser) arrive here.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
@@ -193,8 +207,15 @@ struct BrowserWindow: View {
             model.window?.makeKeyAndOrderFront(nil)
             showWelcome = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: SetupGuide.showSync)) { _ in
+            guard !model.isPrivate, !showWelcome, model.window?.isVisible == true, BrowserModel.frontmostNormal === model else { return }
+            model.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            showSyncGuide = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: QuitHelper.closeSheets)) { _ in
             showWelcome = false
+            showSyncGuide = false
             showDefaultBanner = false
             whatsNew = nil
         }
@@ -207,6 +228,9 @@ struct BrowserWindow: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showWelcome = true }
             case .whatsNew(let notes):
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { whatsNew = notes }
+            case .syncIntro(let notes):
+                whatsNewAfterSync = notes
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showSyncGuide = true }
             case .defaultBrowser:
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { showDefaultBanner = true }
@@ -306,7 +330,6 @@ struct BrowserWindow: View {
             .environment(\.pageCornerRadius, 0)
             // Bookmarks & History (⇧⌘L) slides in over the page's edge, so the page never resizes.
             .overlay(alignment: .leading) { SidebarSlot(model: model) }
-            .overlay(alignment: .trailing) { shelfSlot }
             .overlay { LinkPreviewOverlay(model: model) }
             .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
             DockArea(model: model)
@@ -335,9 +358,9 @@ struct BrowserWindow: View {
                     if showBookmarkBar { BookmarkBar(model: model) } else { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
                     // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
                     HStack(spacing: 2) {
+                        SyncToolbarButton(model: model)
                         DownloadsButton()
                         if !model.isPrivate { ExtensionButtons() }
-                        ShelfButton(model: model)
                         MoreMenuButton(model: model)
                     }
                     .padding(.horizontal, 8)
@@ -363,7 +386,6 @@ struct BrowserWindow: View {
                     }
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false))
                     .overlay(alignment: .leading) { SidebarSlot(model: model) }
-                    .overlay(alignment: .trailing) { shelfSlot }
                     .overlay { LinkPreviewOverlay(model: model) }
                     .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
                     DockArea(model: model)
@@ -385,13 +407,6 @@ struct BrowserWindow: View {
         }
     }
 
-    /// The Shelf, sliding in over the page's right edge (the page never resizes).
-    @ViewBuilder private var shelfSlot: some View {
-        if model.shelfOpen && !model.isPrivate {
-            ShelfPanel(model: model)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
-        }
-    }
 
     /// The tab column: window buttons, address bar, Orbits and tabs.
     private var sideColumn: some View {
@@ -416,9 +431,9 @@ struct BrowserWindow: View {
             .padding(.horizontal, 4)
             // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
             HStack(spacing: 2) {
+                SyncToolbarButton(model: model)
                 DownloadsButton()
                 if !model.isPrivate { ExtensionButtons() }   // up to three
-                ShelfButton(model: model)
                 MoreMenuButton(model: model)
             }
         }
@@ -486,8 +501,8 @@ private struct MorePanel: View {
             group {
                 row("clock.arrow.circlepath", "History", .history, chevron: true) { openWindow(id: "history") }
                 row("book", "Bookmarks", .sidebar, chevron: true) { model.sidebarOpen = true }
-                if !model.isPrivate { row("tray.full", "Shelf") { withAnimation(.snappy(duration: 0.22)) { model.shelfOpen = true } } }
                 row("arrow.down.circle", "Downloads") { NSWorkspace.shared.open(Downloads.folder) }
+                row("arrow.triangle.2.circlepath.icloud", "Ufolio Sync…") { SyncWindow.show() }
                 row("key", "Passwords") { SettingsOpener.open(tab: .passwords) }
                 row("puzzlepiece.extension", "Extensions & Themes") { SettingsOpener.open(tab: .extensions) }
             }
@@ -796,7 +811,7 @@ enum ToolbarIcon {
 /// macOS as a vector, so it stays perfectly crisp) over a small word, all one size. The shield is
 /// green while Force Field blocks, with its count; Downloads gets a ring as files arrive.
 struct ToolbarTile: View {
-    enum Art: String { case downloads, more, shelf, shelfFull }
+    enum Art: String { case downloads, more }
     let art: Art
     var pressed = false
     /// Downloads: something is downloading (the symbol takes the accent colour).
@@ -809,15 +824,12 @@ struct ToolbarTile: View {
         switch art {
         case .downloads: return "arrow.down.circle"
         case .more: return "ellipsis.circle"
-        case .shelf: return "tray"
-        case .shelfFull: return "tray.full"
         }
     }
     private var word: String {
         switch art {
         case .downloads: return "Downloads"
         case .more: return "More"
-        case .shelf, .shelfFull: return "Shelf"
         }
     }
     private var tint: Color {
