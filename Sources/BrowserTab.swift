@@ -37,7 +37,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     weak var model: BrowserModel?
 
     @Published private(set) var title = ""
-    @Published private(set) var url: URL?
+    @Published private(set) var url: URL? {
+        // Moved on to another site: "Forget me when I close this site" may have something to do.
+        didSet { if oldValue?.host != url?.host { ForgetOnClose.noteChange() } }
+    }
     @Published private(set) var isLoading = false
     @Published private(set) var progress: Double = 0
     @Published private(set) var canGoBack = false

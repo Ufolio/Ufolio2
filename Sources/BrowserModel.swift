@@ -579,6 +579,7 @@ final class BrowserModel: NSObject, ObservableObject {
 
     deinit {
         LiveCount.change(\.windows, by: -1)
+        DispatchQueue.main.async { ForgetOnClose.noteChange() }   // a closed window's sites are closed too
         // The last Stealth window gone: its downloads leave the list too (the files stay in your
         // Downloads folder, as the Stealth page says; they used to stay listed until Ufolio quit).
         if isPrivate {
@@ -696,6 +697,7 @@ final class BrowserModel: NSObject, ObservableObject {
         Speed.trimSoon()
         tabs.remove(at: index)
         scheduleSessionSave()
+        ForgetOnClose.noteChange()
         if tabs.isEmpty {
             // Keep a fresh tab ready in case the window is shown again (it should never be empty).
             newTab(usePreferredPage: false)

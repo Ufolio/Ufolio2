@@ -240,14 +240,16 @@ private struct PowerModeCard: View {
             .padding(11)
             // Every card the same size, whatever its text.
             .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(selected ? 0.07 : hovering ? 0.05 : 0.03)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(selected ? Color.accentColor.opacity(0.8) : Color.primary.opacity(0.07), lineWidth: selected ? 1.5 : 1))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(selected ? SettingsColors.violetSoft : SettingsColors.raised.opacity(hovering ? 1 : 0.7)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(selected ? 0.9 : 0), lineWidth: 1.5))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
         .onHover { hovering = $0 }
+        .animation(SettingsMotion.hover, value: hovering)
+        .animation(SettingsMotion.page, value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -268,7 +270,7 @@ private struct MemoryRow: View {
                 }
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.primary.opacity(0.07))
+                        Capsule().fill(SettingsColors.raised)
                         Capsule().fill(LinearGradient(colors: SettingsTab.performance.colors, startPoint: .leading, endPoint: .trailing))
                             .frame(width: max(4, geo.size.width * fraction))
                     }

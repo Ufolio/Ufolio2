@@ -44,6 +44,8 @@ struct Shields: Equatable {
     var scripts: ScriptPolicy
     var fingerprinting: FingerprintLevel
     var cookies: CookiePolicy
+    /// Its cookies and data cleared once its last tab closes (see ForgetOnClose).
+    var forgetOnClose: Bool
 }
 
 /// One site's changes (nil = use the default).
@@ -52,7 +54,8 @@ struct SiteOverrides: Codable, Equatable {
     var scripts: String?
     var fingerprinting: String?
     var cookies: String?
-    var isEmpty: Bool { blocking == nil && scripts == nil && fingerprinting == nil && cookies == nil }
+    var forgetOnClose: String?   // "on" or "off"
+    var isEmpty: Bool { blocking == nil && scripts == nil && fingerprinting == nil && cookies == nil && forgetOnClose == nil }
 }
 
 /// Hush Guard's settings: defaults for every site (Settings › Hush Guard) and per-site
@@ -81,7 +84,8 @@ final class ShieldSettings: ObservableObject {
             ?? (Prefs.bool(Prefs.fingerprintProtection) ? .strict : .off)   // Strict by default
         let cookies = d.string(forKey: Prefs.cookiePolicy).flatMap(CookiePolicy.init(rawValue:))
             ?? (Prefs.bool(Prefs.blockThirdPartyCookies) ? .blockThirdParty : .allowAll)
-        return Shields(blocking: BlockingMode.current, scripts: scripts, fingerprinting: fingerprint, cookies: cookies)
+        return Shields(blocking: BlockingMode.current, scripts: scripts, fingerprinting: fingerprint, cookies: cookies,
+                       forgetOnClose: Prefs.bool(Prefs.forgetOnClose))
     }
 
     // MARK: Per site
@@ -106,6 +110,7 @@ final class ShieldSettings: ObservableObject {
         if let v = o.scripts.flatMap(ScriptPolicy.init(rawValue:)) { result.scripts = v }
         if let v = o.fingerprinting.flatMap(FingerprintLevel.init(rawValue:)) { result.fingerprinting = v }
         if let v = o.cookies.flatMap(CookiePolicy.init(rawValue:)) { result.cookies = v }
+        if let v = o.forgetOnClose { result.forgetOnClose = v == "on" }
         return result
     }
 
@@ -135,6 +140,7 @@ final class ShieldSettings: ObservableObject {
         if let v = o.scripts.flatMap(ScriptPolicy.init(rawValue:)) { parts.append("Scripts: \(v.label)") }
         if let v = o.fingerprinting.flatMap(FingerprintLevel.init(rawValue:)) { parts.append("Fingerprinting: \(v.label)") }
         if let v = o.cookies.flatMap(CookiePolicy.init(rawValue:)) { parts.append("Cookies: \(v.label)") }
+        if let v = o.forgetOnClose { parts.append("Forget when closed: \(v == "on" ? "On" : "Off")") }
         return parts.joined(separator: " · ")
     }
 

@@ -101,6 +101,7 @@ enum Prefs {
     static let fraudWarning = "fraudWarning"
     static let javaScript = "javaScriptEnabled"
     static let blockPopups = "blockPopups"
+    static let forgetOnClose = "forgetOnClose"
     static let autoplay = "autoplay"
     static let cameraPolicy = "cameraPolicy"
     // Location
@@ -190,6 +191,7 @@ enum Prefs {
         fraudWarning: true,
         javaScript: true,
         blockPopups: true,
+        forgetOnClose: false,
         autoplay: AutoplayPolicy.stopSound.rawValue,
         cameraPolicy: PermissionPolicy.ask.rawValue,
         locationPolicy: PermissionPolicy.ask.rawValue,

@@ -355,9 +355,9 @@ private struct ShortcutField: View {
             .frame(minWidth: 110)
             .padding(.vertical, 4)
             .padding(.horizontal, 10)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(recording ? Color.accentColor.opacity(0.12) : Color.primary.opacity(hovering ? 0.09 : 0.055)))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .background(Capsule()
+                .fill(recording || hovering ? SettingsColors.violetSoft : SettingsColors.raised))
+            .overlay(Capsule()
                 .strokeBorder(recording ? Color.accentColor : Color.clear, lineWidth: 1.5))
             .contentShape(Rectangle())
         }

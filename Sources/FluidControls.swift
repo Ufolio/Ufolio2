@@ -8,7 +8,7 @@ import SwiftUI
 /// control, which was a separate AppKit view per switch: a Settings page with twenty of them took
 /// noticeably longer to open.
 struct FluidSwitchStyle: ToggleStyle {
-    var size = CGSize(width: 32, height: 19)
+    var size = CGSize(width: 38, height: 22)
 
     func makeBody(configuration: Configuration) -> some View {
         FluidSwitch(isOn: configuration.$isOn, size: size)
@@ -18,7 +18,7 @@ struct FluidSwitchStyle: ToggleStyle {
 
 struct FluidSwitch: View {
     @Binding var isOn: Bool
-    var size = CGSize(width: 32, height: 19)
+    var size = CGSize(width: 38, height: 22)
     @Environment(\.isEnabled) private var enabled
 
     static let spring = Animation.spring(response: 0.3, dampingFraction: 0.72)
@@ -39,12 +39,13 @@ struct FluidSwitch: View {
             let inset: CGFloat = 2
             let knob = size.height - inset * 2
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? Color.accentColor : Color.primary.opacity(0.17))
+                Capsule().fill(isOn ? Color.accentColor : Color.primary.opacity(0.13))
                 Capsule().strokeBorder(Color.primary.opacity(isOn ? 0 : 0.06), lineWidth: 0.5)
                 Capsule()
                     .fill(Color.white)
-                    .frame(width: knob + (configuration.isPressed ? 5 : 0), height: knob)
-                    .shadow(color: .black.opacity(0.22), radius: 1.2, y: 0.6)
+                    .frame(width: knob + (configuration.isPressed ? 6 : 0), height: knob)
+                    .shadow(color: .black.opacity(0.08), radius: 0.5, y: 0.5)
+                    .shadow(color: .black.opacity(0.14), radius: 3, y: 1.5)
                     .padding(inset)
             }
             .frame(width: size.width, height: size.height)
@@ -88,12 +89,11 @@ struct FluidPicker<Value: Hashable>: View {
                     .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(.secondary)
             }
-            .font(.system(size: 12.5))
-            .padding(.leading, 10).padding(.trailing, 8)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(hovering || open ? Color.accentColor : Color.primary)
+            .padding(.leading, 14).padding(.trailing, 12)
             .frame(width: SettingsButtonStyle.size.width, height: SettingsButtonStyle.size.height)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.primary.opacity(open ? 0.12 : hovering ? 0.09 : 0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+            .background(Capsule().fill(hovering || open ? SettingsColors.violetSoft : SettingsColors.raised))
             .scaleEffect(open ? 0.97 : 1)
             .contentShape(Rectangle())
         }
@@ -139,13 +139,13 @@ private struct FluidPickerList<Value: Hashable>: View {
                             }
                         }
                         .frame(width: 12)
-                        Text(option.label).font(.system(size: 12.5)).lineLimit(1)
+                        Text(option.label).font(.system(size: 13)).lineLimit(1)
                         Spacer(minLength: 10)
                     }
                     .foregroundStyle(hovered == option.value ? Color.white : Color.primary)
-                    .padding(.horizontal, 8)
-                    .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .padding(.horizontal, 9)
+                    .frame(height: 27)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(hovered == option.value ? Color.accentColor : Color.clear))
                     .contentShape(Rectangle())
                 }
@@ -157,8 +157,8 @@ private struct FluidPickerList<Value: Hashable>: View {
                 .animation(.spring(response: 0.32, dampingFraction: 0.82).delay(Double(min(index, 10)) * 0.015), value: shown)
             }
         }
-        .padding(5)
-        .frame(minWidth: 150)
+        .padding(6)
+        .frame(minWidth: 170)
         .animation(.easeOut(duration: 0.15), value: picked)
         .animation(.snappy(duration: 0.12), value: hovered)
         .onAppear { shown = true }
@@ -166,10 +166,11 @@ private struct FluidPickerList<Value: Hashable>: View {
 }
 
 
-/// Settings' one button style: every button the same width and height, its words centred
-/// (shrinking a little rather than growing the button), red for destructive ones.
+/// Settings' one button style, the website's pill: every button the same width and height, its
+/// words centred (shrinking a little rather than growing the button). Soft grey, turning violet
+/// under the pointer; red for destructive ones.
 struct SettingsButtonStyle: ButtonStyle {
-    static let size = CGSize(width: 160, height: 30)
+    static let size = CGSize(width: 164, height: 32)
 
     func makeBody(configuration: Configuration) -> some View {
         StyledBody(configuration: configuration)
@@ -180,21 +181,25 @@ struct SettingsButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) private var enabled
         @State private var hovering = false
 
+        private var destructive: Bool { configuration.role == .destructive }
+        private var lit: Bool { hovering && enabled }
+
         var body: some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
+                .tracking(-0.1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .foregroundStyle(configuration.role == .destructive ? Color.red : Color.primary)
-                .padding(.horizontal, 10)
+                .foregroundStyle(destructive ? Color.red : lit ? Color.accentColor : Color.primary)
+                .padding(.horizontal, 14)
                 .frame(width: SettingsButtonStyle.size.width, height: SettingsButtonStyle.size.height)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.11 : 0.07)))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                .background(Capsule().fill(lit ? (destructive ? Color.red.opacity(0.1) : SettingsColors.violetSoft) : SettingsColors.raised))
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
                 .opacity(enabled ? 1 : 0.45)
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
                 .onHover { hovering = $0 }
-                .animation(.easeOut(duration: 0.12), value: hovering)
+                .animation(SettingsMotion.hover, value: hovering)
+                .animation(.spring(response: 0.22, dampingFraction: 0.8), value: configuration.isPressed)
         }
     }
 }

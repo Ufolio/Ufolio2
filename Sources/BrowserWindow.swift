@@ -1271,6 +1271,13 @@ struct ShieldsPanel: View {
                 SiteSettingRow(symbol: "birthday.cake", title: "Cookies", tab: tab, keyPath: \.cookies,
                                options: CookiePolicy.allCases.map { ($0.rawValue, $0.label) },
                                current: shields.cookies.label, defaultLabel: ShieldSettings.defaults.cookies.label)
+                if !tab.isPrivate {   // (a Stealth window forgets everything when it closes anyway)
+                    Divider().padding(.leading, 34)
+                    SiteSettingRow(symbol: "door.left.hand.open", title: "Forget when closed", tab: tab, keyPath: \.forgetOnClose,
+                                   options: [("on", "On"), ("off", "Off")],
+                                   current: shields.forgetOnClose ? "On" : "Off",
+                                   defaultLabel: ShieldSettings.defaults.forgetOnClose ? "On" : "Off", reloads: false)
+                }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
@@ -1288,6 +1295,8 @@ struct ShieldsPanel: View {
                 .accessibilityLabel("Click things on the page to hide them for good")
             GuardAction(symbol: "eraser", label: "Forget", active: false) { SiteForgetter.confirmAndForget(tab) }
                 .accessibilityLabel("Forget This Site: delete its cookies, data and history")
+            GuardAction(symbol: "exclamationmark.bubble", label: "Report", active: false) { BrokenSiteReport.confirm(tab) }
+                .accessibilityLabel("Report a broken site")
         }
     }
 }
@@ -1346,6 +1355,8 @@ private struct SiteSettingRow: View {
     let options: [(String, String)]
     let current: String
     let defaultLabel: String
+    /// Whether the page loads again to apply it (not for Forget when closed).
+    var reloads = true
     @ObservedObject private var siteShields = ShieldSettings.shared
 
     var body: some View {
@@ -1381,7 +1392,7 @@ private struct SiteSettingRow: View {
     private func set(_ value: String?) {
         guard let host = tab.host else { return }
         siteShields.update(host, privately: tab.isPrivate) { $0[keyPath: keyPath] = value }
-        tab.webView.reload()
+        if reloads { tab.webView.reload() }
     }
 }
 
@@ -1397,6 +1408,7 @@ enum GuardPalette {
         case "curlybraces": return .blue
         case "touchid": return .purple
         case "birthday.cake": return .orange
+        case "door.left.hand.open": return .teal
         default: return .indigo
         }
     }

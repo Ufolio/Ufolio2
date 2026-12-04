@@ -106,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchTimer.mark("did finish launching")
+        ForgetOnClose.start()   // sites left open at the last quit are cleared first
         UfolioSync.shared.start()
         // The Apps rail (docked sites) is gone: its saved settings go too.
         ["dockedSites", "dock.wide", "appsRail", "sync.kind.apps"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
@@ -464,9 +465,17 @@ enum SettingsWindow {
 
     private static func make() -> NSWindow {
         let controller = NSHostingController(rootView: SettingsRoot())
-        controller.sceneBridgingOptions = [.all]   // the centred title and sidebar search
+        controller.sceneBridgingOptions = []   // Settings draws its own title bar and search
         let w = NSWindow(contentViewController: controller)
         w.title = "Settings"
+        // A see-through title bar over the sidebar and page, as tall as a toolbar's, so the
+        // close/minimise/zoom buttons sit in the middle of it (and it still drags the window).
+        let toolbar = NSToolbar(identifier: "settings")
+        w.toolbar = toolbar
+        w.toolbarStyle = .unified
+        w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
+        w.titlebarSeparatorStyle = .none
         w.identifier = NSUserInterfaceItemIdentifier("settings")
         w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         w.isReleasedWhenClosed = false

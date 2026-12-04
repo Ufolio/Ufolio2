@@ -85,18 +85,18 @@ enum SettingsOpener {
     }
 }
 
-/// Hush Settings, laid out like macOS System Settings: a sidebar of coloured
-/// icon tiles, and each section in Apple's grouped style.
+/// Ufolio Settings, in the look of ufoliobrowser.com: flat solid colours, big tight headlines,
+/// white cards on a soft grey canvas, pill buttons and Ufolio violet. A sidebar of sections on the
+/// left (the chosen one in a violet pill that glides between them), the section on the right.
 struct SettingsView: View {
     @AppStorage("settingsTab") private var selection = SettingsTab.general.rawValue
     @AppStorage(Prefs.accent) private var accent = AccentChoice.system.rawValue
-    @AppStorage(Prefs.theme) private var theme = "classic"
     @State private var query = ""
+    @State private var scrolled = false
+    @FocusState private var searching: Bool
+    @Namespace private var pill
 
-    private var current: Binding<SettingsTab?> {
-        Binding(get: { SettingsTab(rawValue: selection) ?? .general },
-                set: { if let tab = $0 { selection = tab.rawValue } })
-    }
+    private var tab: SettingsTab { SettingsTab(rawValue: selection) ?? .general }
 
     private var visibleTabs: [SettingsTab] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -104,54 +104,92 @@ struct SettingsView: View {
         return SettingsTab.allCases.filter { $0.title.lowercased().contains(q) || $0.keywords.contains(q) }
     }
 
+    /// Ufolio violet, as on the website, unless you've picked an accent colour of your own.
+    private var tint: Color {
+        let choice = AccentChoice(rawValue: accent) ?? .system
+        return choice == .system ? SettingsColors.violet : (choice.color ?? SettingsColors.violet)
+    }
+
     var body: some View {
-        NavigationSplitView {
-            List {
-                SidebarCard { selection = SettingsTab.updates.rawValue }
-                    .padding(.horizontal, -7)   // line up exactly with the search field above
-                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 10, trailing: 0))
-                // Grouped under quiet headings, as in System Settings (one list while searching).
-                ForEach(SettingsTab.groups, id: \.title) { group in
-                    let tabs = group.tabs.filter(visibleTabs.contains)
-                    if !tabs.isEmpty {
-                        Section {
-                            ForEach(tabs) { tab in
-                                let chosen = current.wrappedValue == tab
-                                Button { selection = tab.rawValue } label: {
-                                    HStack(spacing: 10) {
-                                        IconTile(symbol: tab.symbol, colors: tab.colors, size: 24)
-                                        Text(tab.title).font(.system(size: 13.5, weight: chosen ? .semibold : .regular))
-                                        Spacer(minLength: 0)
-                                    }
-                                    .padding(.vertical, 3)
-                                    .padding(.leading, 2)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                // A soft grey highlight for the page you're on (the list's own was a solid blue bar).
-                                .listRowBackground(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(Color.primary.opacity(chosen ? 0.11 : 0))
-                                        .padding(.horizontal, 10)
-                                )
-                                .accessibilityAddTraits(chosen ? .isSelected : [])
-                            }
-                        } header: {
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 250)
+                // Frosted, like the browser's own sidebar.
+                .background(VisualEffect(material: .sidebar, blending: .behindWindow))
+            Rectangle().fill(SettingsColors.divider).frame(width: 1)
+            detail
+        }
+        .overlay(GlassReflection().allowsHitTesting(false))
+        .ignoresSafeArea()
+        .frame(width: 960, height: 720)
+        .tint(tint)
+        .accentColor(tint)
+        .environment(\.settingsScrolled) { value in if scrolled != value { scrolled = value } }
+        .onChange(of: query) { _, q in
+            // Searching jumps straight to the first matching section.
+            if !q.isEmpty, let first = visibleTabs.first, first != tab { select(first) }
+        }
+        // The window opens with nothing chosen (macOS would otherwise put the cursor in Search).
+        .onAppear { DispatchQueue.main.async { searching = false; NSApp.keyWindow?.makeFirstResponder(nil) } }
+        .background {
+            // ⌘F goes to the search field.
+            Button("") { searching = true }.keyboardShortcut("f").hidden()
+        }
+    }
+
+    private func select(_ new: SettingsTab) {
+        withAnimation(SettingsMotion.page) { selection = new.rawValue }
+    }
+
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 52)   // the window's close/minimise/zoom buttons sit here
+            SettingsSearchField(text: $query, focused: $searching)
+                .padding(.horizontal, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    SidebarCard { select(.updates) }
+                        .padding(.top, 14)
+                        .padding(.bottom, 6)
+                    ForEach(SettingsTab.groups, id: \.title) { group in
+                        let tabs = group.tabs.filter(visibleTabs.contains)
+                        if !tabs.isEmpty {
                             if query.isEmpty, !group.title.isEmpty {
-                                Text(group.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                                Text(group.title)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(SettingsColors.text3)
+                                    .padding(.leading, 10)
+                                    .padding(.top, 16)
+                                    .padding(.bottom, 5)
+                            } else {
+                                Color.clear.frame(height: 10)
+                            }
+                            ForEach(tabs) { item in
+                                SidebarRow(tab: item, chosen: item == tab, pill: pill) { select(item) }
                             }
                         }
                     }
+                    if visibleTabs.isEmpty {
+                        Text("No settings match “\(query)”")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(SettingsColors.text2)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 18)
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 16)
             }
-            .listStyle(.sidebar)
-            // The same light glass as the browser window (the system sidebar's was heavier).
-            .scrollContentBackground(.hidden)
-            .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
-            .searchable(text: $query, placement: .sidebar, prompt: "Search settings")
-            .navigationSplitViewColumnWidth(min: 220, ideal: 235, max: 260)
-        } detail: {
-            let tab = current.wrappedValue ?? .general
+            .scrollIndicators(.never)
+        }
+    }
+
+    // MARK: Section
+
+    private var detail: some View {
+        ZStack(alignment: .top) {
             ZStack {
                 Group {
                     switch tab {
@@ -168,46 +206,154 @@ struct SettingsView: View {
                     }
                 }
                 .id(tab)
-                // Every button on every Settings page is the same size (they used to vary with their words).
+                // Every button on every Settings page is the same pill (they used to vary with their words).
                 .buttonStyle(SettingsButtonStyle())
-                .transition(.opacity.combined(with: .offset(y: 6)))
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity))
             }
-            .animation(.easeOut(duration: 0.18), value: tab)
-            // Frosted glass behind every section, like the browser window.
-            .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
-        }
-        // The section's name, centred in the title bar. It belongs to the whole window (not the
-        // changing section), so SwiftUI keeps one copy instead of leaving old ones on the left.
-        .toolbar(removing: .title)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text((current.wrappedValue ?? .general).title).font(.system(size: 13, weight: .semibold))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // The bar along the top: clear over the headline, then (once it has scrolled away) the
+            // section's name in small type over a solid strip with a hairline, as on Apple's pages.
+            ZStack {
+                VisualEffect(material: .headerView, blending: .withinWindow).opacity(scrolled ? 1 : 0)
+                Text(tab.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .tracking(-0.1)
+                    .opacity(scrolled ? 1 : 0)
+                    .offset(y: scrolled ? 0 : 4)
             }
+            .frame(height: 52)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(SettingsColors.stroke).frame(height: 1).opacity(scrolled ? 1 : 0)
+            }
+            .allowsHitTesting(false)
+            .animation(.easeOut(duration: 0.2), value: scrolled)
         }
-        // A slim, compact title bar (keeps the window's close/minimise/zoom buttons).
-        .background(WindowReader { window in
-            window?.toolbarStyle = .unifiedCompact
-            window?.titlebarSeparatorStyle = .none
-            window?.titleVisibility = .hidden   // the centred title above replaces the left-hand one
-        })
-        .frame(width: 900, height: 680)
-        .accentColor(AlienTheme.isActive(theme) ? AlienTheme.accent : AccentChoice(rawValue: accent)?.color)
-        .onChange(of: query) { _, q in
-            // Searching jumps straight to the first matching section.
-            if !q.isEmpty, let first = visibleTabs.first { selection = first.rawValue }
-        }
+        // The whole window is frosted glass: your desktop shows softly through it.
+        .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow))
+        .onChange(of: tab) { _, _ in scrolled = false }
     }
 }
 
-/// The card at the top of the sidebar: Hush, its version and whether it's up to date.
+/// Settings' animations, in one place so every part moves alike.
+enum SettingsMotion {
+    /// Changing section, the sidebar's pill and the page under it.
+    static let page = Animation.spring(response: 0.38, dampingFraction: 0.86)
+    /// Pointer feedback: hovering and pressing.
+    static let hover = Animation.easeOut(duration: 0.14)
+}
+
+private struct SettingsScrolledKey: EnvironmentKey { static let defaultValue: (Bool) -> Void = { _ in } }
+
+extension EnvironmentValues {
+    /// Told whether the Settings page has scrolled its headline away (for the bar along the top).
+    var settingsScrolled: (Bool) -> Void {
+        get { self[SettingsScrolledKey.self] }
+        set { self[SettingsScrolledKey.self] = newValue }
+    }
+}
+
+/// A section in the sidebar: its tile and name, in a violet pill when chosen.
+private struct SidebarRow: View {
+    let tab: SettingsTab
+    let chosen: Bool
+    let pill: Namespace.ID
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                IconTile(symbol: tab.symbol, colors: tab.colors, size: 26)
+                Text(tab.title)
+                    .font(.system(size: 13.5, weight: chosen ? .semibold : .medium))
+                    .tracking(-0.15)
+                    .foregroundStyle(chosen ? Color.accentColor : Color.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 7)
+            .frame(height: 36)
+            .background {
+                if chosen {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(SettingsColors.violetSoft)
+                        .matchedGeometryEffect(id: "pill", in: pill)
+                } else if hovering {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(SettingsColors.raised)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .onHover { hovering = $0 }
+        .animation(SettingsMotion.hover, value: hovering)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// Shrinks a touch while pressed.
+struct PressScale: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
+/// The sidebar's search field: a soft grey pill, as on the website.
+private struct SettingsSearchField: View {
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(SettingsColors.text3)
+            TextField("Search", text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused(focused)
+                .onExitCommand { text = ""; focused.wrappedValue = false }
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(SettingsColors.text3)
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity.combined(with: .scale(scale: 0.7)))
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 11)
+        .frame(height: 32)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(SettingsColors.raised))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.accentColor.opacity(focused.wrappedValue ? 0.55 : 0), lineWidth: 1.5))
+        .animation(SettingsMotion.hover, value: text.isEmpty)
+        .animation(SettingsMotion.hover, value: focused.wrappedValue)
+    }
+}
+
+/// The card at the top of the sidebar: Ufolio, its version and whether it's up to date.
 private struct SidebarCard: View {
     let action: () -> Void
     @ObservedObject private var updater = Updater.shared
     @State private var hovering = false
 
-    private var status: String {
+    private var update: String? {
         switch updater.state {
-        case .available(let v), .downloading(let v, _), .ready(let v): return "Update available: \(v)"
+        case .available(let v), .downloading(let v, _), .ready(let v): return v
+        default: return nil
+        }
+    }
+
+    private var status: String {
+        if let update { return "Update available: \(update)" }
+        switch updater.state {
         case .upToDate: return "Up to date"
         case .checking: return "Checking for updates…"
         default: return "Version \(updater.currentVersion)"
@@ -218,66 +364,86 @@ private struct SidebarCard: View {
         Button(action: action) {
             HStack(spacing: 11) {
                 HushLogoTile(size: 38)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Ufolio Browser").font(.system(size: 13, weight: .semibold))
-                    Text(status).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Ufolio Browser").font(.system(size: 13.5, weight: .semibold)).tracking(-0.2)
+                    HStack(spacing: 5) {
+                        if update != nil { Circle().fill(SettingsColors.green).frame(width: 6, height: 6) }
+                        Text(status).font(.system(size: 11.5)).foregroundStyle(SettingsColors.text2).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 0)
             }
             .padding(10)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.primary.opacity(hovering ? 0.09 : 0.05)))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(hovering ? SettingsColors.violetSoft : SettingsColors.raised))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
         .onHover { hovering = $0 }
-        .animation(.snappy(duration: 0.16), value: hovering)
+        .animation(SettingsMotion.hover, value: hovering)
     }
 }
 
 // MARK: - Shared pieces
 
-/// Hush's settings layout: one centred column, labels on the left, controls on the right,
-/// no boxes or divider lines.
+/// Settings' page layout: one centred column of white cards on the grey canvas, each with its
+/// title above and any note below. The page's headline and "bare" sections are drawn as they are.
 struct SafariFormStyle: FormStyle {
     func makeBody(configuration: Configuration) -> some View {
-        ScrollView {
-            // Lazy: only the sections on screen are built, so a long page opens straight away.
-            LazyVStack(alignment: .leading, spacing: 6) {
-                // Each section is a rounded card (like System Settings), with its title above
-                // and any note below. The page header and "bare" sections are drawn as they are.
-                Group(sections: configuration.content) { sections in
-                    ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                        if index == 0 && section.header.isEmpty || section.containerValues.bareSection {
-                            section.header
-                            section.content
-                            section.footer
-                        } else {
-                            if !section.header.isEmpty {
-                                section.header.padding(.leading, 4)
-                            }
-                            SettingsCard { section.content }
-                            if !section.footer.isEmpty {
-                                section.footer.padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 6)
+        FormBody(configuration: configuration)
+    }
+
+    private struct FormBody: View {
+        let configuration: FormStyleConfiguration
+        @Environment(\.settingsScrolled) private var scrolled
+
+        var body: some View {
+            ScrollView {
+                // Lazy: only the sections on screen are built, so a long page opens straight away.
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    Group(sections: configuration.content) { sections in
+                        ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                            if index == 0 && section.header.isEmpty || section.containerValues.bareSection {
+                                section.header
+                                section.content
+                                section.footer
+                            } else {
+                                if !section.header.isEmpty {
+                                    section.header.padding(.leading, 4)
+                                } else {
+                                    Color.clear.frame(height: 14)
+                                }
+                                SettingsCard { section.content }
+                                if !section.footer.isEmpty {
+                                    section.footer
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(SettingsColors.text3)
+                                        .padding(.horizontal, 6)
+                                        .padding(.top, 8)
+                                }
                             }
                         }
                     }
                 }
+                .font(.system(size: 13.5))
+                .toggleStyle(SettingsSwitchStyle())
+                .labeledContentStyle(SafariLabeledStyle())
+                .padding(.horizontal, 44)
+                .padding(.top, 52)
+                .padding(.bottom, 48)
+                .frame(maxWidth: 700, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .toggleStyle(SettingsSwitchStyle())
-            .labeledContentStyle(SafariLabeledStyle())
-            .padding(.horizontal, 32)
-            .padding(.top, 8)
-            .padding(.bottom, 36)
-            .frame(maxWidth: 680, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .scrollContentBackground(.hidden)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 96 } action: { _, now in
+                scrolled(now)
+            }
         }
-        .scrollContentBackground(.hidden)
     }
 }
 
-/// Settings toggles: the label on the left and a small switch on the right, like System Settings.
+/// Settings toggles: the label on the left and the switch on the right.
 struct SettingsSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .center, spacing: 12) {
@@ -305,36 +471,79 @@ extension View {
     func bareSection() -> some View { containerValue(\.bareSection, true) }
 }
 
+/// The website's colours (ufoliobrowser.com's styles.css), light and dark; the surfaces are
+/// see-through veils, so the window's frosted glass shows through.
 enum SettingsColors {
-    /// The cards: frosted, a soft veil over the window's see-through backdrop.
-    static let card = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.05) : NSColor(white: 1, alpha: 0.42)
+    private static func pair(_ light: UInt32, _ dark: UInt32, _ alpha: CGFloat = 1) -> Color {
+        func ns(_ hex: UInt32) -> NSColor {
+            NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+        }
+        return Color(nsColor: NSColor(name: nil) { a in
+            a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? ns(dark) : ns(light)
+        })
+    }
+
+    /// Behind the cards (--bg-tint; black in dark mode, as the website).
+    static let canvas = pair(0xF5F5F7, 0x000000)
+    /// The sidebar (--bg).
+    static let sidebar = pair(0xFFFFFF, 0x0E0E10)
+    /// The cards: a frosted veil of --surface.
+    static let card = veil(light: 0.55, dark: 0.07)
+    /// Buttons, fields and hover: a fainter veil.
+    static let raised = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.09) : NSColor(white: 0, alpha: 0.055)
     })
-    static let stroke = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 0, alpha: 0.07)
+    /// The cards' edge.
+    static let edge = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 1, alpha: 0.7)
     })
+    private static func veil(light: CGFloat, dark: CGFloat) -> Color {
+        Color(nsColor: NSColor(name: nil) { a in
+            NSColor(white: 1, alpha: a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
+        })
+    }
+    /// Lines (--line).
+    static let stroke = pair(0xE3E3E8, 0x2A2A2E)
+    /// The hairlines between a card's rows.
+    static let divider = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.07) : NSColor(white: 0, alpha: 0.07)
+    })
+    static let text2 = pair(0x6E6E73, 0xA1A1A6)
+    static let text3 = pair(0x86868B, 0x86868B)
+    static let violet = pair(0x6C3FD1, 0x9B78FF)
+    static let violetSoft = pair(0xEFE9FC, 0x241A3F)
+    static let green = pair(0x4CC94A, 0x4CC94A)
 }
 
-/// A rounded group of rows with hairlines between them.
+/// A rounded white card of rows with hairlines between them.
 struct SettingsCard<Content: View>: View {
     @ViewBuilder let content: Content
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Group(subviews: content) { rows in
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     if index > 0 {
-                        Rectangle().fill(SettingsColors.stroke).frame(height: 1).padding(.leading, 12)
+                        Rectangle().fill(SettingsColors.divider).frame(height: 1).padding(.leading, 18)
                     }
                     row
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 13)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
-        .background(SettingsColors.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(SettingsColors.stroke))
+        .background {
+            // The shadow is on a plain shape, not on the rows (which would redraw with it).
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(SettingsColors.card)
+                .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.04), radius: 1, y: 1)
+                .shadow(color: Color(red: 0.11, green: 0.11, blue: 0.12).opacity(scheme == .dark ? 0 : 0.05), radius: 14, y: 6)
+        }
+        // A fine bright edge, like light catching frosted glass.
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(SettingsColors.edge, lineWidth: 0.75))
     }
 }
 
@@ -349,68 +558,81 @@ struct SafariLabeledStyle: LabeledContentStyle {
     }
 }
 
-/// A section title with space above it, so sections breathe.
+/// A section's title above its card: bold and tight, as the website's headings.
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.primary.opacity(0.85))
-            .padding(.top, 16)
-            .padding(.bottom, 1)
+            .font(.system(size: 17, weight: .bold))
+            .tracking(-0.45)
+            .foregroundStyle(.primary)
+            .padding(.top, 30)
+            .padding(.bottom, 10)
     }
 }
 
-
-/// A System Settings–style rounded icon tile.
+/// A rounded icon tile in one flat colour.
 struct IconTile: View {
     let symbol: String
     let colors: [Color]
     var size: CGFloat = 22
 
+    private var fill: Color {
+        guard let first = colors.first else { return .gray }
+        guard colors.count > 1 else { return first }
+        return first.mix(with: colors[1], by: 0.5)
+    }
+
     var body: some View {
         Group {
             if symbol == "hush" {
-                // Hush Guard uses the Hush mark itself.
+                // Force Field uses the Ufolio mark itself.
                 HushMark(showStars: false).padding(size * 0.16)
             } else {
                 Image(systemName: symbol)
-                    .font(.system(size: size * 0.52, weight: .semibold))
+                    .font(.system(size: size * 0.5, weight: .semibold))
                     .foregroundStyle(.white)
             }
         }
-            .frame(width: size, height: size)
-            .background(
-                RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                    .fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
-                    .shadow(color: .black.opacity(0.12), radius: 0.5, y: 0.5)
-            )
+        .frame(width: size, height: size)
+        .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(fill))
     }
 }
 
-/// The large tile, title and description at the top of a settings section.
+/// The top of every Settings page, like a section of the website: the tile, the group's name in
+/// violet, a big tight headline and a line saying what's here.
 struct SettingsHeader: View {
     let tab: SettingsTab
     let subtitle: String
 
+    private var eyebrow: String {
+        let group = SettingsTab.groups.first { $0.tabs.contains(tab) }?.title ?? ""
+        return group.isEmpty ? "Settings" : group
+    }
+
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            IconTile(symbol: tab.symbol, colors: tab.colors, size: 54)
-                // A tight, soft halo close to the icon.
-                .shadow(color: (tab.colors.first ?? .clear).opacity(0.4), radius: 5)
-                .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
-            VStack(alignment: .leading, spacing: 4) {
-                // A big, tight headline, as on Apple's own pages.
-                Text(tab.title).font(.system(size: 28, weight: .semibold)).tracking(-0.7)
-                Text(subtitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 0) {
+            IconTile(symbol: tab.symbol, colors: tab.colors, size: 52)
+                .padding(.bottom, 18)
+            Text(eyebrow)
+                .font(.system(size: 14, weight: .semibold))
+                .tracking(-0.2)
+                .foregroundStyle(Color.accentColor)
+                .padding(.bottom, 4)
+            Text(tab.title)
+                .font(.system(size: 38, weight: .bold))
+                .tracking(-1.5)
+                .padding(.bottom, 8)
+            Text(subtitle)
+                .font(.system(size: 15))
+                .tracking(-0.2)
+                .lineSpacing(2)
+                .foregroundStyle(SettingsColors.text2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 20)
         .padding(.bottom, 4)
     }
 }
@@ -467,7 +689,7 @@ struct DescribedToggle: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -480,7 +702,7 @@ struct Footnote: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(.secondary)
+        Text(text).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -585,7 +807,7 @@ private struct GeneralSettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Setup guide")
                         Text("Go through the first-run questions again: importing, search, Force Field, tabs and look.")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     }
                     Spacer()
                     Button("Run Again…") {
@@ -635,7 +857,7 @@ private struct GeneralSettings: View {
                     // No other browsers found: it used to open an empty menu.
                     .disabled(importing || importSources.isEmpty)
                     if importing { ProgressView().controlSize(.small) }
-                    if let importStatus { Text(importStatus).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2) }
+                    if let importStatus { Text(importStatus).font(.system(size: 12)).foregroundStyle(SettingsColors.text2).lineLimit(2) }
                     Spacer()
                     Button("Clear History…") { HushDialogs.clearHistory(in: .settings) }
                 }
@@ -672,7 +894,7 @@ private struct GeneralSettings: View {
                                 isOn: $translateAutomatically)
             } header: { SectionTitle("Translation") } footer: {
                 Text("Translation happens on your Mac: pages are never sent anywhere. The translate button’s menu lets you skip a language or a site.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -976,7 +1198,7 @@ private struct PrivacySettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cookies, scripts and fingerprinting")
                         Text("Set for every site, or one site at a time, in Force Field.")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     }
                 }
                 DescribedToggle(title: "Upgrade connections to HTTPS",
@@ -1009,7 +1231,7 @@ private struct PrivacySettings: View {
                 Toggle("Allow JavaScript", isOn: $javaScript)
             } header: { SectionTitle("Websites") } footer: {
                 Text("Changes apply from the next page you open, in every tab. With “Stop media with sound”, a video on a page you open yourself still plays, as in Safari.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1022,7 +1244,7 @@ private struct PrivacySettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cookies and website data")
                         Text(siteCount.map { $0 == 0 ? "No websites have stored anything" : "Stored by \(counted($0, "website"))" } ?? "Checking…")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     }
                     Spacer()
                     Button("Clear All…") {
@@ -1165,21 +1387,23 @@ struct BlockingModeCard: View {
                 }
                 Text(mode.label).font(.system(size: compact ? 12 : 13, weight: .semibold))
                 if !compact {
-                    Text(mode.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(mode.detail).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }
             }
             .padding(compact ? 9 : 11)
             .frame(maxWidth: .infinity, minHeight: compact ? 0 : 108, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(selected ? 0.08 : hovering ? 0.05 : 0.03)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(selected ? Color.accentColor.opacity(0.8) : Color.primary.opacity(0.07), lineWidth: selected ? 1.5 : 1))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(selected ? SettingsColors.violetSoft : SettingsColors.raised.opacity(hovering ? 1 : 0.7)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(selected ? 0.9 : 0), lineWidth: 1.5))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
         .onHover { hovering = $0 }
+        .animation(SettingsMotion.hover, value: hovering)
+        .animation(SettingsMotion.page, value: selected)
     }
 }
 
@@ -1202,6 +1426,8 @@ private struct AdBlockerSettings: View {
     @State private var showWebSheet = false
 
     /// A picker binding for a default stored as text (with older on/off answers carried over).
+    @AppStorage(Prefs.forgetOnClose) private var forgetOnClose = false
+
     private func defaultBinding(_ key: String, _ current: String) -> Binding<String> {
         Binding(get: { _ = defaultsRevision; return current },
                 set: { UserDefaults.standard.set($0, forKey: key); defaultsRevision += 1 })
@@ -1209,6 +1435,9 @@ private struct AdBlockerSettings: View {
 
     var body: some View {
         Form {
+            Section {
+                SettingsHeader(tab: .adBlocker, subtitle: "Blocks ads, trackers and annoyances on every site, so pages load faster and follow you less.")
+            }
             Section {
                 StatsCard(stats: stats) {
                     DialogHost.settings.present(HushDialog(
@@ -1240,6 +1469,9 @@ private struct AdBlockerSettings: View {
                 LabeledContent("Cookies") {
                     FluidPicker(selection: defaultBinding(Prefs.cookiePolicy, ShieldSettings.defaults.cookies.rawValue), options: CookiePolicy.allCases.map { ($0.rawValue, $0.label) })
                 }
+                DescribedToggle(title: "Forget me when I close a site",
+                                detail: "Clears a site’s cookies and data once you close its last tab, so you’re signed out next time. Sites kept in the Cookie auto-cleaner are left alone.",
+                                isOn: $forgetOnClose)
             } header: { SectionTitle("Defaults for every site") } footer: {
                 Footnote("Each site can be set differently from the Force Field panel in the toolbar. Blocking scripts or all cookies makes many sites stop working, so they’re best chosen for single sites.")
             }
@@ -1290,7 +1522,7 @@ private struct AdBlockerSettings: View {
                                 isOn: $autoUpdateLists)
             } header: { SectionTitle("Your filter lists") } footer: {
                 Text("Works with Adblock Plus and uBlock Origin lists, hosts files and Safari content-blocker JSON. Advanced rules WebKit can’t run are skipped.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1362,8 +1594,10 @@ private struct StatsCard: View {
                 HushLogoTile(size: 50)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stats.total.formatted())
-                        .font(.system(size: 30, weight: .semibold, design: .rounded))
+                        .font(.system(size: 34, weight: .bold))
+                        .tracking(-1.2)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                         
                     Text("ads and trackers blocked since \(stats.since.formatted(date: .abbreviated, time: .omitted))")
                         .font(.system(size: 12))
@@ -1393,17 +1627,19 @@ private struct StatPill: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 7, height: 7)
-                Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(label).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(value.formatted())
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(.system(size: 20, weight: .bold))
+                .tracking(-0.5)
                 .monospacedDigit()
+                .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(color.opacity(0.1))
         )
     }
@@ -1483,7 +1719,7 @@ private struct AddListSheet: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(item.name).font(.system(size: 12.5, weight: .medium))
-                                Text(item.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                                Text(item.detail).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                             }
                             Spacer()
                             if address == item.url {
@@ -1491,8 +1727,8 @@ private struct AddListSheet: View {
                             }
                         }
                         .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.primary.opacity(address == item.url ? 0.08 : 0.04)))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(address == item.url ? SettingsColors.violetSoft : SettingsColors.raised))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -1550,17 +1786,17 @@ private struct LocationSections: View {
                                 Text("\(t)° \(weather.summary)")
                             }
                         }
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     } else {
                         Text("Not set: add a town or postcode to see your local weather")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     }
                 }
             }
             RememberedPermissions(kinds: [.location])
         } header: { SectionTitle("Location") } footer: {
             Text("Ufolio itself never uses your Mac’s location: it asks you before a website can. For the weather, what you type goes to Apple to find the place, and only its rough position goes to Open-Meteo.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .sheet(isPresented: $editing) {
@@ -1590,6 +1826,9 @@ private struct UpdateSettings: View {
 
     var body: some View {
         Form {
+            Section {
+                SettingsHeader(tab: .updates, subtitle: "Keep Ufolio up to date with the latest features and fixes.")
+            }
             Section {
                 HStack(spacing: 16) {
                     Image(nsImage: NSApp.applicationIconImage)
@@ -1652,11 +1891,11 @@ private struct UpdateSettings: View {
                 }
                 .padding(.vertical, 4)
                 Text(channelBinding.wrappedValue.detail)
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     .fixedSize(horizontal: false, vertical: true)
             } header: { SectionTitle("Update channel") } footer: {
                 Text("Updates come from github.com/\(Updater.repo). Every channel’s downloads are checked against Ufolio’s signature and GitHub’s fingerprint before they’re installed.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1783,7 +2022,7 @@ private struct PasswordSettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Passwords from older versions of Ufolio")
                         Text(moveMessage ?? "Still in your keychain, and listed here. Each moves into Ufolio the first time it’s used (macOS asks once for that password). Move All asks once for every one.")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     }
                     Spacer()
                     Button("Move All") {
@@ -1832,7 +2071,7 @@ private struct PasswordSettings: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(login.host).font(.system(size: 12.5, weight: .medium))
                                 Text(login.account.isEmpty ? "(no username)" : login.account)
-                                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                                    .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                             }
                             Spacer()
                             Text(revealed[login.id] ?? "••••••••")
@@ -1889,7 +2128,7 @@ private struct PasswordSettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Bring your passwords from another browser")
                         if let importMessage {
-                            Text(importMessage).font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(importMessage).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                         }
                     }
                     Spacer()
@@ -1910,8 +2149,7 @@ private struct PasswordSettings: View {
                         }
                         .padding(.horizontal, 10)
                         .frame(width: SettingsButtonStyle.size.width, height: SettingsButtonStyle.size.height)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.07)))
-                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                        .background(Capsule().fill(SettingsColors.raised))
                         .contentShape(Rectangle())
                     }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
@@ -2037,7 +2275,7 @@ private struct AutofillToggleRow: View {
             Toggle("", isOn: $isOn).toggleStyle(.checkbox).labelsHidden()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(detail).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
@@ -2257,7 +2495,7 @@ private struct ExtensionRow: View {
             .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ext.name).font(.system(size: 13, weight: .medium))
-                Text(ext.version.isEmpty ? "Extension" : "Version \(ext.version)").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(ext.version.isEmpty ? "Extension" : "Version \(ext.version)").font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
             }
             Spacer()
             Menu {
@@ -2319,7 +2557,7 @@ private struct SafariExtensionRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(info.name).font(.system(size: 13, weight: .medium))
                 Text(info.kind == .webExtension ? "Safari extension · \(info.appName)" : "Content blocker · \(info.appName)")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
             }
             Spacer()
             if added {
@@ -2334,7 +2572,7 @@ private struct SafariExtensionRow: View {
                         Button("Import Rules") { blocker.importFile(rules, name: info.name) }
                             .disabled(blocker.isWorking)
                     } else {
-                        Text("Rules not shareable").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("Rules not shareable").font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                             .help("This content blocker keeps its rules inside its own app, so Ufolio can’t read them.")
                     }
                 }
@@ -2405,7 +2643,7 @@ private struct ChannelCard: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 30, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.gradient))
+                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint))
                     Spacer()
                     Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 16))
@@ -2413,18 +2651,19 @@ private struct ChannelCard: View {
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(channel.title).font(.system(size: 13, weight: .semibold))
-                    Text(line).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(line).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(chosen ? 0.08 : hovering ? 0.06 : 0.035)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(chosen ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: chosen ? 2 : 1))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(chosen ? SettingsColors.violetSoft : SettingsColors.raised.opacity(hovering ? 1 : 0.7)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(chosen ? 0.9 : 0), lineWidth: 1.5))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
+        .animation(SettingsMotion.page, value: chosen)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
         .accessibilityLabel("\(channel.title) channel")
@@ -2473,6 +2712,72 @@ private struct SyncSettingsRow: View {
             }
             Spacer()
             Button(sync.isOn ? "Manage…" : "Set Up…") { SyncWindow.show() }
+        }
+    }
+}
+
+/// A soft glint on the frosted glass that follows the pointer round the Settings window, as light
+/// catches real glass. One Core Animation layer moved by the pointer: nothing else redraws, and it
+/// never gets in the way of a click.
+struct GlassReflection: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { GlintView() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    final class GlintView: NSView {
+        private let glint = CAGradientLayer()
+        private let size: CGFloat = 560
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            glint.type = .radial
+            glint.startPoint = CGPoint(x: 0.5, y: 0.5)
+            glint.endPoint = CGPoint(x: 1, y: 1)
+            glint.locations = [0, 0.35, 1]
+            glint.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            glint.opacity = 0
+            layer?.addSublayer(glint)
+            colour()
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go straight through
+
+        override func viewDidChangeEffectiveAppearance() { colour() }
+
+        private func colour() {
+            let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let peak: CGFloat = dark ? 0.075 : 0.32
+            glint.colors = [NSColor(white: 1, alpha: peak).cgColor,
+                            NSColor(white: 1, alpha: peak * 0.4).cgColor,
+                            NSColor(white: 1, alpha: 0).cgColor]
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            CATransaction.begin()
+            // Trails the pointer a touch, so it glides rather than sticks.
+            CATransaction.setAnimationDuration(0.18)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+            if glint.opacity == 0 { CATransaction.setDisableActions(true) }
+            glint.position = point
+            CATransaction.commit()
+            if glint.opacity == 0 { fade(to: 1) }
+        }
+        override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+        override func mouseExited(with event: NSEvent) { fade(to: 0) }
+
+        private func fade(to value: Float) {
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.4)
+            glint.opacity = value
+            CATransaction.commit()
         }
     }
 }
