@@ -171,15 +171,24 @@ private struct FluidPickerList<Value: Hashable>: View {
 /// under the pointer; red for destructive ones.
 struct SettingsButtonStyle: ButtonStyle {
     static let size = CGSize(width: 164, height: 32)
+    /// The main action (Add, Save): filled with the accent colour, white words.
+    var prominent = false
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration)
+        StyledBody(configuration: configuration, prominent: prominent)
     }
 
     private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
+        let prominent: Bool
         @Environment(\.isEnabled) private var enabled
         @State private var hovering = false
+
+        private var fill: Color {
+            if prominent { return Color.accentColor.opacity(lit ? 0.88 : 1) }
+            if lit { return destructive ? Color.red.opacity(0.1) : SettingsColors.violetSoft }
+            return SettingsColors.raised
+        }
 
         private var destructive: Bool { configuration.role == .destructive }
         private var lit: Bool { hovering && enabled }
@@ -190,10 +199,10 @@ struct SettingsButtonStyle: ButtonStyle {
                 .tracking(-0.1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .foregroundStyle(destructive ? Color.red : lit ? Color.accentColor : Color.primary)
+                .foregroundStyle(prominent ? Color.white : destructive ? Color.red : lit ? Color.accentColor : Color.primary)
                 .padding(.horizontal, 14)
                 .frame(width: SettingsButtonStyle.size.width, height: SettingsButtonStyle.size.height)
-                .background(Capsule().fill(lit ? (destructive ? Color.red.opacity(0.1) : SettingsColors.violetSoft) : SettingsColors.raised))
+                .background(Capsule().fill(fill))
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
                 .opacity(enabled ? 1 : 0.45)
                 .contentShape(Capsule())

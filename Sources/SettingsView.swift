@@ -95,6 +95,7 @@ struct SettingsView: View {
     @State private var scrolled = false
     @FocusState private var searching: Bool
     @Namespace private var pill
+    @Environment(\.colorScheme) private var scheme
 
     private var tab: SettingsTab { SettingsTab(rawValue: selection) ?? .general }
 
@@ -236,8 +237,18 @@ struct SettingsView: View {
             .allowsHitTesting(false)
             .animation(.easeOut(duration: 0.2), value: scrolled)
         }
-        // The whole window is frosted glass: your desktop shows softly through it.
-        .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow))
+        // The whole window is frosted glass: your desktop shows softly through it, with the
+        // website's mothership faintly beaming ads up behind the cards.
+        .background {
+            ZStack {
+                VisualEffect(material: .underWindowBackground, blending: .behindWindow)
+                SettingsMothership()
+                    .opacity(scheme == .dark ? 0.42 : 0.3)
+                    .blendMode(scheme == .dark ? .plusLighter : .multiply)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .onChange(of: tab) { _, _ in scrolled = false }
     }
 }
@@ -1978,7 +1989,6 @@ private struct PasswordSettings: View {
     @AppStorage(Prefs.autofillPasswords) private var passwords = true
     @AppStorage(Prefs.autofillCards) private var cards = true
     @AppStorage(Prefs.passwordFillLock) private var fillLock = UserAuth.FillLock.never.rawValue
-    @State private var moveMessage: String?
     @State private var unlocked = false
     @State private var logins: [SavedLogin] = []
     @State private var cardList: [CardVault.Summary] = []
@@ -1990,8 +2000,6 @@ private struct PasswordSettings: View {
     /// Contacts lookup, every time Settings redrew this pane.)
     @State private var myName: String?
     @State private var copiedID: String?
-    /// Move All is running: a second click started a second move (and a second set of macOS questions).
-    @State private var moving = false
 
     private var filtered: [SavedLogin] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()   // a stray space found nothing
@@ -2030,29 +2038,6 @@ private struct PasswordSettings: View {
             Section {
                 LabeledContent("Ask for Touch ID or your Mac password before filling") {
                     FluidPicker(selection: $fillLock, options: UserAuth.FillLock.allCases.map { ($0.rawValue, $0.label) })
-                }
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Passwords from older versions of Ufolio")
-                        Text(moveMessage ?? "Still in your keychain, and listed here. Each moves into Ufolio the first time it’s used (macOS asks once for that password). Move All asks once for every one.")
-                            .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
-                    }
-                    Spacer()
-                    Button("Move All") {
-                        guard !moving else { return }
-                        moving = true
-                        moveMessage = "Moving…"
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            let moved = Vault.moveFromKeychain()
-                            DispatchQueue.main.async {
-                                moving = false
-                                moveMessage = moved > 0 ? "Moved \(counted(moved, "item"))." : "Nothing to move."
-                                cardList = CardVault.list()
-                                if unlocked { logins = PasswordVault.logins() }
-                            }
-                        }
-                    }
-                    .disabled(moving)
                 }
             } header: { SectionTitle("Security") } footer: {
                 Footnote("Seeing or copying a password here always asks. Your vault is encrypted on your Mac, and FileVault protects it while your Mac is locked or off.")
@@ -2310,52 +2295,146 @@ private struct AddCardSheet: View {
 
     private var thisYear: Int { Calendar.current.component(.year, from: Date()) }
 
+    private var digits: String { number.filter { $0.isASCII && $0.isNumber } }
+
+    /// The card's network, from its first digits (for the preview only).
+    private var brand: String {
+        let d = digits
+        if d.hasPrefix("4") { return "VISA" }
+        if let two = Int(d.prefix(2)), (51...55).contains(two) || (22...27).contains(two) { return "Mastercard" }
+        if d.hasPrefix("34") || d.hasPrefix("37") { return "AMEX" }
+        return ""
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                IconTile(symbol: "creditcard.fill", colors: SettingsTab.passwords.colors, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Add a Card").font(.system(size: 15, weight: .semibold))
-                    Text("Saved encrypted in Ufolio’s own vault. Ufolio never stores the security code.")
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Add a Card")
+                .font(.system(size: 22, weight: .bold))
+                .tracking(-0.6)
+            Text("Saved encrypted in Ufolio’s own vault. The security code is never stored.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(SettingsColors.text2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+
+            preview
+                .padding(.top, 18)
+
+            VStack(alignment: .leading, spacing: 14) {
+                field("Card number") {
+                    TextField("", text: $number, prompt: Text("1234 5678 9012 3456"))
+                        .textFieldStyle(SettingsFieldStyle())
+                        .monospacedDigit()
+                        .onChange(of: number) { _, typed in
+                            // Grouped in fours as you type, and no longer than a card number can be.
+                            let d = String(typed.filter { $0.isASCII && $0.isNumber }.prefix(19))
+                            let grouped = stride(from: 0, to: d.count, by: 4).map { i -> String in
+                                let start = d.index(d.startIndex, offsetBy: i)
+                                return String(d[start..<d.index(start, offsetBy: min(4, d.count - i))])
+                            }.joined(separator: " ")
+                            if grouped != typed { number = grouped }
+                            error = nil
+                        }
                 }
-            }
-            Form {
-                TextField("Card number", text: $number)
-                TextField("Name on card", text: $name)
-                LabeledContent("Expires") {
-                    HStack {
-                        Picker("", selection: $month) {
-                            ForEach(1...12, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
-                        }
-                        .labelsHidden().frame(width: 70)
-                        Picker("", selection: $year) {
-                            ForEach(thisYear...(thisYear + 15), id: \.self) { Text(String($0)).tag($0) }
-                        }
-                        .labelsHidden().frame(width: 90)
+                field("Name on card") {
+                    TextField("", text: $name, prompt: Text("As it appears on the card"))
+                        .textFieldStyle(SettingsFieldStyle())
+                }
+                field("Expires") {
+                    HStack(spacing: 10) {
+                        FluidPicker(selection: $month, options: (1...12).map { ($0, String(format: "%02d", $0)) })
+                        FluidPicker(selection: $year, options: (thisYear...(thisYear + 15)).map { ($0, String($0)) })
                     }
                 }
             }
-            .formStyle(SafariFormStyle(compact: true))
-            .frame(height: 170)
+            .padding(.top, 20)
+
             if let error {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11.5)).foregroundStyle(Color.orange)
+                Label(error, systemImage: "exclamationmark.circle.fill")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.red)
+                    .padding(.top, 12)
+                    .transition(.opacity.combined(with: .offset(y: -4)))
             }
-            HStack {
+
+            HStack(spacing: 10) {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Add Card", action: save).keyboardShortcut(.defaultAction)
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .buttonStyle(SettingsButtonStyle())
+                Button("Add Card", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(SettingsButtonStyle(prominent: true))
+                    .disabled(digits.count < 12)
             }
+            .padding(.top, 24)
         }
-        .padding(20)
+        .padding(28)
         .frame(width: 420)
+        .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
+        .animation(SettingsMotion.hover, value: error)
+    }
+
+    /// A label above its box.
+    private func field<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(SettingsColors.text2)
+                .padding(.leading, 4)
+            content()
+        }
+    }
+
+    /// The card as you fill it in, in Ufolio violet.
+    private var preview: some View {
+        let shown = digits.isEmpty ? "•••• •••• •••• ••••" : number
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(systemName: "wave.3.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .opacity(0.8)
+                Spacer()
+                Text(brand)
+                    .font(.system(size: 13, weight: .heavy))
+                    .italic(brand == "VISA")
+                    .contentTransition(.opacity)
+            }
+            Spacer(minLength: 0)
+            Text(shown)
+                .font(.system(size: 19, weight: .semibold, design: .monospaced))
+                .tracking(0.5)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+            HStack(alignment: .lastTextBaseline) {
+                Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "YOUR NAME" : name.uppercased())
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .tracking(0.6)
+                    .lineLimit(1)
+                    .opacity(name.isEmpty ? 0.6 : 1)
+                Spacer()
+                Text(String(format: "%02d/%02d", month, year % 100))
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+            }
+            .padding(.top, 10)
+        }
+        .foregroundStyle(.white)
+        .padding(18)
+        .frame(height: 150)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.49, green: 0.33, blue: 0.93), Color(red: 0.30, green: 0.16, blue: 0.70)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .shadow(color: Color(red: 0.42, green: 0.25, blue: 0.82).opacity(0.35), radius: 14, y: 8)
+        }
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.75))
+        .animation(.easeOut(duration: 0.15), value: digits)
     }
 
     private func save() {
         // Plain 0–9 only: full-width digits (some keyboards, pasted text) passed the check but
         // were filled into checkout forms as characters sites reject.
-        let digits = number.filter { $0.isASCII && $0.isNumber }
         guard (12...19).contains(digits.count), Self.luhn(digits) else {
             error = "That card number doesn’t look right."
             return
@@ -2769,7 +2848,7 @@ struct GlassReflection: NSViewRepresentable {
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
             trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         }
 
         override func mouseMoved(with event: NSEvent) {

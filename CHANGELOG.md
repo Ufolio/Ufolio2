@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.58.1
+
+- Mothership in Settings: the website's UFO beams ads away in the background. It only moves while you're using Settings.
+- Shred exported passwords: after importing passwords, Ufolio can shred the exported file and send what's left to the Trash.
+- A new Add a Card sheet, with a live preview of your card.
+- Bug fixes and stability improvements.
+
 ## 0.58.0
 
 - Redesigned Settings: frosted glass, bold new look and matching buttons throughout.

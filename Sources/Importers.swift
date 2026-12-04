@@ -169,7 +169,34 @@ enum PasswordImporter {
         return rows.filter { !($0.count == 1 && $0[0].isEmpty) }
     }
 
-    /// Asks for the file, imports it, then offers to move it to the Trash (it holds your
+    /// Overwrites the file's contents with random data, empties it and renames it, so what goes
+    /// to the Trash no longer holds the passwords (or says what it was). On an SSD, macOS may keep
+    /// old copies of the blocks out of reach; FileVault keeps those encrypted.
+    static func shredAndTrash(_ file: URL) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            if let handle = try? FileHandle(forUpdating: file) {
+                let size = (try? handle.seekToEnd()) ?? 0
+                try? handle.seek(toOffset: 0)
+                var left = size
+                while left > 0 {
+                    let n = Int(min(left, 65_536))
+                    var bytes = [UInt8](repeating: 0, count: n)
+                    _ = SecRandomCopyBytes(kSecRandomDefault, n, &bytes)
+                    try? handle.write(contentsOf: Data(bytes))
+                    left -= UInt64(n)
+                }
+                try? handle.synchronize()
+                try? handle.truncate(atOffset: 0)
+                try? handle.synchronize()
+                try? handle.close()
+            }
+            let renamed = file.deletingLastPathComponent().appendingPathComponent("Shredded file \(UUID().uuidString.prefix(8))")
+            let target = (try? FileManager.default.moveItem(at: file, to: renamed)) != nil ? renamed : file
+            DispatchQueue.main.async { NSWorkspace.shared.recycle([target]) }
+        }
+    }
+
+    /// Asks for the file, imports it, then offers to shred it or move it to the Trash (it holds your
     /// passwords as plain text).
     static func run(completion: @escaping (String) -> Void) {
         let panel = NSOpenPanel()
@@ -202,11 +229,14 @@ enum PasswordImporter {
                     guard imported else { return }
                     DialogHost.settings.present(HushDialog(
                         art: .symbol("doc.text.fill"), badge: "trash.fill", theme: .caution, motion: .drift,
-                        title: "Move the exported file to the Trash?",
-                        message: "“\(file.lastPathComponent)” contains your passwords as plain text. It’s safest not to keep it now they’re saved in Ufolio.",
-                        choices: [.init(title: "Keep It", role: .cancel), .init(title: "Move to Trash", role: .destructive)],
+                        title: "Shred the exported file?",
+                        message: "“\(file.lastPathComponent)” probably holds your passwords as plain text, readable by anyone or any app that opens it. Now they’re safely in Ufolio, Ufolio can shred it: its contents are overwritten with random data, then what’s left goes to the Trash.",
+                        choices: [.init(title: "Keep It", role: .cancel),
+                                  .init(title: "Move to Trash", role: .destructive),
+                                  .init(title: "Shred It", role: .primary)],
                         completion: { choice, _ in
                             if choice == 1 { NSWorkspace.shared.recycle([file]) }
+                            if choice == 2 { shredAndTrash(file) }
                         }))
                 }
             }
