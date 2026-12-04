@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.58.0
+
+**New in this update**
+- Settings has been completely redesigned, in the style of ufoliobrowser.com: frosted glass throughout, with a soft reflection that follows your pointer, big bold headings, rounded cards and Ufolio violet.
+- Every button, drop-down and text box in Settings is the same rounded shape and size, and they all light up violet under the pointer.
+- A new sidebar: search with ⌘F, and a violet highlight that glides to the section you choose.
+- The section's name fades into the top of the window as you scroll.
+- Forget me when I close a site (Settings › Force Field, or for one site from the Force Field panel): once you close a site's last tab, its cookies and website data are cleared, so you're signed out next time. Sites kept in the Cookie auto-cleaner are left alone.
+- Report a Broken Site, from the Force Field panel: opens a ready-made report on GitHub with the site's name and your Force Field settings, for you to read and send.
+
+**Since the last stable version (0.55)**
+- Ufolio Sync: your bookmarks, history, open tabs and settings on every Mac you use, through your own iCloud Drive. No account and no Ufolio servers.
+- Videos float in Picture in Picture when you switch apps or minimise the window, and a Picture in Picture button appears in the address bar.
+- NASA photographs for the start page, with new ones arriving by themselves.
+- Force Field and fingerprinting protection start on Strict, a rules pack updates itself every few hours, and you can add a HaGeZi block list.
+- A redesigned Force Field panel, laid out like a dashboard.
+- Tabs you've used recently stay awake, so switching between them is instant, and Memory Saver measures memory far more accurately.
+- Ads can no longer open other apps unless you've just clicked or typed in the page.
+- Hundreds of fixes and smoothness improvements from the 0.56, 0.57 and 0.58 betas.
+
+**Fixes**
+- Opening Settings no longer takes the cursor out of the browser's address bar.
+- A site opened and closed again within a couple of seconds is still forgotten when Forget when closed is on, and its pages kept in memory for Back are cleared too.
+- The Add a Card sheet's fields are no longer squeezed.
+- Searching Settings for "forget", "scripts" or "HaGeZi" finds Force Field.
+- The pointer reflection stays still with Reduce Motion on.
+
 ## 0.58.0-beta.4
 
 **Changes**

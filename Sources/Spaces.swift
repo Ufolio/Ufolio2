@@ -422,7 +422,7 @@ struct SpacesSettings: View {
                         .foregroundStyle(SpacePalette.color(profile.color).gradient)
                         if renaming?.id == profile.id {
                             TextField("Name", text: Binding(get: { renaming?.name ?? "" }, set: { renaming?.name = $0 }))
-                                .textFieldStyle(.roundedBorder)
+                                .textFieldStyle(SettingsFieldStyle())
                                 .onSubmit { store.renameProfile(profile.id, to: renaming?.name ?? ""); renaming = nil }
                         } else {
                             Text(profile.name)
@@ -439,7 +439,7 @@ struct SpacesSettings: View {
                 }
                 HStack {
                     TextField("New profile name", text: $newProfile)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(SettingsFieldStyle())
                         .onSubmit(addProfile)
                     Button("Add Profile", action: addProfile)
                         .disabled(store.profiles.count >= SpaceStore.maxProfiles)

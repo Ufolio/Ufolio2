@@ -35,7 +35,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page background wallpaper photo picture daily desktop motion animation zoom bookmarks bar tab bar address"
         case .spaces: return "spaces profiles workspaces work personal accounts sign in cookies separate containers"
         case .performance: return "performance speed fast power battery saver eco carbon energy green memory ram tab sleep graphics 120hz smooth frame rate video pause"
-        case .adBlocker: return "blocking mode strict standard off ads ad blocker trackers block filter list easylist cookie banners collapse zapper hidden elements counter statistics"
+        case .adBlocker: return "blocking mode strict standard off ads ad blocker trackers block filter list easylist cookie banners collapse zapper hidden elements counter statistics forget close closed sign out signed out scripts fingerprinting hagezi pop-ups"
         case .extensions: return "chrome extension extensions web store add-on plugin dark reader"
         case .privacy: return "torrent torrents magnet bittorrent transmission qbittorrent fingerprinting farbling redirects debounce amp cookies https tracking gpc fraud phishing look-alike clean links camera microphone pop-ups autoplay javascript website data clear location weather town postcode maps"
         case .passwords: return "autofill passwords credit cards contact card keychain vault touch id lock ask"
@@ -130,7 +130,14 @@ struct SettingsView: View {
             if !q.isEmpty, let first = visibleTabs.first, first != tab { select(first) }
         }
         // The window opens with nothing chosen (macOS would otherwise put the cursor in Search).
-        .onAppear { DispatchQueue.main.async { searching = false; NSApp.keyWindow?.makeFirstResponder(nil) } }
+        .onAppear {
+            DispatchQueue.main.async {
+                searching = false
+                // Only the Settings window's own field (this used to take the cursor out of the
+                // address bar when Settings was opened behind the browser).
+                SettingsWindow.current?.makeFirstResponder(nil)
+            }
+        }
         .background {
             // ⌘F goes to the search field.
             Button("") { searching = true }.keyboardShortcut("f").hidden()
@@ -390,12 +397,17 @@ private struct SidebarCard: View {
 /// Settings' page layout: one centred column of white cards on the grey canvas, each with its
 /// title above and any note below. The page's headline and "bare" sections are drawn as they are.
 struct SafariFormStyle: FormStyle {
+    /// For a form inside a sheet: no page margins (they're for the Settings window, under its
+    /// title bar) and no telling the window's top bar about scrolling.
+    var compact = false
+
     func makeBody(configuration: Configuration) -> some View {
-        FormBody(configuration: configuration)
+        FormBody(configuration: configuration, compact: compact)
     }
 
     private struct FormBody: View {
         let configuration: FormStyleConfiguration
+        let compact: Bool
         @Environment(\.settingsScrolled) private var scrolled
 
         var body: some View {
@@ -428,16 +440,17 @@ struct SafariFormStyle: FormStyle {
                 }
                 .font(.system(size: 13.5))
                 .toggleStyle(SettingsSwitchStyle())
+                .textFieldStyle(SettingsFieldStyle())
                 .labeledContentStyle(SafariLabeledStyle())
-                .padding(.horizontal, 44)
-                .padding(.top, 52)
-                .padding(.bottom, 48)
+                .padding(.horizontal, compact ? 2 : 44)
+                .padding(.top, compact ? 0 : 52)
+                .padding(.bottom, compact ? 4 : 48)
                 .frame(maxWidth: 700, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
             .scrollContentBackground(.hidden)
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 96 } action: { _, now in
-                scrolled(now)
+                if !compact { scrolled(now) }
             }
         }
     }
@@ -824,7 +837,7 @@ private struct GeneralSettings: View {
                 LabeledContent("Homepage") {
                     HStack {
                         TextField("", text: $homepage, prompt: Text("example.com"))
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(SettingsFieldStyle())
                             .frame(maxWidth: 260)
                         // Never a Stealth window's page: that wrote what you visited in Stealth into Settings.
                         Button("Set to Current Page") {
@@ -1707,7 +1720,7 @@ private struct AddListSheet: View {
             Text("Paste the address of any Adblock Plus–style list or hosts file.")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
             TextField("https://…", text: $address)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(SettingsFieldStyle())
                 .onSubmit(add)
 
             VStack(alignment: .leading, spacing: 8) {
@@ -2059,7 +2072,7 @@ private struct PasswordSettings: View {
                         .foregroundStyle(.secondary)
                 } else {
                     TextField("Search", text: $search, prompt: Text("Search passwords"))
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(SettingsFieldStyle())
                     if filtered.isEmpty {
                         // A search that matched nothing left a blank list, as if every password had gone.
                         Text("No passwords match “\(search.trimmingCharacters(in: .whitespaces))”.")
@@ -2323,7 +2336,7 @@ private struct AddCardSheet: View {
                     }
                 }
             }
-            .formStyle(SafariFormStyle())
+            .formStyle(SafariFormStyle(compact: true))
             .frame(height: 170)
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -2395,7 +2408,7 @@ private struct ExtensionSettings: View {
                 Section {
                     HStack {
                         TextField("", text: $link, prompt: Text("Paste a Chrome Web Store link"))
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(SettingsFieldStyle())
                             .onSubmit(add)
                         Button("Add", action: add)
                             .keyboardShortcut(.defaultAction)
@@ -2760,6 +2773,11 @@ struct GlassReflection: NSViewRepresentable {
         }
 
         override func mouseMoved(with event: NSEvent) {
+            // Not with Reduce Motion on (Ufolio's or the Mac's): it's movement on screen.
+            if Prefs.bool(Prefs.reduceMotion) || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                if glint.opacity != 0 { fade(to: 0) }
+                return
+            }
             let point = convert(event.locationInWindow, from: nil)
             CATransaction.begin()
             // Trails the pointer a touch, so it glides rather than sticks.

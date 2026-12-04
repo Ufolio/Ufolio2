@@ -34,6 +34,9 @@ enum ForgetOnClose {
     /// A tab closed, or a page moved to another site: looks again once things settle (a page
     /// passing through a sign-in site and back mustn't lose its sign-in on the way).
     static func noteChange() {
+        // What's open now is noted straight away: a site opened and closed again within the
+        // pause below used to be missed altogether, and kept its cookies.
+        for (key, value) in openSites() { lastOpen[key] = value }
         pending?.cancel()
         let work = DispatchWorkItem { check() }
         pending = work
@@ -72,6 +75,9 @@ enum ForgetOnClose {
         Preloader.discard()
         for browser in BrowserModel.all.allObjects where !browser.isPrivate {
             browser.tabs.forEach { $0.forgetParkedPages(site: site) }
+            // And the earlier pages WebKit keeps whole for an instant Back: going Back to the site
+            // in another tab put you straight back on its signed-in page (it loads again now).
+            browser.tabs.filter(\.hasPageView).forEach { WebKitExtras.clearBackForwardCache($0.webView) }
         }
         let store = SpaceStore.shared.dataStore(forProfile: profile)
         let types = WKWebsiteDataStore.allWebsiteDataTypes()

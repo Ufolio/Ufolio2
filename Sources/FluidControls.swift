@@ -203,3 +203,32 @@ struct SettingsButtonStyle: ButtonStyle {
         }
     }
 }
+
+/// Settings' text boxes: the same height and pill shape as its buttons, soft grey, with a violet
+/// ring while you type in one.
+struct SettingsFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        Field(field: configuration)
+    }
+
+    private struct Field: View {
+        let field: TextField<SettingsFieldStyle._Label>
+        @FocusState private var focused: Bool
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            field
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused($focused)
+                .padding(.horizontal, 14)
+                .frame(height: SettingsButtonStyle.size.height)
+                .background(Capsule().fill(SettingsColors.raised))
+                .overlay(Capsule().strokeBorder(Color.accentColor.opacity(focused ? 0.6 : 0), lineWidth: 1.5))
+                .opacity(enabled ? 1 : 0.45)
+                .contentShape(Capsule())
+                .onTapGesture { focused = true }
+                .animation(SettingsMotion.hover, value: focused)
+        }
+    }
+}
