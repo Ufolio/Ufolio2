@@ -60,7 +60,13 @@ private struct BeamCard: View {
                 // Greyed out when AirDrop is off or unavailable (the button used to do nothing).
                 Button {
                     airDrop?.perform(withItems: [url])
-                } label: { Label("AirDrop", systemImage: "airplayaudio") }
+                } label: {
+                    // AirDrop's own icon (the AirPlay one was here, which means something else).
+                    Label { Text("AirDrop") } icon: {
+                        if let icon = airDrop?.image { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
+                        else { Image(systemName: "wave.3.right") }
+                    }
+                }
                 .disabled(!canAirDrop)
                 ShareButton(url: url)
             }

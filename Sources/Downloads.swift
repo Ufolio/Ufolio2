@@ -291,7 +291,7 @@ final class Downloads: NSObject, ObservableObject, WKDownloadDelegate {
         item.stopWatching()
         item.progress = 1
         item.state = .finished
-        objectWillChange.send()   // so the start page's Recent Downloads card appears
+        objectWillChange.send()   // the list's Clear button wakes up as a download finishes
         // A Stealth download that finished after the last Stealth window closed leaves the list
         // too (only ones already finished were removed when the window closed).
         if item.isPrivate, !BrowserModel.all.allObjects.contains(where: { $0.isPrivate }) {
@@ -559,16 +559,26 @@ private struct DownloadsList: View {
             .padding(.horizontal, 14)
             .padding(.top, 12)
             .padding(.bottom, 8)
-            ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(downloads.items) { item in
-                        DownloadRow(item: item)
-                    }
+            if downloads.items.isEmpty {
+                // Says so, rather than an empty space under the title.
+                VStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle").font(.system(size: 26, weight: .light)).foregroundStyle(.tertiary)
+                    Text("No downloads").font(.system(size: 12)).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 6)
-                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 26)
+            } else {
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(downloads.items) { item in
+                            DownloadRow(item: item)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 8)
+                }
+                .frame(maxHeight: 340)
             }
-            .frame(maxHeight: 340)
             Divider()
             HStack {
                 Toggle("Sort into folders by type", isOn: $sortByType)
@@ -616,7 +626,7 @@ private struct DownloadRow: View {
                     }
                 case .finished:
                     // Says so when the file has been moved or deleted (Open used to do nothing).
-                    if let url = item.destination, !FileManager.default.fileExists(atPath: url.path) {
+                    if fileGone {
                         Text("Moved or deleted").font(.system(size: 11)).foregroundStyle(.secondary)
                     } else {
                         Text(sizeText).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -636,7 +646,7 @@ private struct DownloadRow: View {
                 RowButton(symbol: "xmark.circle.fill", help: "Stop") { Downloads.shared.cancel(item) }
             } else if item.state == .failed || item.state == .cancelled, Downloads.shared.canRetry(item) {
                 RowButton(symbol: "arrow.clockwise.circle.fill", help: "Try Again", tint: .accentColor) { Downloads.shared.resume(item) }
-            } else if item.state == .finished {
+            } else if item.state == .finished, !fileGone {   // (a file that's gone: the button did nothing)
                 Button { Downloads.shared.reveal(item) } label: {
                     Image(systemName: "magnifyingglass.circle.fill").foregroundStyle(.secondary)
                 }
@@ -660,14 +670,20 @@ private struct DownloadRow: View {
             return NSItemProvider(contentsOf: url) ?? NSItemProvider()
         }
         .contextMenu {
-            Button { Downloads.shared.open(item) } label: { Label("Open", systemImage: "arrow.up.forward.square") }.disabled(item.state != .finished)
-            Button { Downloads.shared.reveal(item) } label: { Label("Show in Finder", systemImage: "folder") }.disabled(item.state != .finished)
+            Button { Downloads.shared.open(item) } label: { Label("Open", systemImage: "arrow.up.forward.square") }.disabled(item.state != .finished || fileGone)
+            Button { Downloads.shared.reveal(item) } label: { Label("Show in Finder", systemImage: "folder") }.disabled(item.state != .finished || fileGone)
             Divider()
             Button { Downloads.shared.remove(item) } label: { Label("Remove from List", systemImage: "minus.circle") }
         }
     }
 
     private static let genericIcon = NSWorkspace.shared.icon(for: .data)
+
+    /// A finished download whose file has since been moved or deleted.
+    private var fileGone: Bool {
+        guard let url = item.destination else { return false }
+        return !FileManager.default.fileExists(atPath: url.path)
+    }
 
     private var icon: NSImage {
         if let url = item.destination, FileManager.default.fileExists(atPath: url.path) {
@@ -678,7 +694,11 @@ private struct DownloadRow: View {
 
     private var sizeText: String {
         let size = item.totalBytes > 0 ? ByteCountFormatter.string(fromByteCount: item.totalBytes, countStyle: .file) : ""
-        return [size, item.started.formatted(date: .omitted, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · ")
+        // The day too for older ones ("14:02" alone read as today's).
+        let when = Calendar.current.isDateInToday(item.started)
+            ? item.started.formatted(date: .omitted, time: .shortened)
+            : item.started.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        return [size, when].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

@@ -75,6 +75,9 @@ final class FindModel: ObservableObject {
         webView.callAsyncJavaScript(script, arguments: ["q": text], in: nil, in: .defaultClient) { [weak self] result in
             guard let self, self.query == text, case .success(let value) = result else { return }
             let total = (value as? Int) ?? (value as? NSNumber)?.intValue ?? 0
+            // The page found it, but not in text the count can read (inside a frame or a
+            // component): no count, rather than "No matches" over a highlighted match.
+            if total == 0 { self.matches = nil; self.current = 0; return }
             self.matches = total
             self.countedQuery = text
             self.countedPage = webView
@@ -102,7 +105,7 @@ struct FindBar: View {
                     .focused($focused)
                     .onSubmit { find.search(in: webView, backwards: NSEvent.modifierFlags.contains(.shift)) }
                 if let matches = find.matches {
-                    Text(matches == 0 ? "No matches" : "\(find.current) of \(matches)")
+                    Text(matches == 0 ? "No matches" : "\(find.current.formatted()) of \(matches.formatted())")
                         .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(matches == 0 ? Color.orange : .secondary)
                         .monospacedDigit()
@@ -116,9 +119,11 @@ struct FindBar: View {
 
             ControlGroup {
                 Button { find.search(in: webView, backwards: true) } label: { Image(systemName: "chevron.up") }
-                    .accessibilityLabel("Previous (⇧⌘G)")
+                    .accessibilityLabel("Previous Match")
+                    .help("Previous Match (⇧⌘G)")   // there was no tooltip
                 Button { find.search(in: webView) } label: { Image(systemName: "chevron.down") }
-                    .accessibilityLabel("Next (⌘G)")
+                    .accessibilityLabel("Next Match")
+                    .help("Next Match (⌘G)")
             }
             .controlSize(.small)
             .fixedSize()

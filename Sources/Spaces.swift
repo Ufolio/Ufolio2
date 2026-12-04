@@ -88,7 +88,10 @@ final class SpaceStore: ObservableObject {
     @discardableResult
     func addSpace(name: String, symbol: String, color: Int, profile: UUID? = nil) -> BrowserSpace? {
         guard spaces.count < Self.maxSpaces else { return nil }
-        let space = BrowserSpace(name: Self.clean(name, fallback: "Orbit \(spaces.count + 1)"), symbol: symbol, color: color, profile: profile)
+        // The first unused number (after removing one, "Orbit 3" could be made twice).
+        let names = Set(spaces.map(\.name))
+        let number = (spaces.count + 1...spaces.count + 50).first { !names.contains("Orbit \($0)") } ?? spaces.count + 1
+        let space = BrowserSpace(name: Self.clean(name, fallback: "Orbit \(number)"), symbol: symbol, color: color, profile: profile)
         spaces.append(space)
         save()
         return space
@@ -122,7 +125,9 @@ final class SpaceStore: ObservableObject {
     @discardableResult
     func addProfile(name: String, color: Int) -> HushProfile? {
         guard profiles.count < Self.maxProfiles else { return nil }
-        let profile = HushProfile(name: Self.clean(name, fallback: "Profile \(profiles.count + 1)"), color: color)
+        let taken = Set(profiles.map(\.name))
+        let number = (profiles.count + 1...profiles.count + 50).first { !taken.contains("Profile \($0)") } ?? profiles.count + 1
+        let profile = HushProfile(name: Self.clean(name, fallback: "Profile \(number)"), color: color)
         profiles.append(profile)
         save()
         return profile
@@ -275,8 +280,12 @@ struct SpaceEditor: View {
                             .frame(width: 26, height: 26)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(space.symbol == symbol ? SpacePalette.color(space.color).opacity(0.25) : Color.primary.opacity(0.05)))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // VoiceOver heard only "button" for each, with no sign of which was chosen.
+                    .accessibilityLabel(symbol.replacingOccurrences(of: ".fill", with: "").replacingOccurrences(of: ".", with: " "))
+                    .accessibilityAddTraits(space.symbol == symbol ? .isSelected : [])
                 }
             }
             HStack(spacing: 8) {
@@ -286,6 +295,8 @@ struct SpaceEditor: View {
                             .overlay(Circle().strokeBorder(Color.primary.opacity(space.color == index ? 0.7 : 0), lineWidth: 2).padding(-3))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Colour \(index + 1)")
+                    .accessibilityAddTraits(space.color == index ? .isSelected : [])
                 }
             }
             VStack(alignment: .leading, spacing: 4) {

@@ -604,10 +604,11 @@ private struct GeneralSettings: View {
                         TextField("", text: $homepage, prompt: Text("example.com"))
                             .textFieldStyle(.roundedBorder)
                             .frame(maxWidth: 260)
+                        // Never a Stealth window's page: that wrote what you visited in Stealth into Settings.
                         Button("Set to Current Page") {
-                            if let url = BrowserModel.frontmost?.selectedTab?.url { homepage = url.absoluteString }
+                            if let url = BrowserModel.frontmostNormal?.selectedTab?.url { homepage = url.absoluteString }
                         }
-                        .disabled(BrowserModel.frontmost?.selectedTab?.url == nil)
+                        .disabled(BrowserModel.frontmostNormal?.selectedTab?.url == nil)
                     }
                 }
             } header: { SectionTitle("Startup") }
@@ -690,7 +691,7 @@ private struct GeneralSettings: View {
             do {
                 let count = try BrowserImporter.importTopSites(from: source)
                 let marks = (try? BrowserImporter.importBookmarks(from: source)) ?? 0
-                message = "Imported \(count) pages and \(marks) bookmarks from \(source.name)."
+                message = "Imported \(counted(count, "page")) and \(counted(marks, "bookmark")) from \(source.name)."
             } catch {
                 message = error.localizedDescription
             }
@@ -722,12 +723,6 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.startFrequent) private var startFrequent = true
     @AppStorage(Prefs.startRecentlyClosed) private var startClosed = true
     @AppStorage(Prefs.startPrivacyReport) private var startPrivacy = true
-    @AppStorage(Prefs.startBulletin) private var startBulletin = true
-    @AppStorage(Prefs.startWeather) private var startWeather = true
-    @AppStorage(Prefs.startMarkets) private var startMarkets = true
-    @AppStorage(Prefs.startOtherMacs) private var startOtherMacs = true
-    @AppStorage(Prefs.startNotes) private var startNotes = true
-    @AppStorage(Prefs.startDownloads) private var startDownloads = true
     @AppStorage(Prefs.startShowAdult) private var startAdult = false
     @AppStorage(Prefs.showBookmarkBar) private var bookmarkBar = true
     @AppStorage(Prefs.tabPreviews) private var tabPreviews = true
@@ -796,33 +791,16 @@ struct AppearanceSettings: View {
 
             Section {
                 BackgroundPicker()
-                Toggle("Show Greeting", isOn: $greeting)
-                Toggle("Show Breaking News", isOn: $startBulletin)
-                Toggle("Show Weather", isOn: $startWeather)
-                Toggle("Show Markets", isOn: $startMarkets)
-                Toggle("Show Favourites", isOn: $startBookmarks)
-                Toggle("Show Notes", isOn: $startNotes)
-                Toggle("Show Tabs from Other Macs", isOn: $startOtherMacs)
-                Toggle("Show Suggestions", isOn: $startFrequent)
-                Toggle("Show Recent Downloads", isOn: $startDownloads)
+                Toggle("Show greeting", isOn: $greeting)
                 Toggle("Show Recently Closed Tabs", isOn: $startClosed)
+                Toggle("Show Favourites", isOn: $startBookmarks)
+                Toggle("Show Suggestions", isOn: $startFrequent)
                 Toggle("Show Privacy Report", isOn: $startPrivacy)
                 Toggle("Show adult sites in Recently Closed and Suggestions", isOn: $startAdult)
                 DescribedToggle(title: "Show News",
                                 detail: "Headlines from publishers you choose, fetched privately by Ufolio. Customise topics from the start page.",
                                 isOn: $startNews)
-                HStack {
-                    Spacer()
-                    Button("Reset Layout") {
-                        // Every card back in its usual place and at its usual size.
-                        UserDefaults.standard.removeObject(forKey: Prefs.startHubOrder)
-                        UserDefaults.standard.removeObject(forKey: Prefs.startHubSizes)
-                    }
-                    .help("Puts every card back in its usual place and size")
-                }
-            } header: { SectionTitle("Start page") } footer: {
-                Footnote("On the start page, drag cards into any order. Hover over a card to resize it, or click × to remove it.")
-            }
+            } header: { SectionTitle("Start page") }
 
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
@@ -1043,7 +1021,7 @@ private struct PrivacySettings: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cookies and website data")
-                        Text(siteCount.map { "Stored by \($0) website\($0 == 1 ? "" : "s")" } ?? "Checking…")
+                        Text(siteCount.map { $0 == 0 ? "No websites have stored anything" : "Stored by \(counted($0, "website"))" } ?? "Checking…")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -1466,7 +1444,7 @@ private struct FilterListRow: View {
     }
 
     private var detail: String {
-        var parts = ["\(list.ruleCount.formatted()) rules"]
+        var parts = [counted(list.ruleCount, "rule")]
         if list.skippedCount > 0 { parts.append("\(list.skippedCount.formatted()) skipped") }
         parts.append("updated \(list.updatedAt.formatted(.relative(presentation: .named)))")
         return parts.joined(separator: " · ")
@@ -1765,7 +1743,7 @@ private struct PasswordSettings: View {
 
     private var filtered: [SavedLogin] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()   // a stray space found nothing
-        return q.isEmpty ? logins : logins.filter { $0.host.contains(q) || $0.account.lowercased().contains(q) }
+        return q.isEmpty ? logins : logins.filter { $0.host.lowercased().contains(q) || $0.account.lowercased().contains(q) }
     }
 
     @State private var importMessage: String?
@@ -1816,7 +1794,7 @@ private struct PasswordSettings: View {
                             let moved = Vault.moveFromKeychain()
                             DispatchQueue.main.async {
                                 moving = false
-                                moveMessage = moved > 0 ? "Moved \(moved) item\(moved == 1 ? "" : "s")." : "Nothing to move."
+                                moveMessage = moved > 0 ? "Moved \(counted(moved, "item"))." : "Nothing to move."
                                 cardList = CardVault.list()
                                 if unlocked { logins = PasswordVault.logins() }
                             }

@@ -587,8 +587,8 @@ final class ContentBlocker: ObservableObject {
                 self.saveLists()
                 self.refresh()
             }
-            var message = "\(existing == nil ? "Added" : "Updated") “\(finished.name)” — \(output.ruleCount.formatted()) rules"
-            if output.skipped > 0 { message += " (\(output.skipped.formatted()) advanced rules skipped)" }
+            var message = "\(existing == nil ? "Added" : "Updated") “\(finished.name)” — \(counted(output.ruleCount, "rule"))"
+            if output.skipped > 0 { message += " (\(counted(output.skipped, "advanced rule")) skipped)" }
             await report(message, error: false)
         } catch {
             await report(error.localizedDescription, error: true)

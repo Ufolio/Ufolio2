@@ -77,6 +77,7 @@ struct LibrarySidebar: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 TextField("Search \(section.title.lowercased())", text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
+                    .onExitCommand { query = "" }   // Esc clears the search
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                         .buttonStyle(.plain)
@@ -173,7 +174,13 @@ private struct BookmarksList: View {
             TextField(editing.field == .title ? "Name" : "Address", text: $draft)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit {
-                    if editing.field == .title { store.rename(bookmark, to: draft) } else { store.setAddress(bookmark, draft) }
+                    // Something that isn't a web address (or an empty name) keeps the box open with
+                    // a beep: it used to close as if saved, leaving the old one unchanged.
+                    let ok = editing.field == .title
+                        ? !draft.trimmingCharacters(in: .whitespaces).isEmpty
+                        : store.setAddress(bookmark, draft)
+                    guard ok else { NSSound.beep(); return }
+                    if editing.field == .title { store.rename(bookmark, to: draft) }
                     self.editing = nil
                 }
                 .onExitCommand { self.editing = nil }

@@ -137,13 +137,16 @@ final class BookmarkStore: ObservableObject {
         save()
     }
 
-    func setAddress(_ bookmark: Bookmark, _ text: String) {
+    /// False if that isn't a web address (nothing is changed).
+    @discardableResult
+    func setAddress(_ bookmark: Bookmark, _ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let i = items.firstIndex(where: { $0.id == bookmark.id }),
               let url = URL(string: trimmed.contains("://") ? trimmed : "https://" + trimmed),
-              ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return }
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return false }
         items[i].url = url
         save()
+        return true
     }
 
     func renameFolder(_ old: String, to new: String) {
@@ -287,7 +290,7 @@ final class BookmarkStore: ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url,
               let text = (try? String(contentsOf: url, encoding: .utf8)) ?? (try? String(contentsOf: url, encoding: .isoLatin1)) else { return nil }
         let added = importHTML(text)
-        return added == 0 ? "No new bookmarks in that file." : "Added \(added) bookmark\(added == 1 ? "" : "s")."
+        return added == 0 ? "No new bookmarks in that file." : "Added \(counted(added, "bookmark"))."
     }
 
     /// Drag to reorder (the sidebar).
@@ -483,8 +486,12 @@ private struct BookmarkChip: View {
             }
             Divider()
             Button { newTitle = bookmark.title; renaming = true } label: { Label("Rename…", systemImage: "pencil") }
+            // Greyed out at either end of the bar (they did nothing there).
+            let row = model.bookmarks.items.filter { $0.folder == bookmark.folder }
             Button { model.bookmarks.move(bookmark, by: -1) } label: { Label("Move Left", systemImage: "arrow.left") }
+                .disabled(row.first?.id == bookmark.id)
             Button { model.bookmarks.move(bookmark, by: 1) } label: { Label("Move Right", systemImage: "arrow.right") }
+                .disabled(row.last?.id == bookmark.id)
             Divider()
             Button { model.bookmarks.remove(bookmark) } label: { Label("Remove", systemImage: "trash") }
         }
@@ -496,13 +503,15 @@ private struct BookmarkChip: View {
                     .onSubmit { commitRename() }
                 Button("Save") { commitRename() }
                     .keyboardShortcut(.defaultAction)
+                    // An empty name was refused without a word, closing the box as if it had saved.
+                    .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(12)
         }
-        .animation(.snappy(duration: 0.16), value: hovering)
     }
 
     private func commitRename() {
+        guard !newTitle.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         model.bookmarks.rename(bookmark, to: newTitle)
         renaming = false
     }

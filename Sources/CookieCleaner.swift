@@ -100,6 +100,8 @@ enum CookieCleaner {
             DispatchQueue.main.async {
                 var cleaned: Set<String> = []
                 var remaining = stores.count
+                // Nothing to look through: finish now (Clean Now's spinner waited for good).
+                if stores.isEmpty { UserDefaults.standard.set([String](), forKey: cleanedKey); completion?(); return }
                 for store in stores {
                     store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
                         // A site opened while the vault or WebKit lookup ran must keep its cookies.
@@ -183,7 +185,7 @@ struct CookieCleanerSection: View {
     private var summary: String {
         guard let last = CookieCleaner.lastRun else { return "Not run yet." }
         let when = last.formatted(date: .abbreviated, time: .shortened)
-        return cleaned.isEmpty ? "Last checked \(when): nothing to clean." : "Last cleaned \(when): \(cleaned.count) site\(cleaned.count == 1 ? "" : "s")."
+        return cleaned.isEmpty ? "Last checked \(when): nothing to clean." : "Last cleaned \(when): \(counted(cleaned.count, "site"))."
     }
 
     private func addSite() {
@@ -191,7 +193,7 @@ struct CookieCleanerSection: View {
         let host = URL(string: text.contains("://") ? text : "https://" + text)?.host ?? text
         // A real site name only (it accepted anything, so a typo like "examplecom" was kept as a
         // site that matches nothing).
-        guard !host.isEmpty, host.contains("."), !host.contains(" ") else { return }
+        guard !host.isEmpty, host.contains("."), !host.contains(" ") else { NSSound.beep(); return }   // (did nothing, silently)
         kept = Array(Set(kept + [Domains.site(host)])).sorted()
         CookieCleaner.kept = kept
         newSite = ""

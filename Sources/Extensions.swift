@@ -135,7 +135,7 @@ final class ExtensionStore: ObservableObject {
             var components = URLComponents(string: "https://clients2.google.com/service/update2/crx")!
             components.queryItems = [
                 .init(name: "response", value: "redirect"),
-                .init(name: "prodversion", value: "131.0"),
+                .init(name: "prodversion", value: "143.0"),   // 131 turned away extensions that need a newer Chrome
                 .init(name: "acceptformat", value: "crx2,crx3"),
                 .init(name: "x", value: "id=\(id)&uc"),
             ]
@@ -160,6 +160,7 @@ final class ExtensionStore: ObservableObject {
         guard #available(macOS 15.4, *) else { report("Extensions need macOS 15.4 or later.", error: true); return }
         guard let bundle = Bundle(url: info.appexURL) else { report("Couldn’t open \(info.appName)’s extension.", error: true); return }
         isWorking = true
+        status = "Adding…"   // the last install's message stayed up while this one ran
         statusIsError = false
         do {
             let ext = try await WKWebExtension(appExtensionBundle: bundle)
@@ -168,13 +169,21 @@ final class ExtensionStore: ObservableObject {
                 report("“\(name)” wasn’t added.", error: false)
                 return
             }
-            let record = InstalledExtension(id: "safari-" + info.bundleID, name: name,
+            var record = InstalledExtension(id: "safari-" + info.bundleID, name: name,
                                             version: ext.displayVersion ?? ext.version ?? "",
                                             source: "safari:" + info.appexURL.path)
-            installed.removeAll { $0.id == record.id }
-            installed.append(record)
+            // Added again: it keeps its place and its on/off choice (as other extensions do), rather
+            // than coming back switched on, at the end.
+            if let previous = installed.firstIndex(where: { $0.id == record.id }) {
+                record.enabled = installed[previous].enabled
+                installed[previous] = record
+            } else {
+                installed.append(record)
+            }
             save()
-            await ExtensionManager.shared.load(record)
+            // A newer copy replaces the running one; one switched off stays off.
+            ExtensionManager.shared.unload(record.id)
+            if record.enabled { await ExtensionManager.shared.load(record) }
             report("Added “\(name)” from \(info.appName).", error: false)
         } catch {
             report("Ufolio couldn’t load this Safari extension: \(error.localizedDescription)", error: true)
@@ -186,6 +195,7 @@ final class ExtensionStore: ObservableObject {
     func install(fromFolder url: URL) async {
         guard !isWorking else { return }
         isWorking = true
+        status = "Adding…"
         statusIsError = false
         let staging = FileManager.default.temporaryDirectory.appendingPathComponent("hush-ext-\(UUID().uuidString)")
         do {

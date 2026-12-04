@@ -464,8 +464,8 @@ struct SetupGuide: View {
                 .frame(height: 170)
             if sync.isOn {
                 VStack(alignment: .leading, spacing: 14) {
-                    SummaryRow(symbol: "book.fill", text: "\(BookmarkStore.shared.items.count) bookmarks in sync").staggered(0)
-                    SummaryRow(symbol: "clock.fill", text: "\(HistoryStore.shared.entries.count) pages of history in sync").staggered(1)
+                    SummaryRow(symbol: "book.fill", text: "\(counted(BookmarkStore.shared.items.count, "bookmark")) in sync").staggered(0)
+                    SummaryRow(symbol: "clock.fill", text: "\(counted(HistoryStore.shared.entries.count, "page")) of history in sync").staggered(1)
                     SummaryRow(symbol: "laptopcomputer", text: sync.status == .syncing ? "Syncing for the first time…"
                                : "\(max(sync.devices.count, 1)) Mac\(sync.devices.count > 1 ? "s" : "") in sync").staggered(2)
                 }
@@ -497,7 +497,7 @@ struct SetupGuide: View {
                 do {
                     let pages = try BrowserImporter.importTopSites(from: source)
                     let marks = (try? BrowserImporter.importBookmarks(from: source)) ?? 0
-                    message = "Brought over \(marks) bookmarks and \(pages) favourite sites from \(source.name)"
+                    message = "Brought over \(counted(marks, "bookmark")) and \(counted(pages, "favourite site")) from \(source.name)"
                     DispatchQueue.main.async { imported = source.name }
                 } catch {
                     message = error.localizedDescription
@@ -915,9 +915,12 @@ struct SyncToggleCard: View {
 struct SyncBeam: View {
     var active = true
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
+    /// Still while its window is behind others: it drew 30 times a second for as long as the
+    /// Sync window stayed open anywhere.
+    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !active || reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !active || reduceMotion || activeState == .inactive)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             ZStack {
                 Path { p in

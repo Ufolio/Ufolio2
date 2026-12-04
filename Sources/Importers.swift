@@ -185,7 +185,7 @@ enum PasswordImporter {
                 do {
                     let r = try importCSV(file)
                     // "Imported 1 new and updated 0 passwords": every count, wanted or not, in one sentence.
-                    func count(_ n: Int, _ what: String) -> String { "\(n) \(what)\(n == 1 ? "" : "s")" }
+                    func count(_ n: Int, _ what: String) -> String { counted(n, what) }
                     var parts: [String] = []
                     if r.added > 0 { parts.append("imported \(count(r.added, "new password"))") }
                     if r.updated > 0 { parts.append("updated \(count(r.updated, "password"))") }

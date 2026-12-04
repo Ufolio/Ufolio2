@@ -243,6 +243,7 @@ private struct ChromeTab: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(tab.isMuted ? "Unmute Tab" : "Mute Tab")
             }
             if showsClose {
                 Button { model.close(tab) } label: {
@@ -341,12 +342,15 @@ struct TabMenuItems: View {
             // Pinned tabs stay, as in Safari and Chrome.
             for other in model.visibleTabs where other !== tab && !other.isPinned { model.close(other) }
         } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
+        // Greyed out when there's nothing for them to close (they used to do nothing, silently).
+        .disabled(!model.visibleTabs.contains { $0 !== tab && !$0.isPinned })
         Button {
             let mine = model.visibleTabs
             if let i = mine.firstIndex(where: { $0 === tab }) {
                 for other in mine.suffix(from: i + 1) where !other.isPinned { model.close(other) }
             }
         } label: { Label(vertical ? "Close Tabs Below" : "Close Tabs to the Right", systemImage: vertical ? "arrow.down.to.line" : "arrow.right.to.line") }
+        .disabled(!(model.visibleTabs.firstIndex { $0 === tab }.map { i in model.visibleTabs.suffix(from: i + 1).contains { !$0.isPinned } } ?? false))
         }
 }
 
@@ -401,6 +405,7 @@ private struct NewTabButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help("New Tab (⌘T)")
+        .accessibilityLabel("New Tab")
     }
 }
 

@@ -400,7 +400,8 @@ private struct CommandPalette: View {
                     .onKeyPress(.upArrow) { palette.move(-1); return .handled }
                     .onKeyPress(.downArrow) { palette.move(1); return .handled }
                     .onKeyPress(.escape) { model.paletteOpen = false; return .handled }
-                    .onKeyPress(.tab) { palette.move(1); return .handled }
+                    // ⇧Tab goes back up (it went down, as Tab does).
+                    .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { press in palette.move(press.modifiers.contains(.shift) || press.key.character == "\u{19}" ? -1 : 1); return .handled }
                 Text("esc").font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 6).padding(.vertical, 2)
@@ -435,7 +436,10 @@ private struct CommandPalette: View {
         .frame(width: 600)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
-        .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
+        // From a plain shape behind: on the palette itself, every keystroke's new results were
+        // drawn off-screen first to work out the shadow.
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.25), radius: 30, y: 12))
         .onAppear {
             FeatureUsage.mark(.palette)
             palette.attach(model, openWindow: openWindow)

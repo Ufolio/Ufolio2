@@ -94,11 +94,13 @@ struct PiPAddressButton: View {
     init(tab: BrowserTab) { self.tab = tab }
 
     var body: some View {
+        // Shows which way it goes: the video already floating comes back with it.
+        let floating = WebKitExtras.isPictureInPictureActive(tab.webView)
         Button {
             WebKitExtras.togglePictureInPicture(tab.webView)
             tab.autoPictureInPicture = false   // you chose: it isn't brought back automatically
         } label: {
-            Image(systemName: "pip.enter")
+            Image(systemName: floating ? "pip.exit" : "pip.enter")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(hovering ? Color.accentColor : Color.secondary)
                 .frame(width: 18, height: 18)
@@ -106,7 +108,7 @@ struct PiPAddressButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Picture in Picture (⌥⌘P)")
-        .accessibilityLabel("Picture in Picture")
+        .help(floating ? "Exit Picture in Picture (⌥⌘P)" : "Picture in Picture (⌥⌘P)")
+        .accessibilityLabel(floating ? "Exit Picture in Picture" : "Picture in Picture")
     }
 }

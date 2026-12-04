@@ -52,16 +52,6 @@ enum Prefs {
     static let startFrequent = "startShowFrequent"
     static let startRecentlyClosed = "startShowRecentlyClosed"
     static let startPrivacyReport = "startShowPrivacyReport"
-    /// The start page hub's own cards: breaking news, weather and markets, and the order of every card.
-    static let startBulletin = "startShowBulletin"
-    static let startWeather = "startShowWeather"
-    static let startMarkets = "startShowMarkets"
-    static let startHubOrder = "startHubOrder"
-    static let startHubSizes = "startHubSizes"
-    static let startOtherMacs = "startShowOtherMacs"
-    static let startNotes = "startShowNotes"
-    static let startDownloads = "startShowDownloads"
-    static let startWallpaper = "startWallpaper"   // (retired: macOS wallpapers)
     static let startAlien = "startAlien"
     static let startPhoto = "startPhoto"
     static let startShowAdult = "startShowAdult"
@@ -159,19 +149,13 @@ enum Prefs {
         torrentPreview: true,
         torrentSiteMode: true,
         torrentFakeWarnings: true,
-        startBackground: StartBackground.frosted.rawValue,   // frosted glass until you choose a picture in Settings
+        startBackground: StartBackground.alien.rawValue,   // Ufolio's own alien wallpapers
         startAlien: "cosmic-cliffs",   // Webb's Cosmic Cliffs (NASA wallpapers are pushed from GitHub)
         startGreeting: true,
         startBookmarks: true,
         startFrequent: true,
         startRecentlyClosed: true,
         startPrivacyReport: true,
-        startBulletin: true,
-        startWeather: true,
-        startMarkets: true,
-        startOtherMacs: true,
-        startNotes: true,
-        startDownloads: true,
         defaultZoom: 1.0,
         searchEngine: SearchEngine.google.rawValue,
         searchSuggestions: true,
@@ -543,7 +527,13 @@ enum RemovedFeatures {
         // Galaxy ranks, the saucer pet and the planet of the week (removed in 0.52): their
         // settings, and the count of the days you browsed.
         // And the start page's solid-colour option: it's always frosted now.
-        for key in ["galaxyDayCount", "galaxySeeded", "galaxyLastDay", "saucerPet", "planetOfWeek", "startTranslucent"] where d.object(forKey: key) != nil {
+        for key in ["galaxyDayCount", "galaxySeeded", "galaxyLastDay", "saucerPet", "planetOfWeek", "startTranslucent",
+                    // The macOS wallpaper choice and the Shelf (both retired).
+                    "startWallpaper", "shelfEnabled",
+                    // The start page hub (0.58.0-beta.3), back to the earlier start page. (Notes'
+                    // text is kept: it's something you wrote.)
+                    "startShowBulletin", "startShowWeather", "startShowMarkets", "startHubOrder", "startHubSizes",
+                    "startShowOtherMacs", "startShowNotes", "startShowDownloads", "startBulletinScope"] where d.object(forKey: key) != nil {
             d.removeObject(forKey: key)
         }
         // Ask Hush (0.25.0): its model list, and any API keys it kept in the keychain.
@@ -553,4 +543,9 @@ enum RemovedFeatures {
         SecItemDelete([kSecClass as String: kSecClassGenericPassword,
                        kSecAttrService as String: "Hush Browser AI"] as CFDictionary)
     }
+}
+
+/// "1 bookmark", "3 bookmarks", "1,204 pages": a number and the right form of its noun.
+func counted(_ n: Int, _ one: String, _ many: String? = nil) -> String {
+    "\(n.formatted()) \(n == 1 ? one : many ?? one + "s")"
 }

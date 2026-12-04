@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.58.0-beta.4
+
+**Changes**
+- The start page is back to how it was before Beta 3: greeting, recently closed tabs, favourites, suggestions, the privacy report and News. The hub, with its cards, has been removed. Anything you wrote in Notes is kept.
+- Ufolio tells websites it's Safari 26.1, so sites treat it as an up-to-date browser.
+- Adding extensions from the Chrome Web Store works with extensions that need a newer version of Chrome.
+
+**Smoother**
+- The address bar, Command Palette, link previews, compact mode and Reader no longer redraw their shadows every frame.
+- The Sync and Force Field animations stop when their window isn't in front.
+- The History window no longer redraws for every page you visit, and Reader works out the reading time once.
+- Adding a news feed no longer pauses the window while it's checked.
+
+**Fixes**
+- Counts are spelt properly everywhere ("1 rule", "1 tracker", "1 site") and large numbers have commas ("1,234 bookmarks").
+- Find on Page no longer says "No matches" when there is a match, and its arrows have tooltips.
+- Cookie cleaner: Clean Now could spin forever. A site that isn't a real address now beeps instead of doing nothing.
+- The Picture in Picture button says "Exit Picture in Picture" while a video is floating.
+- The AirDrop button shows the AirDrop icon, not AirPlay's.
+- Downloads: an empty list says "No downloads", older downloads show their date, and Open and Show in Finder are greyed out once a file has been moved or deleted.
+- New Orbits and profiles get names that aren't already taken.
+- Re-adding a Safari extension keeps its place and its on/off setting, and runs the new copy.
+- Close Other Tabs and Close Tabs to the Right are greyed out when there's nothing to close.
+- Bookmarks bar: Move Left and Move Right are greyed out at the ends, and an empty name can't be saved.
+- Sidebar bookmarks: an address that isn't a website now beeps instead of seeming to save.
+- Esc clears the sidebar and History searches, and History has a clear button.
+- Zooming in and out returns exactly to the size you started at, and the zoom buttons grey out at their limits.
+- ⌥Return or ⌃Return in the address bar opens the address instead of adding a line break.
+- ⇧Tab moves back up the Command Palette.
+- Set to Current Page (homepage) never uses a Stealth window's page.
+- Reader's text size buttons grey out at their smallest and largest.
+- The invisible × in History can no longer delete an entry by accident.
+- Force Field's company filter says when nothing matches, and the filter box no longer disappears while still filtering.
+- Ufolio Sync's "Up to date" is readable in Light mode.
+- Password search ignores capital letters in site names.
+- Settings › Website data says when no websites have stored anything.
+- Better VoiceOver labels for tabs, toolbar buttons, pinned tabs, zoom and the Orbit icon and colour pickers.
+
 ## 0.58.0-beta.3
 
 **A new start page**

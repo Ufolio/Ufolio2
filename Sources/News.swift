@@ -133,7 +133,7 @@ final class NewsStore: ObservableObject {
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
         config.timeoutIntervalForRequest = 15
-        config.httpAdditionalHeaders = ["User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"]
+        config.httpAdditionalHeaders = ["User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15"]
         return URLSession(configuration: config)
     }()
 
@@ -174,7 +174,6 @@ final class NewsStore: ObservableObject {
     private var lastAttempt = Date.distantPast
 
     func refreshIfNeeded() {
-        // Only for the full feed: the breaking-news card fetches its own few feeds.
         guard Prefs.bool(Prefs.startNews) else { return }
         if let lastUpdated, Date().timeIntervalSince(lastUpdated) < 15 * 60, !articles.isEmpty { return }
         if Date().timeIntervalSince(lastAttempt) < 180 { return }
@@ -273,10 +272,16 @@ final class NewsStore: ObservableObject {
               (response as? HTTPURLResponse)?.statusCode == 200 else { return "Ufolio couldn’t reach that feed." }
         // The same limit as the regular refresh (a huge "feed" would be read in on the main thread).
         guard data.count < 6_000_000 else { return "That feed is too large." }
-        let title = FeedParser.title(of: data) ?? host.strippingWWW
+        // Read away from the main thread: a big feed paused the whole window while it was checked.
+        let found = await Task.detached(priority: .userInitiated) { () -> (String?, Bool) in
+            let title = FeedParser.title(of: data)
+            let probe = NewsSource(name: "", feed: url, site: url, channel: .top, custom: true)
+            return (title, !FeedParser.parse(data, source: probe).isEmpty)
+        }.value
+        let title = found.0 ?? host.strippingWWW
         var source = NewsSource(name: String(title.prefix(60)), feed: url, site: URL(string: "https://\(host)") ?? url, channel: .top, custom: true)
         source.custom = true
-        guard !FeedParser.parse(data, source: source).isEmpty else {
+        guard found.1 else {
             return "That address isn’t an RSS or Atom news feed."
         }
         customSources.append(source)

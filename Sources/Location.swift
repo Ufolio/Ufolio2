@@ -147,9 +147,6 @@ final class LocalWeather: ObservableObject {
     @Published private(set) var temperature: Int?
     @Published private(set) var symbol = "cloud.sun"
     @Published private(set) var summary = ""
-    /// Today's highest and lowest (for the start page's weather card).
-    @Published private(set) var high: Int?
-    @Published private(set) var low: Int?
     @Published private(set) var problem: String?
 
     private static let placeKey = "startPagePlace"
@@ -211,8 +208,8 @@ final class LocalWeather: ObservableObject {
             UserDefaults.standard.set(data, forKey: Self.placeKey)
         }
         place = newPlace
-        // The old town's summary and highs and lows went on showing until the new one's came.
-        temperature = nil; summary = ""; high = nil; low = nil; problem = nil
+        // The old town's weather went on showing until the new one's came.
+        temperature = nil; summary = ""; problem = nil
         lastUpdate = nil
         // A look-up for the old place still under way used to stop this one starting (the new
         // place then showed no weather for minutes). Its answer is thrown away when it comes.
@@ -223,7 +220,7 @@ final class LocalWeather: ObservableObject {
     func clear() {
         UserDefaults.standard.removeObject(forKey: Self.placeKey)
         place = nil
-        temperature = nil; summary = ""; high = nil; low = nil
+        temperature = nil; summary = ""
         problem = nil
         lastUpdate = nil
     }
@@ -257,9 +254,6 @@ final class LocalWeather: ObservableObject {
             .init(name: "latitude", value: String(format: "%.2f", place.latitude)),
             .init(name: "longitude", value: String(format: "%.2f", place.longitude)),
             .init(name: "current", value: "temperature_2m,weather_code,is_day"),
-            .init(name: "daily", value: "temperature_2m_max,temperature_2m_min"),
-            .init(name: "forecast_days", value: "1"),
-            .init(name: "timezone", value: "auto"),
             .init(name: "temperature_unit", value: fahrenheit ? "fahrenheit" : "celsius"),
         ]
         var request = URLRequest(url: components.url!, timeoutInterval: 15)
@@ -276,19 +270,11 @@ final class LocalWeather: ObservableObject {
         let code = current["weather_code"] as? Int ?? 0
         let isDay = (current["is_day"] as? Int ?? 1) == 1
         let (symbol, summary) = Self.describe(code, isDay: isDay)
-        let daily = json["daily"] as? [String: Any]
-        func today(_ key: String) -> Int? {
-            guard let value = (daily?[key] as? [Any])?.first as? Double, value.isFinite, abs(value) < 200 else { return nil }
-            return Int(value.rounded())
-        }
-        let high = today("temperature_2m_max"), low = today("temperature_2m_min")
         await MainActor.run {
             guard self.place == place else { return }   // changed while loading
             self.temperature = Int(temp.rounded())
             self.symbol = symbol
             self.summary = summary
-            self.high = high
-            self.low = low
             self.problem = nil
             self.lastUpdate = Date()
         }

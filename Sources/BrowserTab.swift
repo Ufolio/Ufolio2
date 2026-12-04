@@ -241,7 +241,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         // Private windows keep cookies and site data in memory only, apart from everything else.
         config.websiteDataStore = store ?? .default()
         config.userContentController = WKUserContentController()
-        config.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15"
+        config.applicationNameForUserAgent = "Version/26.1 Safari/605.1.15"   // current Safari: some sites turn older versions away
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.isFraudulentWebsiteWarningEnabled = Prefs.bool(Prefs.fraudWarning)
         config.preferences.javaScriptCanOpenWindowsAutomatically = !Prefs.bool(Prefs.blockPopups)
@@ -857,7 +857,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     }
 
     func zoom(by delta: CGFloat) {
-        webView.pageZoom = min(3, max(0.3, webView.pageZoom + delta))
+        // Kept to whole steps: adding 0.1 again and again drifted (1.2000000002), so zooming back
+        // out by as many steps never quite returned to the size you started at.
+        webView.pageZoom = min(3, max(0.3, ((webView.pageZoom + delta) * 20).rounded() / 20))
     }
 
     func resetZoom() {

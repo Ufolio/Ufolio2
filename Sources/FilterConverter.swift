@@ -41,8 +41,9 @@ enum FilterConverter {
         var errorDescription: String? {
             switch self {
             case .noUsableRules(let skipped):
-                return skipped > 0
+                return skipped > 1
                     ? "None of the \(skipped.formatted()) rules in this list can run in WebKit."
+                    : skipped == 1 ? "The one rule in this list can’t run in WebKit."
                     : "This doesn’t look like a filter list — no rules were found."
             case .badJSON:
                 return "This JSON file isn’t a valid Safari content-blocker list."

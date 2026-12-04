@@ -119,12 +119,14 @@ struct AddressBar: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(isEditing ? Color(nsColor: .textBackgroundColor)
                       : Color.primary.opacity(hovering ? 0.08 : 0.055))
+                // On the field's shape, not the field: around the text being typed, the whole bar
+                // was drawn off-screen again for every letter.
+                .shadow(color: .black.opacity(isEditing ? 0.08 : 0), radius: 6, y: 2)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .strokeBorder(Color.accentColor.opacity(isEditing ? 0.55 : 0), lineWidth: 1.5)
         )
-        .shadow(color: .black.opacity(isEditing ? 0.08 : 0), radius: 6, y: 2)
         .onHover { inside in
             hovering = inside
             if !isEditing { text = display(model.selectedTab?.url, hovering: inside) }
@@ -242,7 +244,9 @@ struct AddressTextField: NSViewRepresentable {
                 parent.onMove(-1); return true
             case #selector(NSResponder.moveDown(_:)):
                 parent.onMove(1); return true
-            case #selector(NSResponder.insertNewline(_:)):
+            // ⌥Return and ⌃Return go too: they put a line break into the address instead.
+            case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
+                 #selector(NSResponder.insertLineBreak(_:)):
                 parent.onSubmit()
                 return true
             case #selector(NSResponder.cancelOperation(_:)):

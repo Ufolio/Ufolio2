@@ -38,7 +38,9 @@ struct HistoryWindowView: View {
 }
 
 private struct HistoryWindowContent: View {
-    @ObservedObject var history: HistoryStore
+    /// Not observed: the list is worked out again (throttled, away from the main thread) when
+    /// history changes; watching it redrew the whole window for every page visited meanwhile.
+    let history: HistoryStore
     @State private var query = ""
     /// The pages shown, grouped by day: worked out away from the main thread after a pause in
     /// typing, and again (at most twice a second) when history changes. It used to sort all of
@@ -64,6 +66,13 @@ private struct HistoryWindowContent: View {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search history", text: $query).textFieldStyle(.plain)
+                        .onExitCommand { query = "" }   // Esc clears the search
+                    // A way to clear the search (the sidebar's search had one; this didn't).
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear Search")
+                    }
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 30)
@@ -133,6 +142,7 @@ private struct HistoryRow: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .opacity(hovering ? 1 : 0)
+                .allowsHitTesting(hovering)   // the hidden × could remove a page by accident
                 .accessibilityLabel("Remove from History")
         }
         .contentShape(Rectangle())

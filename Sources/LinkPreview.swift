@@ -45,7 +45,11 @@ private struct LinkPreviewCard: View {
                 .frame(width: max(320, geo.size.width * 0.86), height: max(240, geo.size.height * 0.9))
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
-                .shadow(color: .black.opacity(0.28), radius: 30, y: 12)
+                // The shadow comes from a plain shape behind the card: on the card itself, the
+                // whole live page inside was drawn off-screen again on every frame you scrolled.
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor))
+                    .shadow(color: .black.opacity(0.28), radius: 30, y: 12))
             }
         }
         .onAppear {

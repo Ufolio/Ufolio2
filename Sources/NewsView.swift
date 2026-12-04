@@ -10,7 +10,6 @@ struct NewsSection: View {
     @AppStorage("news.introDismissed") private var introDismissed = false
     @State private var channel: NewsChannel?
     @State private var limit = 25
-    @Environment(\.inHubCard) private var inHubCard
 
     var body: some View {
         if newsOn {
@@ -82,12 +81,9 @@ struct NewsSection: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            // In a hub card the card's own title says "News" already: only when it was updated.
-            if !inHubCard {
-                IconTile(symbol: "newspaper.fill", colors: [Color(red: 0.62, green: 0.49, blue: 1.0), Color(red: 0.38, green: 0.26, blue: 0.86)], size: 34)
-            }
+            IconTile(symbol: "newspaper.fill", colors: [Color(red: 0.62, green: 0.49, blue: 1.0), Color(red: 0.38, green: 0.26, blue: 0.86)], size: 34)
             VStack(alignment: .leading, spacing: 1) {
-                if !inHubCard { Text("News").font(.system(size: 21, weight: .bold)) }
+                Text("News").font(.system(size: 21, weight: .bold))
                 Text(updatedLine).font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             Spacer()

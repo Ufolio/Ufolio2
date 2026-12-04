@@ -139,7 +139,7 @@ enum TorrentTools {
         let app = chosenApp
         var lines: [String] = []
         if let size = magnet.size { lines.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
-        if let count = magnet.fileCount { lines.append("\(count) file\(count == 1 ? "" : "s")") }
+        if let count = magnet.fileCount { lines.append(counted(count, "file")) }
         if magnet.trackers > 0 { lines.append("\(magnet.trackers) tracker\(magnet.trackers == 1 ? "" : "s")") }
         var message = lines.joined(separator: " · ")
         if magnet.size == nil || magnet.fileCount == nil {
@@ -457,7 +457,7 @@ enum TorrentPreview {
             badge: risky ? "exclamationmark.triangle.fill" : "checkmark.shield.fill",
             theme: risky ? .danger : .hush, motion: risky ? .pulse : .orbit,
             title: contents.name,
-            message: "\(contents.fileCount) file\(contents.fileCount == 1 ? "" : "s") · \(size)" + (app == nil ? "\nNo torrent app is installed to open it." : ""),
+            message: "\(counted(contents.fileCount, "file")) · \(size)" + (app == nil ? "\nNo torrent app is installed to open it." : ""),
             detail: AnyView(TorrentFileList(contents: contents)),
             width: 420,
             choices: choices,
@@ -497,7 +497,7 @@ private struct TorrentFileList: View {
                         }
                     }
                     if contents.fileCount > 500 {
-                        Text("and \(contents.fileCount - 500) more").font(.system(size: 11)).foregroundStyle(.tertiary)
+                        Text("and \((contents.fileCount - 500).formatted()) more").font(.system(size: 11)).foregroundStyle(.tertiary)
                     }
                 }
                 .padding(8)

@@ -16,10 +16,16 @@ struct ReaderArticle: Equatable {
     let byline: String
     let site: String
     let blocks: [Block]
+    /// Reading time, worked out once (it split the whole article into words on every redraw).
+    let minutes: Int
 
-    var minutes: Int {
+    init(title: String, byline: String, site: String, blocks: [Block]) {
+        self.title = title
+        self.byline = byline
+        self.site = site
+        self.blocks = blocks
         let words = blocks.reduce(0) { $0 + $1.text.split(separator: " ").count }
-        return max(1, Int((Double(words) / 230).rounded()))
+        minutes = max(1, Int((Double(words) / 230).rounded()))
     }
 }
 
@@ -192,7 +198,9 @@ struct ReaderView: View {
     private var controls: some View {
         HStack(spacing: 4) {
             Button { size = max(14, size - 1) } label: { Image(systemName: "textformat.size.smaller") }.accessibilityLabel("Smaller text")
+                .disabled(size <= 14)   // at the smallest already: it looked as though it did nothing
             Button { size = min(30, size + 1) } label: { Image(systemName: "textformat.size.larger") }.accessibilityLabel("Larger text")
+                .disabled(size >= 30)
             Divider().frame(height: 16)
             Button { serif.toggle() } label: { Text(serif ? "Aa" : "Aa").font(.system(size: 13, design: serif ? .serif : .default)) }
                 .accessibilityLabel(serif ? "Use a sans-serif font" : "Use a serif font")
@@ -215,7 +223,7 @@ struct ReaderView: View {
         .padding(.vertical, 7)
         .background(Capsule().fill(.regularMaterial))
         .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+        .background(Capsule().fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.12), radius: 10, y: 3))
         .padding(.top, 12)
     }
 }

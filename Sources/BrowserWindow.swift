@@ -337,9 +337,11 @@ struct BrowserWindow: View {
         .overlay(alignment: .top) {
             if compact {
                 CompactReveal(edge: .top, revealed: $revealTop, keepOpen: { editingAddress || CompactMode.chromeInUse(model.window) }) {
+                    // The shadow belongs to the glass behind, not to every tab and button on it
+                    // (which made each frame of the slide-in draw the toolbar off-screen first).
                     topChrome
                         .background(windowGlass)
-                        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+                        .background(Rectangle().fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.18), radius: 14, y: 5))
                 }
             }
         }
@@ -398,7 +400,7 @@ struct BrowserWindow: View {
                 CompactReveal(edge: .leading, revealed: $revealSide, keepOpen: { editingAddress || CompactMode.chromeInUse(model.window) }) {
                     sideColumn
                         .background(windowGlass)
-                        .shadow(color: .black.opacity(0.18), radius: 14, x: 5)
+                        .background(Rectangle().fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.18), radius: 14, x: 5))
                 }
             }
         }
@@ -566,6 +568,8 @@ private struct MorePanel: View {
             Text("Zoom").font(.system(size: 13))
             Spacer()
             ZoomButton(symbol: "minus") { model.selectedTab?.zoom(by: -0.1); zoomRevision += 1 }
+                .disabled(zoom <= 0.3)   // greyed out at the smallest size (pressing it did nothing)
+                .accessibilityLabel("Zoom Out")
             Button { model.selectedTab?.resetZoom(); zoomRevision += 1 } label: {
                 Text("\(Int((zoom * 100).rounded()))%")
                     .font(.system(size: 12.5, weight: .medium, design: .rounded)).monospacedDigit()
@@ -574,6 +578,8 @@ private struct MorePanel: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Actual Size")
             ZoomButton(symbol: "plus") { model.selectedTab?.zoom(by: 0.1); zoomRevision += 1 }
+                .disabled(zoom >= 3)
+                .accessibilityLabel("Zoom In")
             Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 18).padding(.horizontal, 4)
             ZoomButton(symbol: "arrow.up.left.and.arrow.down.right") { close(); model.window?.toggleFullScreen(nil) }
                 .accessibilityLabel("Full Screen")
@@ -885,6 +891,8 @@ struct ToolbarIconButton: View {
         }
         .buttonStyle(.plain)
         .help(help)
+        // VoiceOver says the tooltip's words ("Back"), not the symbol's name, without the shortcut.
+        .accessibilityLabel(help.components(separatedBy: " (").first ?? help)
         .onHover { hovering = $0 }
         .animation(.snappy(duration: 0.16), value: hovering)
     }
@@ -1036,8 +1044,8 @@ struct ShieldsPanel: View {
         let today = tab.isPrivate ? stats.hourly.suffix(1).reduce(0, +) : report.summary.today
         let saved = Double(tab.blockedOnPage) * 20_000   // about 20 KB per blocked ad or tracker
         return HStack(spacing: 8) {
-            GuardStatTile(title: "This page", badge: "Live", value: "\(tab.blockedOnPage)",
-                          detail: "\(tab.adsOnPage) ads · \(tab.trackersOnPage) trackers")
+            GuardStatTile(title: "This page", badge: "Live", value: tab.blockedOnPage.formatted(),
+                          detail: "\(counted(tab.adsOnPage, "ad")) · \(counted(tab.trackersOnPage, "tracker"))")
             GuardStatTile(title: "Today", value: today.formatted(), detail: nil,
                           sparkline: Array(stats.hourly.suffix(12)))
             GuardStatTile(title: "Saved", value: ByteCountFormatter.string(fromByteCount: Int64(saved), countStyle: .file),
@@ -1148,7 +1156,7 @@ struct ShieldsPanel: View {
                     GuardIconTile(symbol: "building.2.fill", tint: .indigo)
                     Text("Blocked here").font(.system(size: 12.5, weight: .semibold))
                     Spacer()
-                    Text(groups.count == 1 ? "1 company" : "\(groups.count) companies").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text(counted(groups.count, "company", "companies")).font(.system(size: 11.5)).foregroundStyle(.secondary)
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(showBlocked ? 90 : 0))
                 }
@@ -1177,11 +1185,17 @@ struct ShieldsPanel: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    if filter.isEmpty, groups.count > 8 {
-                        Text("and \(groups.count - 8) more").font(.system(size: 11)).foregroundStyle(.secondary)
+                    // A filter that matched nothing left an empty gap with no word of why.
+                    if !filter.isEmpty, shown.isEmpty {
+                        Text("Nothing matches “\(filter)”").font(.system(size: 11)).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 31)
                     }
-                    if groups.count > 8 {
+                    if filter.isEmpty, groups.count > 8 {
+                        Text("and \((groups.count - 8).formatted()) more").font(.system(size: 11)).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 31)
+                    }
+                    // Also while a filter is set: with fewer companies the box vanished, still filtering.
+                    if groups.count > 8 || !filter.isEmpty {
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.secondary)
                             TextField("Filter by company or site…", text: $filter)
@@ -1445,9 +1459,11 @@ struct GuardIllustration: View {
     let on: Bool
     let blocked: Int
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
+    /// Still once the panel's window is behind another, rather than drawing on unseen.
+    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || activeState == .inactive)) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 GuardScene(on: on, blocked: blocked, t: t, size: geo.size)

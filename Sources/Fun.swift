@@ -211,7 +211,7 @@ struct AbductionLog: View {
                                     }
                                 }
                                 Spacer(minLength: 8)
-                                Text(item.sites == 1 ? "1 site" : "\(item.sites) sites")
+                                Text(counted(item.sites, "site"))
                                     .font(.system(size: 11)).foregroundStyle(.secondary)
                             }
                         }

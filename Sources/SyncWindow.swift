@@ -155,7 +155,7 @@ private struct DeviceRow: View {
                     }
                 }
                 Text(device.isThisMac ? "Synced " + SyncStatusLine.ago(device.seen)
-                     : "Seen \(SyncStatusLine.ago(device.seen)) · \(device.tabs.count) open tab\(device.tabs.count == 1 ? "" : "s")")
+                     : "Seen \(SyncStatusLine.ago(device.seen)) · \(counted(device.tabs.count, "open tab"))")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             Spacer()
@@ -188,7 +188,7 @@ struct SyncStatusLine: View {
             case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             case .upToDate:
                 Label("Up to date · " + Self.ago(sync.lastSynced ?? Date()), systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Color(red: 0.35, green: 0.85, blue: 0.55))
+                    .foregroundStyle(Color.green)   // the fixed pale green was hard to read in Light mode
             }
         }
     }

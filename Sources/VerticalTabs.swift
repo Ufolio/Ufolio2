@@ -251,6 +251,7 @@ private struct SideTabRow: View {
                             .contentShape(Rectangle())   // clickable around the icon, not just on it
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(tab.isMuted ? "Unmute Tab" : "Mute Tab")
                 }
                 if hovering || selected {
                     Button { model.close(tab) } label: {
@@ -328,6 +329,11 @@ private struct PinnedTile: View {
             }
             .contextMenu { TabMenuItems(model: model, tab: tab, vertical: true) }
             .tabPreview(tab, selected: selected, edge: .trailing)
+            // VoiceOver found nothing here: a pinned tile is a picture with a tap, not a button.
+            .accessibilityElement()
+            .accessibilityLabel(tab.displayTitle)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { model.selectedID = tab.id }
     }
 }
 
@@ -354,6 +360,7 @@ private struct SideRowButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(compact ? title : "")
+        .accessibilityLabel(title)   // icons only when narrow: it was read as just "button"
     }
 }
 
