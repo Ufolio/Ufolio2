@@ -915,7 +915,9 @@ enum ForceFieldColor {
 struct ToolbarIconButton: View {
     let symbol: String
     let help: String
-    var tint: Color? = nil
+    /// On (the sidebar while it's open): lit like a pressed button, as the others are while their
+    /// panel is open. (It used to take the accent colour, which no other button did.)
+    var active = false
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
@@ -924,8 +926,8 @@ struct ToolbarIconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(ToolbarIcon.font)
-                .foregroundStyle(tint ?? (isEnabled ? (hovering ? ToolbarIcon.activeColor : ToolbarIcon.color) : ToolbarIcon.disabledColor))
-                .toolbarButtonShape(hovering: hovering, enabled: isEnabled)
+                .foregroundStyle(isEnabled ? (hovering || active ? ToolbarIcon.activeColor : ToolbarIcon.color) : ToolbarIcon.disabledColor)
+                .toolbarButtonShape(hovering: hovering, pressed: active, enabled: isEnabled)
         }
         .buttonStyle(.plain)
         .help(help)

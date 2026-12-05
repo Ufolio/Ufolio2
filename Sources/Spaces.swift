@@ -183,6 +183,13 @@ final class SpaceStore: ObservableObject {
 // MARK: - The Space button (left of the tabs)
 
 struct SpaceButton: View {
+    /// The outline form of an Orbit's symbol (house.fill › house), when there is one.
+    static func outline(_ symbol: String) -> String {
+        guard symbol.hasSuffix(".fill") else { return symbol }
+        let plain = String(symbol.dropLast(5))
+        return NSImage(systemSymbolName: plain, accessibilityDescription: nil) == nil ? symbol : plain
+    }
+
     @ObservedObject var model: BrowserModel
     @ObservedObject private var store = SpaceStore.shared
     @State private var hovering = false
@@ -207,22 +214,24 @@ struct SpaceButton: View {
             Button("Edit “\(space.name)”…") { editing = space }
             Button("Orbits & Profiles Settings…") { SettingsOpener.open(tab: .spaces) }
         } label: {
-            // Drawn like the other toolbar icons (a solid colour disc stood out from them), with
-            // the Orbit's colour as a small dot; ringed in its profile's colour if it has one.
-            Image(systemName: space.symbol)
-                .font(.system(size: 14, weight: .regular))
+            // Drawn like the other toolbar icons: an outline at their size (a filled house stood
+            // out beside the sidebar's outline), with the Orbit's colour as a small dot, ringed in
+            // its profile's colour if it has one. Glyph and dot together are centred in the circle.
+            Image(systemName: Self.outline(space.symbol))
+                .font(ToolbarIcon.font)
                 .foregroundStyle(hovering ? ToolbarIcon.activeColor : ToolbarIcon.color)
-                .frame(width: 20, height: 20)
+                .frame(width: 18, height: 18)
                 .overlay(alignment: .bottomTrailing) {
                     Circle().fill(SpacePalette.color(space.color))
-                        .frame(width: 6, height: 6)
+                        .frame(width: 5.5, height: 5.5)
                         .overlay {
                             if let profile = store.profile(space.profile) {
-                                Circle().strokeBorder(SpacePalette.color(profile.color), lineWidth: 1.5).frame(width: 9, height: 9)
+                                Circle().strokeBorder(SpacePalette.color(profile.color), lineWidth: 1.25).frame(width: 8.5, height: 8.5)
                             }
                         }
-                        .offset(x: 3, y: 2)
+                        .offset(x: 2.5, y: 1.5)
                 }
+                .offset(x: -1.25)
                 .toolbarButtonShape(hovering: hovering)
         }
         .menuStyle(.button)

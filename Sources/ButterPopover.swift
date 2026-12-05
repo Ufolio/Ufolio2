@@ -70,15 +70,7 @@ private struct ButterPopoverAnchor<Content: View>: NSViewRepresentable {
                 guard let view = self.host?.view else { return }
                 // Laid out and drawn once in a window nobody sees, so its text, symbols and layers
                 // are ready: the first opening was otherwise 60–130 ms, the rest about 30.
-                let size = view.fittingSize
-                let stage = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: max(size.width, 1), height: max(size.height, 1)),
-                                     styleMask: [.borderless], backing: .buffered, defer: false)
-                stage.isReleasedWhenClosed = false
-                stage.appearance = window.effectiveAppearance
-                stage.contentView = view
-                view.layoutSubtreeIfNeeded()
-                if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) { view.cacheDisplay(in: view.bounds, to: rep) }
-                stage.contentView = nil
+                Butter.drawOffscreen(view, appearance: window.effectiveAppearance)
             }
         }
 
@@ -127,5 +119,22 @@ private struct ButterPopoverAnchor<Content: View>: NSViewRepresentable {
         func popoverDidClose(_ notification: Notification) {
             closed()
         }
+    }
+}
+
+@MainActor
+enum Butter {
+    /// Lays a view out and draws it once in a window nobody sees, so the first time it's really
+    /// shown its text, symbols and layers (and SwiftUI's own first-time work) are already done.
+    static func drawOffscreen(_ view: NSView, appearance: NSAppearance?) {
+        let size = view.fittingSize
+        let stage = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: max(size.width, 1), height: max(size.height, 1)),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        stage.isReleasedWhenClosed = false
+        stage.appearance = appearance
+        stage.contentView = view
+        view.layoutSubtreeIfNeeded()
+        if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) { view.cacheDisplay(in: view.bounds, to: rep) }
+        stage.contentView = nil
     }
 }

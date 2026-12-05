@@ -86,6 +86,30 @@ enum FluidTest {
             }
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             let meter = Meter(view: view)
+            // UFOLIO_FLUID_SHOTS=<folder>: the top of the window, window buttons and all.
+            if let folder = ProcessInfo.processInfo.environment["UFOLIO_FLUID_SHOTS"], let frameView = view.superview {
+                for (name, side) in [("titlebar-top", false), ("titlebar-side", true)] {
+                    UserDefaults.standard.set(side ? TabLayout.side.rawValue : TabLayout.top.rawValue, forKey: Prefs.tabLayout)
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    TrafficLights.align(in: window)
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    let b = frameView.bounds
+                    let r = NSRect(x: 0, y: frameView.isFlipped ? 0 : b.height - 120, width: 520, height: 120)
+                    if let rep = frameView.bitmapImageRepForCachingDisplay(in: r) {
+                        frameView.cacheDisplay(in: r, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder + "/\(name).png"))
+                    }
+                    var lines: [String] = []
+                    func walk(_ v: NSView, _ d: Int) {
+                        if v.frame.minY > b.height - 140 || d < 3 { lines.append(String(repeating: " ", count: d) + "\(type(of: v)) \(v.frame.integral) hidden=\(v.isHidden)") }
+                        if d < 7 { v.subviews.forEach { walk($0, d + 1) } }
+                    }
+                    if let close = window.standardWindowButton(.closeButton), let bar = close.superview?.superview { walk(bar, 0) }
+                    report("\(name):\n" + lines.prefix(40).joined(separator: "\n"))
+                }
+                UserDefaults.standard.set(TabLayout.top.rawValue, forKey: Prefs.tabLayout)
+                NSApp.terminate(nil); return
+            }
             @MainActor func measure(_ name: String, times: Int = 6, _ action: @escaping @MainActor () -> Void, undo: (@MainActor () -> Void)? = nil) async {
                 var firsts: [Int] = [], lates: [Int] = [], worst = 0.0
                 for _ in 0..<times {
@@ -99,6 +123,7 @@ enum FluidTest {
                     if let undo { undo(); try? await Task.sleep(nanoseconds: 500_000_000) }
                 }
                 let median = firsts.sorted()[firsts.count / 2]
+                await report("\(name): each \(firsts)")
                 await report("\(name): first frame \(median) ms (median), late frames \(lates.reduce(0, +)) over \(times), worst \(Int(worst * 1000)) ms")
             }
             // UFOLIO_FLUID_ONLY=switch|sidebar|palette|newtab, UFOLIO_FLUID_TIMES=n: one action, n times (to profile it).

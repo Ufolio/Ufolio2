@@ -491,8 +491,8 @@ struct SidebarButton: View {
     private struct Inner: View {
         @ObservedObject var sidebar: BrowserModel.SidebarState
         var body: some View {
-            ToolbarIconButton(symbol: "sidebar.left", help: "Show Bookmarks & History (⇧⌘L)",
-                              tint: sidebar.open ? .accentColor : nil) {
+            ToolbarIconButton(symbol: "sidebar.left", help: sidebar.open ? "Hide Bookmarks & History (⇧⌘L)" : "Show Bookmarks & History (⇧⌘L)",
+                              active: sidebar.open) {
                 sidebar.open.toggle()
             }
         }

@@ -819,6 +819,15 @@ enum ShieldSnapshot {
             case "appearance": root = AnyView(AppearanceSettings().frame(width: 700, height: 2400))
             case "spaces": root = AnyView(SpacesSettings().frame(width: 700, height: 900))
             case "burner": root = AnyView(BurnerMailPanel(model: model))
+            case "toolbarleft":
+                model.sidebarOpen = env["UFOLIO_SNAPSHOT_SIDEBAR"] != nil
+                root = AnyView(HStack(spacing: 8) {
+                    GlassCluster {
+                        SidebarButton(model: model).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { FileHandle.standardError.write("snapshot: sidebar width \($0)\n".data(using: .utf8)!) }
+                        SpaceButton(model: model).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { FileHandle.standardError.write("snapshot: orbit width \($0)\n".data(using: .utf8)!) }
+                    }
+                    GlassCluster { ToolbarIconButton(symbol: "chevron.left", help: "Back") {}; ToolbarIconButton(symbol: "chevron.right", help: "Forward") {} }
+                }.padding(12).scaleEffect(4).frame(width: 640, height: 240))
             case "burnersample", "burneropen":
                 BurnerMail.shared.showSample()
                 root = AnyView(BurnerMailPanel(model: model, startExpanded: env["UFOLIO_SNAPSHOT_VIEW"] == "burneropen" ? "1" : nil))

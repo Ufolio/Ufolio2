@@ -402,9 +402,19 @@ private struct NewTabButton: View {
 /// along the top), or inside the floating tab panel (tabs down the side).
 enum TrafficLights {
     static func align(in window: NSWindow?) {
-        guard let window, !window.styleMask.contains(.fullScreen),
-              let close = window.standardWindowButton(.closeButton),
-              let titlebar = close.superview else { return }
+        guard let window, let close = window.standardWindowButton(.closeButton), let titlebar = close.superview else { return }
+        // The title bar is 32 points tall and the buttons sit lower, centred on Ufolio's own row:
+        // its backdrop (a band of glass on newer macOS) showed behind their top half, as if they
+        // sat on a layer of their own. Ufolio's toolbar is their backdrop instead. In full screen
+        // macOS slides the title bar down by itself, so there it keeps its own.
+        let fullScreen = window.styleMask.contains(.fullScreen)
+        for view in titlebar.subviews + (titlebar.superview?.subviews ?? []) {
+            let name = String(describing: type(of: view))
+            if name.contains("TitlebarBackground") || name.contains("TitlebarDecoration"), view.isHidden != !fullScreen {
+                view.isHidden = !fullScreen
+            }
+        }
+        guard !fullScreen else { return }
         let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
         let side = UserDefaults.standard.string(forKey: Prefs.tabLayout) == TabLayout.side.rawValue
         // Centre of the controls, measured from the top of the window.
