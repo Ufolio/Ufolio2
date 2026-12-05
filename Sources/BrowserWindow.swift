@@ -361,10 +361,11 @@ struct BrowserWindow: View {
                 // The top row: bookmarks (if shown), and the tools in their glass capsule at the right.
                 HStack(spacing: 0) {
                     if showBookmarkBar { BookmarkBar(model: model) } else { WindowDragArea(model: model) }
+                    // Burner Email in a glass circle of its own, then the tools.
+                    if showBurnerMail { GlassCluster { BurnerMailButton(model: model) }.padding(.leading, 8) }
                     // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
                     GlassCluster {
                         SyncToolbarButton(model: model)
-                        if showBurnerMail { BurnerMailButton(model: model) }
                         DownloadsButton()
                         if !model.isPrivate { ExtensionButtons() }
                         NewTabToolbarButton(model: model)
@@ -450,10 +451,11 @@ struct BrowserWindow: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 8)
+            // Burner Email in a glass circle of its own, then the tools.
+            if showBurnerMail { GlassCluster { BurnerMailButton(model: model) } }
             // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
             GlassCluster {
                 SyncToolbarButton(model: model)
-                if showBurnerMail { BurnerMailButton(model: model) }
                 DownloadsButton()
                 if !model.isPrivate { ExtensionButtons() }   // up to three
                 NewTabToolbarButton(model: model)
