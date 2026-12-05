@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.59.0
+
+- Liquid Glass on macOS Tahoe: the address bar, Command Palette, search suggestions, Link Preview and more are now made of Apple's Liquid Glass. On macOS Sequoia they keep their frosted look.
+- Head Start and Force Field notices flow open from a drop of glass, with clearer text that's easier to read over any page.
+- Settings is calmer: the animated mothership is gone from the background.
+- Updates now download as UfolioBrowser files.
+- Bug fixes and stability improvements.
+
 ## 0.58.1
 
 - Mothership in Settings: the website's UFO beams ads away in the background. It only moves while you're using Settings.
