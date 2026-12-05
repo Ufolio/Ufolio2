@@ -89,7 +89,8 @@ struct SetupGuide: View {
             .shadow(color: .black.opacity(0.3), radius: 50, y: 24)
             .scaleEffect(appeared ? 1 : 0.94)
             .offset(y: appeared ? 0 : 14)
-            .blur(radius: appeared ? 0 : 8)
+            // (No blur as it arrives: blurring the whole frosted card, shadow and all, is drawn in
+            // tiles, and their edges showed as faint boxes moving over the window.)
             .opacity(appeared ? 1 : 0)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -160,8 +161,7 @@ struct SetupGuide: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .id(step)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)).combined(with: .glide(blur: 6)),
-                                    removal: .opacity.combined(with: .glide(blur: 4))))
+            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
 
             Spacer()
 
@@ -221,8 +221,8 @@ struct SetupGuide: View {
         }
         .id(step)
         .transition(.asymmetric(
-            insertion: .opacity.combined(with: .offset(x: forward ? 36 : -36)).combined(with: .scale(scale: 0.97)).combined(with: .glide(blur: 10)),
-            removal: .opacity.combined(with: .offset(x: forward ? -36 : 36)).combined(with: .scale(scale: 0.98)).combined(with: .glide(blur: 8))))
+            insertion: .opacity.combined(with: .offset(x: forward ? 36 : -36)).combined(with: .scale(scale: 0.97)),
+            removal: .opacity.combined(with: .offset(x: forward ? -36 : 36)).combined(with: .scale(scale: 0.98))))
         .padding(36)
     }
 
@@ -839,18 +839,6 @@ private struct GuidePress: ButtonStyle {
             .scaleEffect(configuration.isPressed ? scale : 1)
             .brightness(configuration.isPressed ? -0.03 : 0)
             .animation(.spring(response: 0.24, dampingFraction: 0.62), value: configuration.isPressed)
-    }
-}
-
-/// Comes into focus: blurred at the start of a transition, sharp at the end.
-private struct GlideBlur: ViewModifier {
-    let radius: CGFloat
-    func body(content: Content) -> some View { content.blur(radius: radius) }
-}
-
-extension AnyTransition {
-    fileprivate static func glide(blur radius: CGFloat) -> AnyTransition {
-        .modifier(active: GlideBlur(radius: radius), identity: GlideBlur(radius: 0))
     }
 }
 
