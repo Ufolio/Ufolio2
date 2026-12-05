@@ -93,6 +93,11 @@ enum FluidTest {
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
                     TrafficLights.align(in: window)
                     try? await Task.sleep(nanoseconds: 500_000_000)
+                    // As macOS does when it lays the title bar out again: buttons back to its own spot.
+                    for (i, t) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+                        window.standardWindowButton(t)?.setFrameOrigin(NSPoint(x: 7 + CGFloat(i) * 20, y: 9))
+                    }
+                    try? await Task.sleep(nanoseconds: 300_000_000)
                     let b = frameView.bounds
                     let r = NSRect(x: 0, y: frameView.isFlipped ? 0 : b.height - 120, width: 520, height: 120)
                     if let rep = frameView.bitmapImageRepForCachingDisplay(in: r) {

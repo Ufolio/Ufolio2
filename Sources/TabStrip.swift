@@ -429,5 +429,30 @@ enum TrafficLights {
             let origin = NSPoint(x: x, y: y)
             if button.frame.origin != origin { button.setFrameOrigin(origin) }   // moving them re-lays out the title bar
         }
+        watch(window)
+    }
+
+    /// macOS lays the title bar out again now and then (switching Orbits, opening the sidebar,
+    /// another window coming forward) and puts the buttons back in its own spot, on the edge of
+    /// the tab panel. Rather than chase each of those, the buttons themselves are watched: when
+    /// one moves, it's put straight back.
+    private static let watched = NSHashTable<NSWindow>.weakObjects()
+    private static var realignQueued = false
+
+    private static func watch(_ window: NSWindow) {
+        guard !watched.contains(window), let close = window.standardWindowButton(.closeButton) else { return }
+        watched.add(window)
+        close.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: close, queue: .main) { [weak window] _ in
+            // Once per turn of the run loop, after macOS has finished its own layout.
+            MainActor.assumeIsolated {
+                guard !realignQueued else { return }
+                realignQueued = true
+                DispatchQueue.main.async {
+                    realignQueued = false
+                    align(in: window)
+                }
+            }
+        }
     }
 }
