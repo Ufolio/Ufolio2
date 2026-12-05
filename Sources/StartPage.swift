@@ -429,8 +429,10 @@ private struct SuggestionCard: View {
                     .allowsHitTesting(false)
             }
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
-            .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
-            .scaleEffect(hovering ? 1.025 : 1)
+            // Lifted on hover rather than enlarged: scaling the card resampled its text, which
+            // went soft for as long as the pointer rested on it.
+            .shadow(color: .black.opacity(hovering ? 0.26 : 0.16), radius: hovering ? 10 : 4, y: hovering ? 6 : 2)
+            .offset(y: hovering ? -2 : 0)
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)

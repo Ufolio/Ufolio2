@@ -697,7 +697,7 @@ private struct PreviewCard<Preview: View>: View {
                         .frame(width: 180)
                 }
             }
-            .scaleEffect(hovering ? 1.025 : 1)
+            .offset(y: hovering ? -2 : 0)   // lifted, not enlarged, so the words stay crisp
             .contentShape(Rectangle())
         }
         .buttonStyle(GuidePress(scale: 0.97))
