@@ -2690,8 +2690,8 @@ private struct SearchPreview: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: 380)
             .frame(height: 40)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+            .ufolioGlass(in: Capsule(), edge: 0)
+            .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.12), radius: 8, y: 3) }
         }
         .frame(height: 120)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))

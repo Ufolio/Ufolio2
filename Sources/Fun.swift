@@ -422,7 +422,7 @@ struct LeaderEasterEgg: View {
                         Text("Greetings, Earthling. Our leader is… you. 👽")
                             .font(.system(size: 18, weight: .bold, design: .rounded))
                             .padding(.horizontal, 18).padding(.vertical, 10)
-                            .background(Capsule().fill(.regularMaterial))
+                            .ufolioGlass(in: Capsule(), edge: 0)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }

@@ -2146,16 +2146,9 @@ struct LaunchCardOverlay<Card: View>: View {
                             Color.clear.onAppear { size = inner.size }
                         }
                     )
-                    .background(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(.regularMaterial)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.08))
-                    )
+                    .ufolioGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), edge: 0.08)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .shadow(color: .black.opacity(0.35), radius: 40, y: 18)
+                    .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.35), radius: 40, y: 18) }
                     .scaleEffect(scale(in: geo.size) * (appeared ? 1 : 0.96))
                     .opacity(appeared ? 1 : 0)
             }
