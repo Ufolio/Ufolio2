@@ -80,6 +80,12 @@ final class PaletteModel: ObservableObject {
         if browser != nil { refresh() }
     }
 
+    /// Fresh for each opening: an empty search and the latest tabs, bookmarks and history.
+    func reopen() {
+        if query.isEmpty { refresh() } else { query = "" }
+        selection = 0
+    }
+
     func attach(_ browser: BrowserModel, openWindow: OpenWindowAction) {
         self.openWindow = openWindow
         guard self.browser !== browser else { return }
@@ -392,23 +398,42 @@ struct CommandPaletteOverlay: View {
                     .onTapGesture { model.paletteOpen = false }
                     .ignoresSafeArea()
                     .transition(.opacity)
-                CommandPalette(model: model)
+            }
+            // Built once and kept, unseen and switched off while shut: putting it into the window
+            // on every opening re-laid out the whole window, page and all (70–400 ms before the
+            // first frame). Now opening only fades it in.
+            if mounted || state.open {
+                CommandPalette(model: model, open: state.open)
                     .padding(.top, 70)
                     // A fade and a short drop: scaling the glass panel made it re-render every frame.
-                    .transition(.offset(y: -10).combined(with: .opacity))
+                    .opacity(state.open ? 1 : 0)
+                    .offset(y: state.open ? 0 : -10)
+                    .allowsHitTesting(state.open)
+                    .disabled(!state.open)
+                    .accessibilityHidden(!state.open)
             }
         }
         .animation(.spring(response: 0.26, dampingFraction: 0.9), value: state.open)
+        .task {
+            // Built while the browser is idle after the window opens, not on the first ⌘K.
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            mounted = true
+        }
     }
+
+    @State private var mounted = false
 }
 
 private struct CommandPalette: View {
-    @ObservedObject var model: BrowserModel
+    /// Not watched: the palette is kept while shut, and shouldn't redraw, unseen, as pages load.
+    let model: BrowserModel
+    let open: Bool
     @StateObject private var palette: PaletteModel
     @Environment(\.openWindow) private var openWindow
 
-    init(model: BrowserModel) {
+    init(model: BrowserModel, open: Bool) {
         self.model = model
+        self.open = open
         _palette = StateObject(wrappedValue: PaletteModel(browser: model))
     }
     @FocusState private var focused: Bool
@@ -468,10 +493,15 @@ private struct CommandPalette: View {
             $0.background(RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.25), radius: 30, y: 12))
         }
-        .onAppear {
-            FeatureUsage.mark(.palette)
-            palette.attach(model, openWindow: openWindow)
-            focused = true
+        .onChange(of: open, initial: true) { _, open in
+            if open {
+                FeatureUsage.mark(.palette)
+                palette.attach(model, openWindow: openWindow)
+                palette.reopen()
+                focused = true
+            } else {
+                focused = false
+            }
         }
     }
 }
