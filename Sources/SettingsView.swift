@@ -237,17 +237,9 @@ struct SettingsView: View {
             .allowsHitTesting(false)
             .animation(.easeOut(duration: 0.2), value: scrolled)
         }
-        // The whole window is frosted glass: your desktop shows softly through it, with the
-        // website's mothership faintly beaming ads up behind the cards.
+        // The whole window is frosted glass: your desktop shows softly through it.
         .background {
-            ZStack {
-                VisualEffect(material: .underWindowBackground, blending: .behindWindow)
-                SettingsMothership()
-                    .opacity(scheme == .dark ? 0.42 : 0.3)
-                    .blendMode(scheme == .dark ? .plusLighter : .multiply)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            VisualEffect(material: .underWindowBackground, blending: .behindWindow)
         }
         .onChange(of: tab) { _, _ in scrolled = false }
     }
