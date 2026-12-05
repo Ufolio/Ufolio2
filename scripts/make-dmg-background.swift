@@ -132,20 +132,22 @@ func render(scale: CGFloat) -> NSBitmapImageRep {
     pane(around: appCenter)
     pane(around: applicationsCenter)
 
-    // A light tag behind each name: Finder writes the names in black over a picture, which
-    // vanished against the night.
+    // A soft white glow behind each name: Finder writes the names in black over a picture,
+    // which vanished against the night.
     func nameTag(under center: CGPoint, width: CGFloat) {
-        let rect = NSRect(x: center.x - width / 2, y: height - (center.y + labelDrop + 12), width: width, height: 24)
-        let tag = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
+        let c = flip(CGPoint(x: center.x, y: center.y + labelDrop))
+        let glow = CGGradient(colorsSpace: space,
+                              colors: [rgb(1, 1, 1, 0.92).cgColor, rgb(0.96, 0.95, 1, 0.75).cgColor, rgb(0.9, 0.88, 1, 0.3).cgColor, rgb(0.9, 0.88, 1, 0).cgColor] as CFArray,
+                              locations: [0, 0.45, 0.75, 1])!
         cg.saveGState()
-        cg.setShadow(offset: CGSize(width: 0, height: -2), blur: 8, color: rgb(0, 0, 0.05, 0.4).cgColor)
-        rgb(0.93, 0.93, 0.99, 0.94).setFill()
-        tag.fill()
+        // Stretched sideways to the name's length.
+        cg.translateBy(x: c.x, y: c.y)
+        cg.scaleBy(x: width / 2 / 22, y: 1)
+        cg.drawRadialGradient(glow, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 22, options: [])
         cg.restoreGState()
-        NSGradient(colors: [rgb(1, 1, 1, 0.5), rgb(1, 1, 1, 0)])!.draw(in: tag, angle: -90)
     }
-    nameTag(under: appCenter, width: 124)
-    nameTag(under: applicationsCenter, width: 112)
+    nameTag(under: appCenter, width: 150)
+    nameTag(under: applicationsCenter, width: 136)
 
     // The trail from Ufolio to Applications: glowing dots along a gentle arc, violet to blue,
     // growing as they go, then an arrowhead.
