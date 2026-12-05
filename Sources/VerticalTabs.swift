@@ -147,8 +147,10 @@ private struct SideTabList: View {
         let others = tabs.filter { !$0.isPinned }
         ScrollViewReader { proxy in
         ScrollView(.vertical, showsIndicators: false) {
-            // Lazy: rows scrolled out of view aren't built, so lots of tabs stay quick.
-            LazyVStack(spacing: 2) {
+            // Not lazy: SwiftUI's lazy stack kept a hidden row for every tab closed from it, and
+            // with it the closed tab (dozens after a busy hour). The rows are light, so a plain
+            // stack stays quick with lots of tabs.
+            VStack(spacing: 2) {
                 if !pinned.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 44 : 50), spacing: 6)], spacing: 6) {
                         ForEach(pinned) { tab in

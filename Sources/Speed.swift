@@ -1,5 +1,6 @@
 import WebKit
 import SwiftUI
+import os
 
 /// Speed: the engine settings Safari uses to make pages appear near instantly, which WebKit
 /// switches off for every other app, plus getting connections ready before you need them.
@@ -486,9 +487,36 @@ enum LagMonitor {
             let late = Double(Int64(now) - Int64(expected)) / 1_000_000
             if late > 50 { stalls.append(late) }
             expected = now + 10_000_000
+            lastTick.withLock { $0 = now }
         }
         t.resume()
         timer = t
+        watchForFreezes()
+    }
+
+    /// UFOLIO_LAG_SAMPLES=<folder>: when the main thread is stuck for over a second, every
+    /// thread is sampled (with /usr/bin/sample) into that folder, to show where it was stuck.
+    private static let lastTick = OSAllocatedUnfairLock(initialState: DispatchTime.now().uptimeNanoseconds)
+    private static var watchdog: DispatchSourceTimer?
+    private static func watchForFreezes() {
+        guard let folder = ProcessInfo.processInfo.environment["UFOLIO_LAG_SAMPLES"] else { return }
+        var sampling = false
+        var count = 0
+        let w = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        w.schedule(deadline: .now() + .milliseconds(200), repeating: .milliseconds(200))
+        w.setEventHandler {
+            let stuck = Double(DispatchTime.now().uptimeNanoseconds - lastTick.withLock { $0 }) / 1_000_000
+            guard stuck > 1000, !sampling, count < 5 else { return }
+            sampling = true; count += 1
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+            task.arguments = ["\(getpid())", "3", "-mayDie", "-file", "\(folder)/stall-\(count).txt"]
+            try? task.run(); task.waitUntilExit()
+            FileHandle.standardError.write("lag: sampled a freeze into stall-\(count).txt\n".data(using: .utf8)!)
+            sampling = false
+        }
+        w.resume()
+        watchdog = w
     }
 
     static var summary: String {
