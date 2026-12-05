@@ -207,21 +207,23 @@ struct SpaceButton: View {
             Button("Edit “\(space.name)”…") { editing = space }
             Button("Orbits & Profiles Settings…") { SettingsOpener.open(tab: .spaces) }
         } label: {
-            ZStack {
-                Circle().fill(SpacePalette.color(space.color).gradient)
-                Image(systemName: space.symbol)
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 20, height: 20)
-            .overlay(alignment: .bottomTrailing) {
-                if store.profile(space.profile) != nil {
-                    Circle().fill(Color.white).frame(width: 7, height: 7)
-                        .overlay(Circle().fill(SpacePalette.color(store.profile(space.profile)?.color ?? 0)).frame(width: 5, height: 5))
-                        .offset(x: 2, y: 2)
+            // Drawn like the other toolbar icons (a solid colour disc stood out from them), with
+            // the Orbit's colour as a small dot; ringed in its profile's colour if it has one.
+            Image(systemName: space.symbol)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(hovering ? ToolbarIcon.activeColor : ToolbarIcon.color)
+                .frame(width: 20, height: 20)
+                .overlay(alignment: .bottomTrailing) {
+                    Circle().fill(SpacePalette.color(space.color))
+                        .frame(width: 6, height: 6)
+                        .overlay {
+                            if let profile = store.profile(space.profile) {
+                                Circle().strokeBorder(SpacePalette.color(profile.color), lineWidth: 1.5).frame(width: 9, height: 9)
+                            }
+                        }
+                        .offset(x: 3, y: 2)
                 }
-            }
-            .toolbarButtonShape(hovering: hovering)
+                .toolbarButtonShape(hovering: hovering)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

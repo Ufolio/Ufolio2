@@ -224,8 +224,17 @@ final class BrowserModel: NSObject, ObservableObject {
         let mine = visibleTabs.filter { $0 !== tab }
         if let next = mine.first(where: { !$0.isPinned }) ?? mine.first { selectedID = next.id } else { newTab(focus: true) }
     }
-    /// Whether the Command Palette (⌘K) is showing.
-    @Published var paletteOpen = false
+    /// Whether the Command Palette (⌘K) is showing. Like the sidebar, it lives in its own small
+    /// object: opening or closing it redrew every view watching the window (the toolbar, tabs,
+    /// sidebar and address bar), which made it open late and stutter.
+    final class PaletteState: ObservableObject {
+        @Published var open = false
+    }
+    let palette = PaletteState()
+    var paletteOpen: Bool {
+        get { palette.open }
+        set { if palette.open != newValue { palette.open = newValue } }
+    }
     /// Bumped to ask the address bar to take keyboard focus.
     @Published var addressFocusToken = 0
     /// The window showing this model (set by the view once it's on screen).

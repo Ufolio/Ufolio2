@@ -211,14 +211,26 @@ enum LaunchWarmup {
             Preloader.preload(target, for: tab, lifetime: 180)
             // The next few get their connections ready (a look-up and a handshake each)...
             for url in likely.dropFirst().prefix(5) { Speed.preconnect(url, in: tab.webView) }
-            // ...and the two after the top one fill the cache, a few seconds on, so the launch
-            // itself isn't slowed. They stop as soon as you open something.
+            // ...and the two after the top one, then your favourites, fill the cache a few
+            // seconds on, so the launch itself isn't slowed: each opens from the cache when you
+            // click it. One page at a time, each let go once loaded; they stop as soon as you
+            // open something.
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                 // (Not during a new Ufolio's setup guide: that's filling the cache with popular sites.)
                 guard !noted, Prefs.bool(Prefs.hasOnboarded) else { return }
-                CacheWarmer.warm(Array(likely.dropFirst().prefix(2)), store: tab.dataStore)
+                CacheWarmer.warm(warmList(likely, favourites: model.bookmarks.items(in: nil).prefix(8).map(\.url)), store: tab.dataStore)
             }
         }
+    }
+
+    /// What fills the cache after launch: the two likeliest sites after the one already loading,
+    /// then your favourites, each site once, at most eight.
+    static func warmList(_ likely: [URL], favourites: [URL]) -> [URL] {
+        var seen = Set(likely.prefix(1).compactMap { $0.host.map(Domains.site) })
+        return (Array(likely.dropFirst().prefix(2)) + favourites).filter { url in
+            guard let host = url.host else { return false }
+            return seen.insert(Domains.site(host)).inserted
+        }.prefix(8).map { $0 }
     }
 
     /// Runs `work` on the main thread if the connection is fast and unmetered.

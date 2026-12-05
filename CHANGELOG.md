@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.0-beta.3
+
+- Bug fixes and performance improvements
+- Head Start: your favourite sites are fetched ahead after launch, so they open straight away
+- Orbits: a redesigned Orbit button that matches the rest of the toolbar
+
 ## 0.60.0-beta.2
 
 - Bug fixes and performance improvements

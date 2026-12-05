@@ -72,10 +72,18 @@ final class PaletteModel: ObservableObject {
     private var historyTask: Task<Void, Never>?
     private var openWindow: OpenWindowAction?
 
-    func attach(_ browser: BrowserModel, openWindow: OpenWindowAction) {
+    init(browser: BrowserModel? = nil) {
         self.browser = browser
-        self.openWindow = openWindow
         lastMouse = NSEvent.mouseLocation
+        // Results ready before the palette's first frame: filled in once it had appeared, they
+        // changed its height in the middle of its opening animation.
+        if browser != nil { refresh() }
+    }
+
+    func attach(_ browser: BrowserModel, openWindow: OpenWindowAction) {
+        self.openWindow = openWindow
+        guard self.browser !== browser else { return }
+        self.browser = browser
         refresh()
     }
 
@@ -103,11 +111,12 @@ final class PaletteModel: ObservableObject {
     func run(_ item: PaletteItem) {
         browser?.paletteOpen = false
         // Let the palette close first, so whatever the command opens gets the focus.
-        DispatchQueue.main.async { item.run() }
+        // (Holding on to this model until then: commands reach the open-window action through it.)
+        DispatchQueue.main.async { withExtendedLifetime(self) { item.run() } }
     }
 
     private func refresh() {
-        guard let browser, let openWindow else { items = []; return }
+        guard let browser else { items = []; return }
         let q = query.trimmingCharacters(in: .whitespaces)
         var scored: [(Int, PaletteItem)] = []
 
@@ -181,8 +190,8 @@ final class PaletteModel: ObservableObject {
         .prefix(q.isEmpty ? 6 : 8)
         for (s, _, command) in commandMatches {
             scored.append((s, PaletteItem(id: "cmd-\(command.title)", kind: .command, title: command.title, subtitle: nil,
-                                          symbol: command.symbol, shortcut: command.shortcut.flatMap { Shortcuts.combo($0)?.display }) { [weak browser] in
-                if let browser { command.run(browser, openWindow) }
+                                          symbol: command.symbol, shortcut: command.shortcut.flatMap { Shortcuts.combo($0)?.display }) { [weak browser, weak self] in
+                if let browser, let openWindow = self?.openWindow { command.run(browser, openWindow) }
             }))
         }
 
@@ -360,11 +369,18 @@ final class PaletteModel: ObservableObject {
 // MARK: - The palette
 
 struct CommandPaletteOverlay: View {
-    @ObservedObject var model: BrowserModel
+    /// Not watched: only the palette's own open state redraws this overlay.
+    let model: BrowserModel
+    @ObservedObject private var state: BrowserModel.PaletteState
+
+    init(model: BrowserModel) {
+        self.model = model
+        state = model.palette
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
-            if model.paletteOpen {
+            if state.open {
                 Color.black.opacity(0.12)
                     .contentShape(Rectangle())
                     .background(ClickBlocker { model.paletteOpen = false })   // the page behind can't be clicked or scrolled
@@ -373,17 +389,23 @@ struct CommandPaletteOverlay: View {
                     .transition(.opacity)
                 CommandPalette(model: model)
                     .padding(.top, 70)
-                    .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
+                    // A fade and a short drop: scaling the glass panel made it re-render every frame.
+                    .transition(.offset(y: -10).combined(with: .opacity))
             }
         }
-        .animation(.spring(response: 0.26, dampingFraction: 0.9), value: model.paletteOpen)
+        .animation(.spring(response: 0.26, dampingFraction: 0.9), value: state.open)
     }
 }
 
 private struct CommandPalette: View {
     @ObservedObject var model: BrowserModel
-    @StateObject private var palette = PaletteModel()
+    @StateObject private var palette: PaletteModel
     @Environment(\.openWindow) private var openWindow
+
+    init(model: BrowserModel) {
+        self.model = model
+        _palette = StateObject(wrappedValue: PaletteModel(browser: model))
+    }
     @FocusState private var focused: Bool
 
     var body: some View {
