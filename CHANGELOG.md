@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.60.0
+
+- Bug fixes and performance improvements
+- Liquid Glass: a fresh new look, with glass toolbar buttons and a wide, centred address bar
+- Start Page: a simpler page with a greeting, your favourites, suggestions and recently closed tabs
+- Head Start: your favourite sites are fetched ahead after launch, so they open straight away
+- Orbits: a redesigned Orbit button that matches the rest of the toolbar
+
 ## 0.60.0-beta.3
 
 - Bug fixes and performance improvements
