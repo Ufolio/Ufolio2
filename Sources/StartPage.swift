@@ -23,6 +23,9 @@ struct StartPage: View {
     @State private var headerHeight: CGFloat = StartPage.lastHeaderHeight
     @MainActor private static var lastPartHeights: [Part: CGFloat] = [:]
     @MainActor private static var lastHeaderHeight: CGFloat = 0
+    /// The sections last shown, and a nudge to lay the page out again once a resize ends.
+    @MainActor private static var lastShown: [Part]?
+    @State private var resizeEnded = 0
 
     init(model: BrowserModel) {
         self.model = model
@@ -53,7 +56,7 @@ struct StartPage: View {
             // leaving out Recently Closed, then Suggestions, when the window is small.
             let parts = startParts(closedTabs: closedTabs, suggestions: suggestions)
             GeometryReader { geo in
-                let shown = fitting(parts, available: geo.size.height - 52)
+                let shown = settled(fitting(parts, available: geo.size.height - 52))
                 page(shown, closedTabs: closedTabs, suggestions: suggestions)
                     .frame(maxWidth: 940, alignment: .leading)
                     .padding(.horizontal, 48)
@@ -66,6 +69,9 @@ struct StartPage: View {
         // While the window is being resized, sections that come and go as it crosses a size
         // appear at once: animating them mid-drag showed as squares flickering in the window.
         .transaction { if model.window?.inLiveResize == true { $0.disablesAnimations = true; $0.animation = nil } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification)) { note in
+            if (note.object as? NSWindow) === model.window { resizeEnded += 1 }
+        }
         .onAppear {
             LaunchWarmup.startIfFast(in: model)   // the site you usually open first, loading already
             // The sites you're most likely to open from here get their connections ready now
@@ -98,6 +104,17 @@ struct StartPage: View {
             result.append(current)
         }
         return result
+    }
+
+    /// While the window is being resized, sections can go but don't come back until you let go:
+    /// as the grids changed their number of columns mid-drag, sections were dropped and shown
+    /// again many times a second, flickering in as squares. (Sets no state: called while drawing.)
+    private func settled(_ fitted: [Part]) -> [Part] {
+        _ = resizeEnded   // (read, so the page is laid out afresh when a resize ends)
+        let resizing = model.window?.inLiveResize == true
+        let shown = resizing ? (Self.lastShown ?? fitted).filter(fitted.contains) : fitted
+        Self.lastShown = shown
+        return shown
     }
 
     /// The fullest layout whose measured sections fit in the height available. A section not
