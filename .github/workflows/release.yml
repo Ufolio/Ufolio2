@@ -50,7 +50,8 @@ jobs:
           echo "$RUNNER_TEMP/dmgenv/bin" >> "$GITHUB_PATH"
 
       - name: Build app, update zip and installer
-        run: ./scripts/build-app.sh
+        # Through bash, so it runs even if the script has lost its executable bit.
+        run: bash scripts/build-app.sh
 
       # The app ships without its internal symbol names. This copy keeps them, so the addresses in
       # a crash log can be named (atos -o Hush-symbols -l <loaded at> <address>). Kept privately
