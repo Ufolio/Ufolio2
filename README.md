@@ -27,9 +27,9 @@
   stays light even with 250 tabs open, and every one wakes exactly where you left it.
 - **An ad blocker at its core.** Force Field stops ads and trackers before they download, so pages
   land sooner and use less data. On YouTube it blocks what it can (see below).
-- **Everything else on board:** Chrome and Safari extensions, Split View, Orbits, Profiles, Link
-  Preview, Docked Sites, Compact Mode, a Command Palette, Stealth windows, a password vault,
-  Send to iPhone and more.
+- **Everything else on board:** Burner Email, Chrome and Safari extensions, Split View, Orbits,
+  Profiles, Link Preview, Docked Sites, Compact Mode, a Command Palette, Stealth windows, a
+  password vault, Send to iPhone and more.
 
 ---
 
@@ -93,6 +93,10 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 - **Filter lists recharge themselves** every week.
 
 ### 👽 Cloaked by design
+- **Burner Email** (new in beta): beam down a free throwaway address for sign-ups, straight from
+  the toolbar. Its inbox lands right inside Ufolio, with verification codes and confirmation links
+  picked out for you, and one click fills it into the page. Done with it? Burn it before the spam
+  mothership locks on. Your real address stays off the radar.
 - **Third-party cookies blocked**, **fingerprinting protection**, and **Global Privacy Control**
   signalled to every site.
 - **Stealth Mode windows** that leave no trace, and **Forget This Site** to wipe everything a site
