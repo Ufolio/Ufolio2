@@ -434,12 +434,13 @@ private struct CommandPalette: View {
             }
         }
         .frame(width: 600)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .ufolioGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         // From a plain shape behind: on the palette itself, every keystroke's new results were
-        // drawn off-screen first to work out the shadow.
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.25), radius: 30, y: 12))
+        // drawn off-screen first to work out the shadow. (Liquid Glass draws its own.)
+        .beforeLiquidGlass {
+            $0.background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.25), radius: 30, y: 12))
+        }
         .onAppear {
             FeatureUsage.mark(.palette)
             palette.attach(model, openWindow: openWindow)

@@ -117,12 +117,15 @@ struct AddressBar: View {
         .frame(height: 30)
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
+                // On Tahoe the bar is Liquid Glass (below), so it's only tinted while typing.
                 .fill(isEditing ? Color(nsColor: .textBackgroundColor)
-                      : Color.primary.opacity(hovering ? 0.08 : 0.055))
+                      : LiquidGlass.isOn ? Color.clear : Color.primary.opacity(hovering ? 0.08 : 0.055))
                 // On the field's shape, not the field: around the text being typed, the whole bar
                 // was drawn off-screen again for every letter.
                 .shadow(color: .black.opacity(isEditing ? 0.08 : 0), radius: 6, y: 2)
         )
+        // Always applied (not only while idle), so the field is never rebuilt and never loses focus.
+        .liquidGlassOnly(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .strokeBorder(Color.accentColor.opacity(isEditing ? 0.55 : 0), lineWidth: 1.5)

@@ -213,17 +213,10 @@ struct SuggestionList: View {
             }
         }
         .padding(6)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.regularMaterial)
-        )
+        .ufolioGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         // The page underneath mustn't get clicks, scrolling or hover through the list.
         .background(ClickBlocker())
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.1))
-        )
-        .shadow(color: .black.opacity(0.22), radius: 24, y: 12)
+        .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.22), radius: 24, y: 12) }
     }
 }
 

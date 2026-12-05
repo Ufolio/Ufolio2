@@ -221,9 +221,10 @@ struct ReaderView: View {
         .font(.system(size: 13, weight: .medium))
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(Capsule().fill(.regularMaterial))
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
-        .background(Capsule().fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.12), radius: 10, y: 3))
+        .ufolioGlass(in: Capsule(), edge: 0.08)
+        .beforeLiquidGlass {
+            $0.background(Capsule().fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.12), radius: 10, y: 3))
+        }
         .padding(.top, 12)
     }
 }

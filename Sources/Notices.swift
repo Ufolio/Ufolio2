@@ -112,9 +112,8 @@ private struct NoticeCard: View {
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(width: notice.long ? 360 : 290)
         .fixedSize(horizontal: false, vertical: true)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
-        .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+        .ufolioGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.22), radius: 14, y: 6) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isStaticText)
     }

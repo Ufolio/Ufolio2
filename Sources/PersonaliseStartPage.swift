@@ -71,8 +71,7 @@ struct PersonaliseButton: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(Capsule().fill(.ultraThinMaterial))
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(hovering ? 0.16 : 0.08)))
+            .ufolioGlass(in: Capsule(), edge: hovering ? 0.16 : 0.08, material: .ultraThinMaterial, interactive: true)
             .foregroundStyle(hovering ? .primary : .secondary)
             .contentShape(Capsule())
         }
