@@ -49,6 +49,15 @@ jobs:
           "$RUNNER_TEMP/dmgenv/bin/python3" -m pip install --quiet dmgbuild
           echo "$RUNNER_TEMP/dmgenv/bin" >> "$GITHUB_PATH"
 
+      # Liquid Glass needs the macOS 26 SDK, so build with the newest Xcode 26 on the machine
+      # (its default is still Xcode 16). The app still runs on macOS 15.
+      - name: Use Xcode 26
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$XCODE" ]; then echo "No Xcode 26 on this machine"; exit 1; fi
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
       - name: Build app, update zip and installer
         # Through bash, so it runs even if the script has lost its executable bit.
         run: bash scripts/build-app.sh
