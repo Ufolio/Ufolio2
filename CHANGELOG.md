@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.61.0-beta.1
+
+- Bug fixes and performance improvements
+- Updates to Liquid Glass
+
 ## 0.60.0
 
 - Bug fixes and performance improvements
