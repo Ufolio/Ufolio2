@@ -132,22 +132,20 @@ func render(scale: CGFloat) -> NSBitmapImageRep {
     pane(around: appCenter)
     pane(around: applicationsCenter)
 
-    // A soft white glow behind each name: Finder writes the names in black over a picture,
-    // which vanished against the night.
+    // A light tag behind each name: Finder writes the names in black over a picture, which
+    // vanished against the night.
     func nameTag(under center: CGPoint, width: CGFloat) {
-        let c = flip(CGPoint(x: center.x, y: center.y + labelDrop))
-        let glow = CGGradient(colorsSpace: space,
-                              colors: [rgb(1, 1, 1, 0.92).cgColor, rgb(0.96, 0.95, 1, 0.75).cgColor, rgb(0.9, 0.88, 1, 0.3).cgColor, rgb(0.9, 0.88, 1, 0).cgColor] as CFArray,
-                              locations: [0, 0.45, 0.75, 1])!
+        let rect = NSRect(x: center.x - width / 2, y: height - (center.y + labelDrop + 10), width: width, height: 20)
+        let tag = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
         cg.saveGState()
-        // Stretched sideways to the name's length.
-        cg.translateBy(x: c.x, y: c.y)
-        cg.scaleBy(x: width / 2 / 22, y: 1)
-        cg.drawRadialGradient(glow, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 22, options: [])
+        cg.setShadow(offset: CGSize(width: 0, height: -2), blur: 8, color: rgb(0, 0, 0.05, 0.4).cgColor)
+        rgb(0.93, 0.93, 0.99, 0.94).setFill()
+        tag.fill()
         cg.restoreGState()
+        NSGradient(colors: [rgb(1, 1, 1, 0.5), rgb(1, 1, 1, 0)])!.draw(in: tag, angle: -90)
     }
-    nameTag(under: appCenter, width: 150)
-    nameTag(under: applicationsCenter, width: 136)
+    nameTag(under: appCenter, width: 106)
+    nameTag(under: applicationsCenter, width: 92)
 
     // The trail from Ufolio to Applications: glowing dots along a gentle arc, violet to blue,
     // growing as they go, then an arrowhead.
@@ -204,7 +202,7 @@ func render(scale: CGFloat) -> NSBitmapImageRep {
         cg.restoreGState()
     }
 
-    text("Ufolio.", size: 30, weight: .bold, color: rgb(0.97, 0.97, 1), y: 46, kern: 0.2, glow: rgb(0.55, 0.45, 1, 0.6))
+    text("Ufolio", size: 30, weight: .bold, color: rgb(0.97, 0.97, 1), y: 46, kern: 0.2, glow: rgb(0.55, 0.45, 1, 0.6))
     text("The coolest web browser you’ll own.", size: 14.5, weight: .medium, color: rgb(0.80, 0.81, 0.93), y: 79)
     text("Drag Ufolio into the Applications folder to install.", size: 13, weight: .regular, color: rgb(0.70, 0.72, 0.86), y: 352)
     text("github.com/Ufolio/Ufolio2", size: 10.5, weight: .medium, color: rgb(0.5, 0.52, 0.66), y: height - 22, kern: 0.3)
