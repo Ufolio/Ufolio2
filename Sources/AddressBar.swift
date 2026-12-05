@@ -113,11 +113,11 @@ struct AddressBar: View {
                 if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 30)
+        .padding(.horizontal, 14)
+        .frame(height: Chrome.controlHeight)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                // On Tahoe the bar is Liquid Glass (below), so it's only tinted while typing.
+            Capsule()
+                // On macOS 26 the bar is Liquid Glass (below), so it's only tinted while typing.
                 .fill(isEditing ? Color(nsColor: .textBackgroundColor)
                       : LiquidGlass.isOn ? Color.clear : Color.primary.opacity(hovering ? 0.08 : 0.055))
                 // On the field's shape, not the field: around the text being typed, the whole bar
@@ -125,11 +125,8 @@ struct AddressBar: View {
                 .shadow(color: .black.opacity(isEditing ? 0.08 : 0), radius: 6, y: 2)
         )
         // Always applied (not only while idle), so the field is never rebuilt and never loses focus.
-        .liquidGlassOnly(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(isEditing ? 0.55 : 0), lineWidth: 1.5)
-        )
+        .liquidGlassOnly(in: Capsule())
+        // (No coloured ring while typing: the bar turning light is enough, and the ring outlined it.)
         .onHover { inside in
             hovering = inside
             if !isEditing { text = display(model.selectedTab?.url, hovering: inside) }

@@ -711,7 +711,7 @@ private struct ExtensionButtonRow: View {
         let running = store.installed.filter { $0.enabled && manager.contexts[$0.id] != nil }
         // Never a Stealth window's tab: extensions mustn't see those.
         let tab = BrowserModel.frontmostNormal?.selectedTab
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(running.prefix(Self.limit)) { ext in
                 if let action = manager.contexts[ext.id]?.action(for: tab) {
                     ExtensionButton(id: ext.id, action: action, manager: manager)
@@ -742,13 +742,12 @@ private struct MoreExtensionsButton: View {
                         .background(Capsule().fill(Color.secondary))
                         .offset(x: 9, y: -5)
                 }
-                .frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
-                .contentShape(Rectangle())
+                .toolbarButtonShape(hovering: hovering)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(ToolbarIcon.color)
+        .foregroundStyle(hovering ? ToolbarIcon.activeColor : ToolbarIcon.color)
         .help(count == 1 ? "1 more extension in Settings › Extensions" : "\(count) more extensions in Settings › Extensions")
+        .accessibilityLabel(count == 1 ? "1 more extension" : "\(count) more extensions")
         .onHover { hovering = $0 }
     }
 }
@@ -782,12 +781,12 @@ private struct ExtensionButton: View {
                         .offset(x: 2, y: 1)
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
+            .toolbarButtonShape(hovering: hovering)
             .background(AnchorReader { manager.anchors[id] = $0 })
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(action.label)
+        .accessibilityLabel(action.label)
         .onHover { hovering = $0 }
         .opacity(action.isEnabled ? 1 : 0.45)
     }

@@ -11,6 +11,10 @@ enum Chrome {
             ? NSColor(white: 1, alpha: 0.03) : NSColor(white: 1, alpha: 0.24)   // a thinner veil: more of the desktop shows through
     })
     static let tabBarHeight: CGFloat = 38
+    /// The title-bar row (Liquid Glass): window buttons, the controls and the address field, in one line.
+    static let titleRowHeight: CGFloat = 52
+    /// Glass controls: the capsules in the toolbar and the address field.
+    static let controlHeight: CGFloat = 34
 
     /// A tinted look (Stealth windows): toolbar, tab row and light or dark text.
     struct Tint {
@@ -21,15 +25,19 @@ enum Chrome {
 
 }
 
-/// The tab row in the title bar, beside the window buttons: the selected tab is a raised
-/// "folder tab" joined to the toolbar below; the others are quiet titles with thin dividers.
+/// The tab row under the toolbar (Liquid Glass): tabs are pills; the selected one is a pill of glass,
+/// the others quiet titles on the window's glass. Shown once there's more than one tab.
 struct WindowTabBar: View {
     @ObservedObject var model: BrowserModel
     var toolbarColor: Color = Chrome.toolbar
     var leadingInset: CGFloat = 80
+    /// The Orbit switcher and "+" in the row itself. The Liquid Glass toolbar has its own (beside the
+    /// sidebar button, and in the tools), so its tab row leaves them out.
+    var showsSpaceAndNewTab = true
     @State private var hoveredID: UUID?
     static let pinnedWidth: CGFloat = 46
-    private var spaceWidth: CGFloat { model.isPrivate ? 0 : 34 }
+    private var spaceWidth: CGFloat { model.isPrivate || !showsSpaceAndNewTab ? 0 : 34 }
+    private var newTabWidth: CGFloat { showsSpaceAndNewTab ? 44 : 0 }
     /// Drag to reorder: the tab being dragged and how far it is from its slot.
     @State private var draggingID: UUID?
     @State private var dragOffset: CGFloat = 0
@@ -45,21 +53,18 @@ struct WindowTabBar: View {
             let selectedID = model.selectedTab?.id
             // Pinned tabs are small fixed icons; the rest share what's left.
             let pinnedCount = all.filter(\.isPinned).count
-            let room = geo.size.width - leadingInset - 44 - 24 - spaceWidth - CGFloat(pinnedCount) * Self.pinnedWidth
+            let room = geo.size.width - leadingInset - newTabWidth - 24 - spaceWidth - CGFloat(pinnedCount) * Self.pinnedWidth
             // Too many to fit even at their narrowest: show the ones around the current tab, and
             // a "+N" menu for the rest (they used to run off the edge, out of reach).
             let layout = Self.fit(all, selectedID: selectedID, room: room)
             let tabs = layout.shown
             let sizes = layout.hidden.isEmpty ? (heldSizes ?? layout.sizes) : layout.sizes
             let width = sizes.other
-            // Bottom-aligned, so every tab sits right on the toolbar below it.
-            HStack(alignment: .bottom, spacing: 0) {
+            HStack(alignment: .center, spacing: 2) {
                 Color.clear.frame(width: leadingInset, height: 1)
-                if !model.isPrivate {
+                if !model.isPrivate && showsSpaceAndNewTab {
                     SpaceButton(model: model)
                         .padding(.trailing, 4)
-                        .frame(height: Chrome.tabBarHeight, alignment: .center)
-                        .offset(y: 2)   // level with the window buttons
                 }
                 ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                     let next = index + 1 < tabs.count ? tabs[index + 1] : nil
@@ -81,14 +86,14 @@ struct WindowTabBar: View {
                 if !layout.hidden.isEmpty {
                     OverflowTabsButton(model: model, tabs: layout.hidden)
                         .padding(.leading, 4)
-                        .padding(.bottom, 3)
                 }
-                NewTabButton { model.newTab(focus: true) }
-                    .padding(.leading, 6)
-                    .padding(.bottom, 3)
+                if showsSpaceAndNewTab {
+                    NewTabButton { model.newTab(focus: true) }
+                        .padding(.leading, 6)
+                }
                 Spacer(minLength: 0)
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .onChange(of: all.count) { old, new in
                 // A tab closed under the pointer: keep the sizes from before (they still fit).
                 if new < old, pointerInRow, heldSizes == nil, Self.fit(all, selectedID: selectedID, room: room).hidden.isEmpty {
@@ -108,7 +113,7 @@ struct WindowTabBar: View {
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(WindowDragGesture())
-                .simultaneousGesture(TapGesture(count: 2).onEnded { model.window?.performZoom(nil) })
+                .simultaneousGesture(TapGesture(count: 2).onEnded { TitleBarDoubleClick.perform(in: model.window) })
         )
         .animation(.spring(response: 0.28, dampingFraction: 0.88), value: model.visibleTabs.map(\.id))
     }
@@ -259,29 +264,13 @@ private struct ChromeTab: View {
             }
         }
         .padding(.horizontal, showsTitle ? 12 : 0)
-        .frame(width: width, height: 31)
+        .frame(width: width, height: 28)
         .background {
             if isSelected {
-                // No drop shadow: under a frosted (see-through) fill it would show through and
-                // make the tab darker than the toolbar. A fine edge outlines it instead.
-                TabShape(foot: 8, radius: 10)
-                    .fill(fill)
-                    .overlay(TabEdge(foot: 8, radius: 10).stroke(Color.primary.opacity(0.1), lineWidth: 0.5))
-                    .padding(.horizontal, -8)
+                Color.clear.ufolioGlass(in: Capsule(), edge: 0.12)
             } else if hovering {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.07))
-                    .padding(.horizontal, 3)
-                    .padding(.top, 2)
-                    .padding(.bottom, 4)
+                Capsule().fill(Color.primary.opacity(0.07))
             }
-        }
-        .overlay(alignment: .trailing) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.16))
-                .frame(width: 1, height: 16)
-                .padding(.bottom, 2)
-                .opacity(showsDivider ? 1 : 0)
         }
         .contentShape(Rectangle())
         .onTapGesture { model.selectedID = tab.id }
@@ -450,21 +439,24 @@ struct TabEdge: Shape {
     }
 }
 
-/// Lines the red, yellow and green window buttons up with the tabs.
+/// Lines the red, yellow and green window buttons up with the title-bar row's controls (tabs
+/// along the top), or inside the floating tab panel (tabs down the side).
 enum TrafficLights {
-    static func align(in window: NSWindow?, rowHeight: CGFloat = Chrome.tabBarHeight) {
+    static func align(in window: NSWindow?) {
         guard let window, !window.styleMask.contains(.fullScreen),
               let close = window.standardWindowButton(.closeButton),
               let titlebar = close.superview else { return }
         let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        // Centre of the tabs, measured from the top of the window.
-        let centre = rowHeight - 31 / 2 - 1
+        let side = UserDefaults.standard.string(forKey: Prefs.tabLayout) == TabLayout.side.rawValue
+        // Centre of the controls, measured from the top of the window.
+        let centre = Chrome.titleRowHeight / 2
+        let left: CGFloat = side ? 22 : 20
         for (i, type) in buttons.enumerated() {
             guard let button = window.standardWindowButton(type) else { continue }
             let size = button.frame.size
             let y = titlebar.isFlipped ? centre - size.height / 2
                                        : titlebar.bounds.height - centre - size.height / 2
-            let x = 13 + CGFloat(i) * 20
+            let x = left + CGFloat(i) * 20
             let origin = NSPoint(x: x, y: y)
             if button.frame.origin != origin { button.setFrameOrigin(origin) }   // moving them re-lays out the title bar
         }

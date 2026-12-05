@@ -120,7 +120,7 @@ final class PerformanceCenter: ObservableObject {
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         source.setEventHandler { [weak self, weak source] in
             // Pictures kept in memory can always be fetched again, and so can cached page processes.
-            Task { await FaviconCache.shared.purgeMemory(); await NewsImages.shared.purgeMemory() }
+            Task { await FaviconCache.shared.purgeMemory(); await RemoteImages.shared.purgeMemory() }
             Speed.releaseCachedProcesses()
             Preloader.discard()
             for model in BrowserModel.all.allObjects {
@@ -129,7 +129,6 @@ final class PerformanceCenter: ObservableObject {
             MainActor.assumeIsolated {
                 CacheWarmer.stop()                   // no pages loaded ahead while memory is short
                 SettingsWindow.releaseNow()          // rebuilt next time you open Settings
-                BackgroundStore.shared.purgeIfHidden()   // the start page picture, if no start page shows
             }
             guard Prefs.bool(Prefs.freeMemoryAutomatically), let event = source?.data else { return }
             self?.sleepBackgroundTabs(idleFor: event.contains(.critical) ? 0 : 120)

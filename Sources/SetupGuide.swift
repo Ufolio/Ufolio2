@@ -908,7 +908,7 @@ struct SyncBeam: View {
     @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !active || reduceMotion || activeState == .inactive)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: !active || reduceMotion || activeState == .inactive)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             ZStack {
                 Path { p in

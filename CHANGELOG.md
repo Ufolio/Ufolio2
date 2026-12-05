@@ -1,8 +1,14 @@
 # Changelog
 
+## 0.60.0-beta.1
+
+- Bug fixes and performance improvements
+- Liquid Glass: a fresh new look, with glass toolbar buttons and a wide, centred address bar
+- Start Page: a simpler page with a greeting, your favourites, suggestions and recently closed tabs
+
 ## 0.59.0
 
-- Liquid Glass on macOS Tahoe: the address bar, Command Palette, search suggestions, Link Preview and more are now made of Apple's Liquid Glass. On macOS Sequoia they keep their frosted look.
+- Liquid Glass: the address bar, Command Palette, search suggestions, Link Preview and more are now made of Apple's Liquid Glass. On macOS Sequoia they keep their frosted look.
 - Head Start and Force Field notices flow open from a drop of glass, with clearer text that's easier to read over any page.
 - Settings is calmer: the animated mothership is gone from the background.
 - Updates now download as UfolioBrowser files.

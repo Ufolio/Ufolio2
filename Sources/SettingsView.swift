@@ -32,12 +32,12 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var keywords: String {
         switch self {
         case .general: return "default browser homepage startup new tab window search engine suggestions history import downloads safe files favourites translate translation language"
-        case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page background wallpaper photo picture daily desktop motion animation zoom bookmarks bar tab bar address"
+        case .appearance: return "tabs vertical side sidebar layout theme dark light night day accent colour color start page greeting favourites suggestions recently closed motion animation zoom bookmarks bar tab bar address"
         case .spaces: return "spaces profiles workspaces work personal accounts sign in cookies separate containers"
         case .performance: return "performance speed fast power battery saver eco carbon energy green memory ram tab sleep graphics 120hz smooth frame rate video pause"
         case .adBlocker: return "blocking mode strict standard off ads ad blocker trackers block filter list easylist cookie banners collapse zapper hidden elements counter statistics forget close closed sign out signed out scripts fingerprinting hagezi pop-ups"
         case .extensions: return "chrome extension extensions web store add-on plugin dark reader"
-        case .privacy: return "torrent torrents magnet bittorrent transmission qbittorrent fingerprinting farbling redirects debounce amp cookies https tracking gpc fraud phishing look-alike clean links camera microphone pop-ups autoplay javascript website data clear location weather town postcode maps"
+        case .privacy: return "torrent torrents magnet bittorrent transmission qbittorrent fingerprinting farbling redirects debounce amp cookies https tracking gpc fraud phishing look-alike clean links camera microphone pop-ups autoplay javascript website data clear location"
         case .passwords: return "autofill passwords credit cards contact card keychain vault touch id lock ask"
         case .keyboard: return "keyboard shortcuts keys hotkeys customise command"
         case .updates: return "update updates version changelog what's new release notes"
@@ -677,7 +677,6 @@ struct DescribedToggle: View {
         "Fingerprinting protection": ("touchid", purple),
         "Skip tracking redirects": ("arrow.uturn.right", teal),
         "Open original pages instead of AMP": ("bolt.slash.fill", orange),
-        "Show News": ("newspaper.fill", purple),
         "Pause sound and video in background tabs": ("pause.circle.fill", green),
         "Free up memory automatically": ("memorychip.fill", blue),
         "Open “safe” files after downloading": ("arrow.down.doc.fill", teal),
@@ -692,7 +691,6 @@ struct DescribedToggle: View {
         "Collapse empty ad spaces": ("rectangle.compress.vertical", purple),
         "Reject cookie banners automatically": ("xmark.seal.fill", pink),
         "Hide cookie banners": ("eye.slash.fill", grey),
-        "Personalise the start page": ("cloud.sun.fill", blue),
         "Download and install updates automatically": ("arrow.down.circle.fill", green),
         "Show Browser Alerts": ("bell.badge.fill", orange),
     ]
@@ -954,13 +952,10 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.appearance) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(Prefs.tabLayout) private var tabLayout = TabLayout.top.rawValue
     @AppStorage(Prefs.accent) private var accent = AccentChoice.system.rawValue
-    @AppStorage(Prefs.startBackground) private var background = StartBackground.frosted.rawValue
     @AppStorage(Prefs.startGreeting) private var greeting = true
     @AppStorage(Prefs.startBookmarks) private var startBookmarks = true
-    @AppStorage(Prefs.startNews) private var startNews = false
     @AppStorage(Prefs.startFrequent) private var startFrequent = true
     @AppStorage(Prefs.startRecentlyClosed) private var startClosed = true
-    @AppStorage(Prefs.startPrivacyReport) private var startPrivacy = true
     @AppStorage(Prefs.startShowAdult) private var startAdult = false
     @AppStorage(Prefs.showBookmarkBar) private var bookmarkBar = true
     @AppStorage(Prefs.tabPreviews) private var tabPreviews = true
@@ -973,7 +968,6 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.theme) private var alienTheme = "classic"
     @AppStorage(Prefs.funEffects) private var funEffects = true
     @AppStorage(Prefs.showNotices) private var showNotices = true
-    @AppStorage(Prefs.achievements) private var achievements = false
 
     private let zoomLevels: [Double] = [0.75, 0.85, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75]
 
@@ -1028,16 +1022,11 @@ struct AppearanceSettings: View {
             }
 
             Section {
-                BackgroundPicker()
                 Toggle("Show greeting", isOn: $greeting)
                 Toggle("Show Recently Closed Tabs", isOn: $startClosed)
                 Toggle("Show Favourites", isOn: $startBookmarks)
                 Toggle("Show Suggestions", isOn: $startFrequent)
-                Toggle("Show Privacy Report", isOn: $startPrivacy)
                 Toggle("Show adult sites in Recently Closed and Suggestions", isOn: $startAdult)
-                DescribedToggle(title: "Show News",
-                                detail: "Headlines from publishers you choose, fetched privately by Ufolio. Customise topics from the start page.",
-                                isOn: $startNews)
             } header: { SectionTitle("Start page") }
 
             Section {
@@ -1064,9 +1053,6 @@ struct AppearanceSettings: View {
                 DescribedToggle(title: "Show Browser Alerts",
                                 detail: "Small alerts in the corner of the page: how many ads Force Field stopped, or a page that opened instantly.",
                                 isOn: $showNotices)
-                DescribedToggle(title: "Achievements",
-                                detail: "Badges on the weekly report card, such as First Contact at 1,000 ads blocked. Never any pop-ups.",
-                                isOn: $achievements)
                 DescribedToggle(title: "Reduce motion",
                                 detail: "Turns off Ufolio’s animations, for an instant, snappier feel.",
                                 isOn: $reduceMotion)
@@ -1778,45 +1764,15 @@ private struct AddListSheet: View {
 /// Location, as part of Privacy & Security (it used to be a Settings section of its own).
 private struct LocationSections: View {
     @AppStorage(Prefs.locationPolicy) private var policy = PermissionPolicy.ask.rawValue
-    @ObservedObject private var weather = LocalWeather.shared
-    @State private var editing = false
 
     var body: some View {
         Section {
             LabeledContent("When a website asks for your location") { FluidPicker(selection: $policy, options: PermissionPolicy.allCases.map { ($0.rawValue, $0.label) }) }
-            LabeledContent {
-                HStack(spacing: 8) {
-                    if weather.isPersonalised {
-                        Button("Remove") { weather.clear() }
-                    }
-                    Button(weather.isPersonalised ? "Change…" : "Personalise…") { editing = true }
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your town for the start page")
-                    if let place = weather.place {
-                        HStack(spacing: 5) {
-                            Text(place.detail.isEmpty ? place.name : "\(place.name), \(place.detail)")
-                            if let t = weather.temperature {
-                                Image(systemName: weather.symbol).symbolRenderingMode(.multicolor)
-                                Text("\(t)° \(weather.summary)")
-                            }
-                        }
-                        .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
-                    } else {
-                        Text("Not set: add a town or postcode to see your local weather")
-                            .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
-                    }
-                }
-            }
             RememberedPermissions(kinds: [.location])
         } header: { SectionTitle("Location") } footer: {
-            Text("Ufolio itself never uses your Mac’s location: it asks you before a website can. For the weather, what you type goes to Apple to find the place, and only its rough position goes to Open-Meteo.")
+            Text("Ufolio itself never uses your Mac’s location: it asks you before a website can.")
                 .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-        .sheet(isPresented: $editing) {
-            PersonaliseCard { editing = false }
         }
     }
 }

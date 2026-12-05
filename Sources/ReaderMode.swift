@@ -323,6 +323,6 @@ private struct ReaderImage: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
-        .task(id: url) { image = await NewsImages.shared.image(url, maxPixels: 1400) }
+        .task(id: url) { image = await RemoteImages.shared.image(url, maxPixels: 1400) }
     }
 }

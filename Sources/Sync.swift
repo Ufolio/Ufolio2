@@ -58,7 +58,7 @@ final class UfolioSync: ObservableObject {
         Prefs.appearance, Prefs.accent, Prefs.theme, Prefs.showBookmarkBar, Prefs.showFullAddress,
         Prefs.tabLayout, Prefs.searchEngine, Prefs.searchSuggestions, Prefs.funEffects, Prefs.showNotices,
         Prefs.startGreeting, Prefs.startBookmarks, Prefs.startFrequent, Prefs.startRecentlyClosed,
-        Prefs.startPrivacyReport, Prefs.startNews, Prefs.cleanLinks, Prefs.lookalikeWarning, Prefs.httpsUpgrade,
+        Prefs.cleanLinks, Prefs.lookalikeWarning, Prefs.httpsUpgrade,
         Prefs.globalPrivacyControl, Prefs.hideCookieBanners, Prefs.autoRejectCookies, Prefs.collapseAdSpace,
         Prefs.historyRetention, Prefs.translateAutomatically,
     ]

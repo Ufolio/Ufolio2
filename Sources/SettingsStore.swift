@@ -19,7 +19,6 @@ enum Prefs {
     static let funEffects = "funEffects"
     static let showNotices = "showNotices"
     /// Opt-in badges on the weekly report card.
-    static let achievements = "achievements"
     /// Torrent tools (off by default) and their options.
     /// Clears the page cache as Ufolio quits, so it takes almost no disk space between sessions.
     static let clearCacheOnQuit = "clearCacheOnQuit"
@@ -46,14 +45,10 @@ enum Prefs {
     static let torrentPreview = "torrentPreview"
     static let torrentSiteMode = "torrentSiteMode"
     static let torrentFakeWarnings = "torrentFakeWarnings"
-    static let startBackground = "startBackground"
     static let startGreeting = "startShowGreeting"
     static let startBookmarks = "startShowBookmarks"
     static let startFrequent = "startShowFrequent"
     static let startRecentlyClosed = "startShowRecentlyClosed"
-    static let startPrivacyReport = "startShowPrivacyReport"
-    static let startAlien = "startAlien"
-    static let startPhoto = "startPhoto"
     static let startShowAdult = "startShowAdult"
     static let defaultZoom = "defaultZoom"
     // General
@@ -118,7 +113,6 @@ enum Prefs {
     static let debounceLinks = "debounceLinks"
     static let deAMP = "deAMP"
     static let blockingMode = "blockingMode"
-    static let startNews = "startNews"
     static let scriptPolicy = "scriptPolicy"
     static let fingerprintMode = "fingerprintMode"
     static let cookiePolicy = "cookiePolicy"
@@ -135,7 +129,6 @@ enum Prefs {
         theme: "classic",
         funEffects: true,
         showNotices: true,
-        achievements: false,
         clearCacheOnQuit: true,
         preloadPages: true,
         tabPreviews: true,
@@ -150,13 +143,10 @@ enum Prefs {
         torrentPreview: true,
         torrentSiteMode: true,
         torrentFakeWarnings: true,
-        startBackground: StartBackground.alien.rawValue,   // Ufolio's own alien wallpapers
-        startAlien: "cosmic-cliffs",   // Webb's Cosmic Cliffs (NASA wallpapers are pushed from GitHub)
         startGreeting: true,
         startBookmarks: true,
         startFrequent: true,
         startRecentlyClosed: true,
-        startPrivacyReport: true,
         defaultZoom: 1.0,
         searchEngine: SearchEngine.google.rawValue,
         searchSuggestions: true,
@@ -207,7 +197,6 @@ enum Prefs {
         debounceLinks: true,
         deAMP: true,
         blockingMode: BlockingMode.strict.rawValue,   // Strict by default (Force Field and fingerprinting)
-        startNews: false,
         pauseBackgroundMedia: false,
         freeMemoryAutomatically: true,
     ]
@@ -535,7 +524,12 @@ enum RemovedFeatures {
                     // The start page hub (0.58.0-beta.3), back to the earlier start page. (Notes'
                     // text is kept: it's something you wrote.)
                     "startShowBulletin", "startShowWeather", "startShowMarkets", "startHubOrder", "startHubSizes",
-                    "startShowOtherMacs", "startShowNotes", "startShowDownloads", "startBulletinScope"] where d.object(forKey: key) != nil {
+                    "startShowOtherMacs", "startShowNotes", "startShowDownloads", "startBulletinScope",
+                    // News, the weather (your town too), the Privacy Report and the backgrounds
+                    // left the start page (0.60): just the logo, greeting, and your sites now.
+                    "startNews", "news.customSources", "news.followed", "news.hiddenSources", "news.read",
+                    "startPagePlace", "startPageWeather", "startShowPrivacyReport",
+                    "startBackground", "startAlien", "startPhoto", "signalDismissedDay", "achievements"] where d.object(forKey: key) != nil {
             d.removeObject(forKey: key)
         }
         // Ask Hush (0.25.0): its model list, and any API keys it kept in the keychain.

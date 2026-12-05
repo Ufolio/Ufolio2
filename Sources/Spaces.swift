@@ -221,9 +221,7 @@ struct SpaceButton: View {
                         .offset(x: 2, y: 2)
                 }
             }
-            .padding(5)
-            .background(Circle().fill(Color.primary.opacity(hovering ? 0.08 : 0)))
-            .contentShape(Circle())
+            .toolbarButtonShape(hovering: hovering)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -231,6 +229,7 @@ struct SpaceButton: View {
         .fixedSize()
         .onHover { hovering = $0 }
         .help("\(space.name) — click to switch Orbit (⌃1–9)")
+        .accessibilityLabel("Orbit: \(space.name)")   // (VoiceOver read out the symbol's name)
         .popover(item: $editing, arrowEdge: .bottom) { space in
             SpaceEditor(space: space, isNew: !store.spaces.contains { $0.id == space.id }) { result in
                 if let result {

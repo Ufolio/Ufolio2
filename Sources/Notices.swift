@@ -139,7 +139,7 @@ private struct NoticeText: View {
     }
 }
 
-/// Before Tahoe (and with Reduce Motion): the frosted card, sliding up.
+/// Before macOS 26 (and with Reduce Motion): the frosted card, sliding up.
 private struct NoticeCard: View {
     let notice: NoticeCenter.Notice
 
@@ -158,7 +158,7 @@ private struct NoticeCard: View {
     }
 }
 
-/// On Tahoe: the notice arrives as a small drop of Liquid Glass holding its icon, which flows
+/// On macOS 26: the notice arrives as a small drop of Liquid Glass holding its icon, which flows
 /// open into the card (the same glass morphing, so it reads as one piece), and then the words
 /// fade in, sharp and still. All drawn by the system, so it costs next to nothing.
 @available(macOS 26.0, *)

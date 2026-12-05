@@ -261,13 +261,17 @@ struct BrowserWindow: View {
             .eraseToAnyPublisher()
     }
 
-    /// The tab row (in the title bar, beside the window buttons) and the toolbar under it.
+    /// The toolbar in the title bar (beside the window buttons), then the tab row once there's
+    /// more than one tab, then the bookmarks bar. All on the window's own glass, with no band of
+    /// its own: the controls float on it in capsules of glass, as in Safari.
     private var topChrome: some View {
         VStack(spacing: 0) {
-            WindowTabBar(model: model, toolbarColor: tint?.toolbar ?? Chrome.toolbar, leadingInset: isFullScreen ? 10 : 80)
-                .background(tint?.frame ?? .clear)
+            toolbarRow
             VStack(spacing: 0) {
-                    toolbarRow
+                    if model.visibleTabs.count > 1 {
+                        WindowTabBar(model: model, toolbarColor: tint?.toolbar ?? Chrome.toolbar, leadingInset: 10, showsSpaceAndNewTab: false)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                     if showBookmarkBar {
                         BookmarkBar(model: model)
                     }
@@ -283,9 +287,9 @@ struct BrowserWindow: View {
                         FindBarHost(model: model)
                     }
                 }
-            .background(tint?.toolbar ?? Chrome.toolbar)
-            .overlay(alignment: .bottom) { Hairline() }
+            .animation(.smooth(duration: 0.3), value: model.visibleTabs.count > 1)
         }
+        .background(tint?.frame ?? .clear)
         .environment(\.colorScheme, tint?.scheme ?? systemScheme)
     }
 
@@ -353,19 +357,20 @@ struct BrowserWindow: View {
         HStack(spacing: 0) {
             if !compact { sideColumn }
             VStack(spacing: 0) {
-                // The top row: bookmarks (if shown), and the ⋯ panel at the top right.
+                // The top row: bookmarks (if shown), and the tools in their glass capsule at the right.
                 HStack(spacing: 0) {
-                    if showBookmarkBar { BookmarkBar(model: model) } else { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
+                    if showBookmarkBar { BookmarkBar(model: model) } else { WindowDragArea(model: model) }
                     // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
-                    HStack(spacing: 2) {
+                    GlassCluster {
                         SyncToolbarButton(model: model)
                         DownloadsButton()
                         if !model.isPrivate { ExtensionButtons() }
+                        NewTabToolbarButton(model: model)
                         MoreMenuButton(model: model)
                     }
                     .padding(.horizontal, 8)
                 }
-                .frame(height: 34)
+                .frame(height: Chrome.titleRowHeight - 8)
                 if showDefaultBanner {
                     DefaultBrowserBanner {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { showDefaultBanner = false }
@@ -384,7 +389,8 @@ struct BrowserWindow: View {
                         PageArea(model: model)
                         if let tab = model.selectedTab { ProgressLine(tab: tab) }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false))
                     .overlay(alignment: .leading) { SidebarSlot(model: model) }
                     .overlay { LinkPreviewOverlay(model: model) }
                     .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
@@ -407,37 +413,54 @@ struct BrowserWindow: View {
     }
 
 
-    /// The tab column: window buttons, address bar, Orbits and tabs.
+    /// The tab column: window buttons, address bar, Orbits and tabs, in a panel of glass that
+    /// floats inset from the window's edges, as Safari's sidebar does.
     private var sideColumn: some View {
         SideTabBar(model: model, suggestions: suggestions, onGo: go, onAddressFrame: { addressFrame = $0 })
             .background(tint?.frame ?? .clear)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .ufolioGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous), edge: 0.1)
+            .padding([.leading, .top, .bottom], 8)
+            .padding(.trailing, 4)
             .environment(\.colorScheme, tint?.scheme ?? systemScheme)
     }
 
-    /// Back, forward and reload; the address bar across the middle; then the tools.
+    /// The title-bar row, Liquid Glass style: the window buttons, then the sidebar and back/forward in
+    /// their own glass capsules, the address field wide in the middle, and the tools together in
+    /// one capsule at the right.
     private var toolbarRow: some View {
-        HStack(spacing: 6) {
-            SidebarButton(model: model)
-            SelectedTab(model: model) { NavButtons(tab: $0) }
+        HStack(spacing: 8) {
+            // The sidebar and the Orbit you're in (as Safari's tab groups sit by its sidebar button):
+            // always here, so Orbits are reachable with a single tab and no tab row.
+            GlassCluster {
+                SidebarButton(model: model)
+                if !model.isPrivate { SpaceButton(model: model) }
+            }
+            SelectedTab(model: model) { tab in GlassCluster { NavButtons(tab: tab) } }
+            Spacer(minLength: 8)
             SelectedTab(model: model) { tab in
                 AddressBar(model: model, tab: tab, suggestions: suggestions, onGo: go)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: 720)
                     // Where the address bar is, for the suggestions underneath. Watched directly: as a
                     // preference it was gathered up through the whole window on every update (tab
                     // switches especially).
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("window")) } action: { addressFrame = $0 }
             }
-            .padding(.horizontal, 4)
+            .layoutPriority(1)
+            Spacer(minLength: 8)
             // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
-            HStack(spacing: 2) {
+            GlassCluster {
                 SyncToolbarButton(model: model)
                 DownloadsButton()
                 if !model.isPrivate { ExtensionButtons() }   // up to three
+                NewTabToolbarButton(model: model)
                 MoreMenuButton(model: model)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 40)
+        .padding(.leading, isFullScreen ? 10 : 84)
+        .padding(.trailing, 10)
+        .frame(height: Chrome.titleRowHeight)
+        .background(WindowDragArea(model: model))
     }
 
     private func go(_ text: String) {
@@ -789,7 +812,7 @@ struct NavButtons: View {
     @ObservedObject var tab: BrowserTab
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ToolbarIconButton(symbol: "chevron.left", help: "Back (⌘[)") { tab.goBack() }
                 .disabled(!tab.canGoBack)
             ToolbarIconButton(symbol: "chevron.right", help: "Forward (⌘])") { tab.goForward() }
@@ -806,8 +829,22 @@ struct NavButtons: View {
 enum ToolbarIcon {
     static let font = Font.system(size: 15, weight: .regular)
     static let color = Color.primary.opacity(0.72)
+    static let activeColor = Color.primary.opacity(0.92)
     static let disabledColor = Color.primary.opacity(0.25)
-    static let button = CGSize(width: 30, height: 26)
+    /// Every toolbar button is this circle: in a glass capsule (`Chrome.controlHeight`) it leaves
+    /// the same 2-point margin all round, so the buttons sit flush, edge to edge.
+    static let button = CGSize(width: 30, height: 30)
+    static let hover = 0.08, pressed = 0.13
+}
+
+extension View {
+    /// A toolbar button's shape: the standard circle, lit softly on hover and more when pressed
+    /// (or while its panel is open). The whole circle is clickable.
+    func toolbarButtonShape(hovering: Bool, pressed: Bool = false, enabled: Bool = true) -> some View {
+        frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
+            .background(Circle().fill(Color.primary.opacity(!enabled ? 0 : pressed ? ToolbarIcon.pressed : hovering ? ToolbarIcon.hover : 0)))
+            .contentShape(Circle())
+    }
 }
 
 /// The top-right toolbar buttons, in the macOS "icon and text" style: an SF Symbol (drawn by
@@ -821,12 +858,13 @@ struct ToolbarTile: View {
     var glowing = false
     @State private var hovering = false
 
-    static let size = CGSize(width: 28, height: 26)
+    static let size = ToolbarIcon.button
 
+    // Plain glyphs: the button itself is the circle (a circled symbol in it looked boxed in).
     private var symbol: String {
         switch art {
-        case .downloads: return "arrow.down.circle"
-        case .more: return "ellipsis.circle"
+        case .downloads: return "arrow.down"
+        case .more: return "ellipsis"
         }
     }
     private var word: String {
@@ -837,22 +875,16 @@ struct ToolbarTile: View {
     }
     private var tint: Color {
         if art == .downloads && glowing { return .accentColor }
-        return Color.primary.opacity(hovering || pressed ? 0.9 : 0.7)
+        return hovering || pressed ? ToolbarIcon.activeColor : ToolbarIcon.color
     }
 
     // Icons only, the size of the back and forward buttons, with a soft square on hover.
     // (Force Field has its own shield in the address bar; Stealth is in the More menu.)
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 14.5, weight: .regular))
-            .symbolRenderingMode(.hierarchical)
+            .font(ToolbarIcon.font)
             .foregroundStyle(tint)
-            .frame(width: Self.size.width, height: Self.size.height)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.primary.opacity(pressed ? 0.12 : (hovering ? 0.07 : 0)))
-            )
-            .contentShape(Rectangle())
+            .toolbarButtonShape(hovering: hovering, pressed: pressed)
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.15), value: hovering)
             .animation(.easeOut(duration: 0.2), value: glowing)
@@ -881,13 +913,8 @@ struct ToolbarIconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(ToolbarIcon.font)
-                .foregroundStyle(tint ?? (isEnabled ? ToolbarIcon.color : ToolbarIcon.disabledColor))
-                .frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.primary.opacity(hovering && isEnabled ? 0.08 : 0))
-                )
-                .contentShape(Rectangle())
+                .foregroundStyle(tint ?? (isEnabled ? (hovering ? ToolbarIcon.activeColor : ToolbarIcon.color) : ToolbarIcon.disabledColor))
+                .toolbarButtonShape(hovering: hovering, enabled: isEnabled)
         }
         .buttonStyle(.plain)
         .help(help)
@@ -1465,7 +1492,7 @@ private extension View {
     }
 }
 
-/// The Force Field animation: the saucer and its pilot zapping ads, drawn 30 times a second while
+/// The Force Field animation: the saucer and its pilot zapping ads, drawn 60 times a second while
 /// the panel is open (still with Reduce Motion).
 struct GuardIllustration: View {
     let on: Bool
@@ -1475,7 +1502,7 @@ struct GuardIllustration: View {
     @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || activeState == .inactive)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion || activeState == .inactive)) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 GuardScene(on: on, blocked: blocked, t: t, size: geo.size)

@@ -35,7 +35,7 @@ struct SideTabBar: View {
                 .padding(.top, 4)
                 toolsRow
             }
-            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1).padding(.horizontal, 12).padding(.vertical, 8)
+            Capsule().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.horizontal, 16).padding(.vertical, 8)
             SideTabList(model: model, compact: compact)
         }
         .frame(width: width)
@@ -50,12 +50,14 @@ struct SideTabBar: View {
             Color.clear.frame(width: 70, height: 1)
             Spacer(minLength: 0)
             if !compact {
-                SidebarButton(model: model)
-                SelectedTab(model: model) { NavButtons(tab: $0) }
+                GlassCluster {
+                    SidebarButton(model: model)
+                    SelectedTab(model: model) { NavButtons(tab: $0) }
+                }
             }
         }
         .padding(.trailing, 8)
-        .frame(height: Chrome.tabBarHeight)
+        .frame(height: Chrome.titleRowHeight - 16)
         // Only the empty space moves the window. With the drag on the whole row, every click on
         // the sidebar and back/forward buttons had to get past the window drag first, which made
         // them slow to respond (or miss clicks entirely).
@@ -270,10 +272,11 @@ private struct SideTabRow: View {
         .padding(.horizontal, compact ? 0 : 10)
         .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
         .frame(height: 34)
+        // Liquid Glass: a soft, round lozenge on the column's glass (glass on glass would muddy it).
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(selected ? SideColors.selected : Color.primary.opacity(hovering ? 0.07 : 0))
-                .shadow(color: .black.opacity(selected ? 0.12 : 0), radius: 2, y: 1)
+            RoundedRectangle(cornerRadius: SideColors.radius, style: .continuous)
+                .fill(selected ? SideColors.selected : Color.primary.opacity(hovering ? 0.06 : 0))
+                .beforeLiquidGlass { $0.shadow(color: .black.opacity(selected ? 0.12 : 0), radius: 2, y: 1) }
         )
         .contentShape(Rectangle())
         .onTapGesture { model.selectedID = tab.id }
@@ -312,8 +315,8 @@ private struct PinnedTile: View {
         Favicon(url: tab.url, size: 18)
             .frame(maxWidth: .infinity)
             .frame(height: 40)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selected ? SideColors.selected : Color.primary.opacity(hovering ? 0.1 : 0.06)))
+            .background(RoundedRectangle(cornerRadius: SideColors.radius + 2, style: .continuous)
+                .fill(selected ? SideColors.selected : Color.primary.opacity(hovering ? 0.09 : 0.05)))
             .overlay(alignment: .bottomTrailing) {
                 if tab.isPlayingAudio || tab.isMuted {
                     Circle().fill(tab.isMuted ? Color.secondary : Color.accentColor).frame(width: 6, height: 6).padding(5)
@@ -354,7 +357,7 @@ private struct SideRowButton: View {
             .padding(.horizontal, compact ? 0 : 10)
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
             .frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(hovering ? 0.07 : 0)))
+            .background(RoundedRectangle(cornerRadius: SideColors.radius, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -365,6 +368,8 @@ private struct SideRowButton: View {
 }
 
 enum SideColors {
+    /// Rows' corners: rounder with Liquid Glass, as in Safari's sidebar.
+    static var radius: CGFloat { LiquidGlass.isOn ? 11 : 9 }
     /// The selected tab: a soft, bright lozenge on the frosted column.
     static let selected = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.12) : NSColor(white: 1, alpha: 0.7)

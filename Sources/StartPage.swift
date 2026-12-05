@@ -1,30 +1,19 @@
 import SwiftUI
 
-/// What a new tab shows: a fast, frosted page with recently closed tabs,
-/// your favourites, suggestions from your history and a privacy report.
+/// What a new tab shows: the Ufolio logo, a greeting with how many ads Ufolio has blocked,
+/// then recently closed tabs, your favourites and suggestions from your history. Nothing else.
 struct StartPage: View {
     let model: BrowserModel   // only used to open pages; tab changes needn't redraw this
     /// The current Orbit's profile's bookmarks and history.
     @ObservedObject private var bookmarks: BookmarkStore
     @ObservedObject private var history: HistoryStore
     @ObservedObject private var closed = RecentlyClosed.shared
-    @ObservedObject private var weather = LocalWeather.shared
-    @ObservedObject private var background = BackgroundStore.shared
-    @Environment(\.colorScheme) private var scheme
     @AppStorage(Prefs.startGreeting) private var showGreeting = true
     @AppStorage(Prefs.startRecentlyClosed) private var showClosed = true
     @AppStorage(Prefs.startBookmarks) private var showFavourites = true
     @AppStorage(Prefs.startFrequent) private var showSuggestions = true
-    @AppStorage(Prefs.startPrivacyReport) private var showPrivacy = true
-    /// (Watched: turning News on or off, here or from another Mac by Ufolio Sync, used to show
-    /// only once something else redrew the page.)
-    @AppStorage(Prefs.startNews) private var showNews = false
     @AppStorage(Prefs.startShowAdult) private var showAdult = false
-    @AppStorage(Prefs.startBackground) private var backgroundChoice = StartBackground.frosted.rawValue
-    @State private var personalising = false
-    /// The icon's turn when the developer area unlocks.
-    @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
-    @State private var customisingNews = false
+    @AppStorage(Prefs.theme) private var theme = "classic"
     /// The measured height of each section (and the header), so the page can tell which
     /// sections fit without building several copies of itself to find out.
     /// A new start page begins with the heights the last one measured, so its first layout is
@@ -51,11 +40,17 @@ struct StartPage: View {
         let profile = model.profileID
         let closedTabs = closed.tabs.filter { $0.profile == profile && (!hideAdult || !AdultSites.isAdult($0.url)) }
         ZStack {
-            // In the background, so it can never affect the page's size.
-            Color.clear.background { StartBackdrop() }
+            // In the background, so it can never affect the page's size: frosted glass, your
+            // desktop showing softly through (with the Area 51 theme's faint green aurora).
+            Color.clear.background {
+                ZStack {
+                    VisualEffect(material: .underWindowBackground, blending: .behindWindow)
+                    if AlienTheme.isActive(theme) { AlienTheme.aurora }
+                }
+                .allowsHitTesting(false)
+            }
             // A static page, no scrolling: the fullest layout that fits the window is shown,
-            // leaving out the least important sections first (News, then the Privacy Report, then
-            // Recently Closed) when the window is small.
+            // leaving out Recently Closed, then Suggestions, when the window is small.
             let parts = startParts(closedTabs: closedTabs, suggestions: suggestions)
             GeometryReader { geo in
                 let shown = fitting(parts, available: geo.size.height - 52)
@@ -66,41 +61,9 @@ struct StartPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .clipped()
-            // Over a picture, light text reads best.
-            .environment(\.colorScheme, background.image != nil || backgroundChoice == StartBackground.sky.rawValue ? .dark : scheme)
         }
-        .overlay(alignment: .bottomLeading) {
-            if let credit = background.credit, background.image != nil {
-                Text(credit)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .lineLimit(1)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Capsule().fill(.black.opacity(0.25)))
-                    .padding(14)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            PersonaliseButton { personalising = true }
-                .padding(.top, 16)
-                .padding(.trailing, 18)
-                .opacity(personalising ? 0 : 1)
-        }
-        .overlay {
-            if personalising {
-                LaunchCardOverlay { PersonaliseCard { personalising = false } }
-                    .transition(.opacity)
-            }
-            if customisingNews {
-                LaunchCardOverlay { NewsCustomiseCard { customisingNews = false } }
-                    .transition(.opacity)
-            }
-        }
-        .animation(.smooth(duration: 0.26), value: customisingNews)
         .animation(.smooth(duration: 0.26), value: closed.tabs.count)
-        .animation(.smooth(duration: 0.26), value: personalising)
         .onAppear {
-            weather.refreshIfNeeded()
             LaunchWarmup.startIfFast(in: model)   // the site you usually open first, loading already
             // The sites you're most likely to open from here get their connections ready now
             // (a look-up and a secure handshake, nothing downloaded), so even a quick click on a
@@ -111,18 +74,15 @@ struct StartPage: View {
                 for url in likely { Speed.preconnect(url, in: view) }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: QuitHelper.closeSheets)) { _ in personalising = false }
     }
 
-    enum Part: Hashable { case closed, favourites, suggestions, privacy, news }
+    enum Part: Hashable { case closed, favourites, suggestions }
 
     private func startParts(closedTabs: [ClosedTab], suggestions: [FrequentSite]) -> [Part] {
         var parts: [Part] = []
         if showClosed && !closedTabs.isEmpty { parts.append(.closed) }
         if showFavourites && bookmarks.items.contains(where: { $0.folder == nil }) { parts.append(.favourites) }
         if !suggestions.isEmpty { parts.append(.suggestions) }
-        if showPrivacy { parts.append(.privacy) }
-        if showNews { parts.append(.news) }
         return parts
     }
 
@@ -130,7 +90,7 @@ struct StartPage: View {
     static func layouts(for parts: [Part]) -> [[Part]] {
         var result = [parts]
         var current = parts
-        for drop in [Part.news, .privacy, .closed, .suggestions] where current.contains(drop) {
+        for drop in [Part.closed, .suggestions] where current.contains(drop) {
             current.removeAll { $0 == drop }
             result.append(current)
         }
@@ -160,8 +120,6 @@ struct StartPage: View {
                     case .closed: RecentlyClosedSection(model: model, tabs: Array(closedTabs.prefix(6))).riseIn(1)
                     case .favourites: favourites.riseIn(2)
                     case .suggestions: suggestionSection(suggestions).riseIn(3)
-                    case .privacy: PrivacyReportSection().riseIn(4)
-                    case .news: NewsSection(model: model, customising: $customisingNews).riseIn(5)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -173,37 +131,21 @@ struct StartPage: View {
         }
     }
 
+    /// The logo, then the greeting with how many ads Ufolio has blocked so far.
     private var header: some View {
         VStack(spacing: 8) {
             AnimatedHushLogo(size: 54)
                 .padding(.bottom, 4)
             AlienTitle(size: 50)
-            if UFODay.isToday {
-                Label("Happy World UFO Day! Keep watching the skies.", systemImage: "sparkles")
-                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.accentColor)
-            } else if let years = UfolioBirthday.yearsToday {
-                HStack(spacing: 8) {
-                    MiniSaucer(size: 24, partyHat: true)
-                    Text("Happy birthday, Ufolio! \(years) year\(years == 1 ? "" : "s") of flying with you.")
-                        .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+            HStack(spacing: 8) {
+                if showGreeting {
+                    Text(greeting)
+                    Text("·").foregroundStyle(.tertiary)
                 }
+                BlockedSoFar()
             }
-            if showGreeting || weather.temperature != nil {
-                HStack(spacing: 8) {
-                    if showGreeting { Text(greeting) }
-                    if let temperature = weather.temperature {
-                        if showGreeting { Text("·").foregroundStyle(.tertiary) }
-                        Image(systemName: weather.symbol).symbolRenderingMode(.multicolor)
-                        Text("\(temperature)°")
-                        if let city = weather.city { Text(city) }
-                    }
-                }
-                .font(.system(size: 14, design: .rounded))
-                .foregroundStyle(.secondary)
-            }
-            AbductionCounter().padding(.top, 4)
-            SignalFromSpace()
+            .font(.system(size: 14, design: .rounded))
+            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
     }
@@ -239,6 +181,18 @@ struct StartPage: View {
         case 12..<18: return "Good afternoon"
         default: return "Good evening"
         }
+    }
+}
+
+/// "12,345 ads blocked so far": on its own, so the count ticking up as other tabs block things
+/// redraws only these words, not the whole start page.
+private struct BlockedSoFar: View {
+    @ObservedObject private var stats = BlockStats.shared
+
+    var body: some View {
+        Text(stats.total == 1 ? "1 ad blocked so far" : "\(stats.total.formatted()) ads blocked so far")
+            .contentTransition(.numericText())
+            .animation(.smooth(duration: 0.3), value: stats.total)
     }
 }
 
@@ -491,109 +445,7 @@ private struct SuggestionCard: View {
     }
 }
 
-private struct PrivacyReportSection: View {
-    @ObservedObject private var report = PrivacyReport.shared
-    @State private var showingMore = false
-
-    var body: some View {
-        let s = report.summary
-        StartSection(title: "Privacy Report") {
-            VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 24) {
-                VStack(alignment: .leading, spacing: 18) {
-                    HushLogoTile(size: 52)
-                    Text("Ufolio stops trackers from following you around the web.")
-                        .font(.system(size: 17))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Button("Show More") { showingMore = true }
-                        .buttonStyle(.link)
-                        .disabled(s.trackers.isEmpty)
-                        .popover(isPresented: $showingMore, arrowEdge: .top) { TrackerList(summary: s) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Last 30 days").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                    HStack(spacing: 12) {
-                        ReportTile(label: "Trackers blocked", value: s.blocked.formatted())
-                        ReportTile(label: "Websites that tried to track you",
-                                   value: s.sitesVisited == 0 ? "–" : "\(s.percentWithTrackers)%")
-                    }
-                    if let top = s.trackers.first {
-                        ReportTile(label: "Most widespread tracker",
-                                   value: "\(top.tracker) was blocked on \(counted(top.sites, "website"))",
-                                   smallValue: true)
-                    } else {
-                        ReportTile(label: "Most widespread tracker", value: "Nothing blocked yet", smallValue: true)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            Divider().opacity(0.6)
-            WeeklyReportCard(summary: s)
-            }
-            .padding(24)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.primary.opacity(0.07))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
-        }
-    }
-}
-
-private struct ReportTile: View {
-    let label: String
-    let value: String
-    var smallValue = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label).font(.system(size: 12)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(value)
-                .font(.system(size: smallValue ? 16 : 26, weight: .bold, design: smallValue ? .default : .rounded))
-                .monospacedDigit()
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.08)))
-    }
-}
-
-private struct TrackerList: View {
-    let summary: PrivacyReport.Summary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Trackers blocked in the last 30 days")
-                .font(.system(size: 13, weight: .semibold))
-                .padding(14)
-            Divider()
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(summary.trackers.prefix(50), id: \.tracker) { item in
-                        HStack {
-                            Favicon(url: URL(string: "https://\(item.tracker)"), size: 16, offline: true)
-                            Text(item.tracker).font(.system(size: 12.5))
-                            Spacer()
-                            Text(counted(item.sites, "site"))
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                    }
-                }
-            }
-            .frame(maxHeight: 320)
-        }
-        .frame(width: 330)
-    }
-}
-
-// MARK: - Backdrop
+// MARK: - Arriving
 
 private struct RiseIn: ViewModifier {
     let order: Int

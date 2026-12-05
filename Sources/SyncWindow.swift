@@ -214,22 +214,19 @@ struct SyncToolbarButton: View {
         if sync.isOn && !model.isPrivate {
             Button { showing.toggle() } label: {
                 Image(systemName: "arrow.triangle.2.circlepath.icloud")
-                    .font(.system(size: 14.5, weight: .regular))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Color.primary.opacity(hovering || showing ? 0.9 : 0.7))
+                    .font(ToolbarIcon.font)
+                    .foregroundStyle(hovering || showing ? ToolbarIcon.activeColor : ToolbarIcon.color)
                     .symbolEffect(.pulse, options: .repeating, isActive: sync.status == .syncing)
-                    .frame(width: ToolbarTile.size.width, height: ToolbarTile.size.height)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.primary.opacity(showing ? 0.12 : (hovering ? 0.07 : 0))))
+                    .toolbarButtonShape(hovering: hovering, pressed: showing)
                     .overlay(alignment: .topTrailing) {
-                        if case .failed = sync.status { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -3, y: 4) }
-                        else if sync.status == .needsICloud { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -3, y: 4) }
+                        if case .failed = sync.status { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -5, y: 5) }
+                        else if sync.status == .needsICloud { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -5, y: 5) }
                     }
-                    .contentShape(Rectangle())
                     .onHover { hovering = $0 }
             }
             .buttonStyle(.plain)
             .help("Ufolio Sync")
+            .accessibilityLabel("Ufolio Sync")
             .popover(isPresented: $showing, arrowEdge: .bottom) {
                 SyncPopover(model: model) { showing = false }
             }

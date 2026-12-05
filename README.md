@@ -141,8 +141,8 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 - **Smart address bar** with live suggestions from Google, DuckDuckGo, Bing, Brave Search or Ecosia.
 - **Bookmarks with folders**, a Bookmarks & History sidebar, and bookmark import and export that
   works with every browser.
-- **Favourites, suggestions, news and a privacy report** on your start page, plus local weather if
-  you like.
+- **A calm start page**: a greeting with how many ads Ufolio has blocked, then your favourites,
+  suggestions and recently closed tabs.
 - **Recently closed tabs** one click away, and your session restored when you return.
 - **Easy abduction**: beam your bookmarks and favourite sites over from Safari, Chrome, Brave,
   Edge, Arc, Vivaldi or Firefox, right from the setup guide.
@@ -185,8 +185,6 @@ All settings live in **Ufolio Browser › Settings…** (⌘,).
 - The blocked-ads counter uses WebKit's own reporting of blocked requests, the same one
   Safari uses.
 - Site icons come from each site directly, not through a third-party icon service.
-- Photo of the Day, if you choose it, is fetched from Bing's public photo of the day without
-  cookies. News, if you turn it on, is fetched straight from the publishers you pick.
 - Bookmarks and history are stored in `~/Library/Application Support/Hush Browser/`. The folder
   keeps its legacy name so existing data stays in place after upgrading.
 - Passwords and cards are stored in Ufolio's own vault on your Mac, encrypted with AES-256. Its

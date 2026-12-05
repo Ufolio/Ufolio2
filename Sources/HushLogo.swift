@@ -212,7 +212,7 @@ struct AnimatedHushLogo: View {
 }
 
 /// The saucer flying about and zapping ads with its beams (the setup guide's welcome).
-/// Drawn from the clock at 30 frames a second; still when Reduce Motion is on.
+/// Drawn from the clock at up to 60 frames a second (30 looked steppy); still when Reduce Motion is on.
 struct UFOZapperScene: View {
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
     /// Paused while its window isn't the one you're using (Settings left open behind the browser
@@ -221,7 +221,7 @@ struct UFOZapperScene: View {
     @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || activeState != .key)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion || activeState != .key)) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 let w = geo.size.width, h = geo.size.height
