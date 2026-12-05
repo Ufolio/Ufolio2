@@ -1185,6 +1185,7 @@ private struct PrivacySettings: View {
     @AppStorage(Prefs.blockPopups) private var popups = true
     @AppStorage(Prefs.autoplay) private var autoplay = AutoplayPolicy.stopSound.rawValue
     @AppStorage(Prefs.javaScript) private var javaScript = true
+    @AppStorage(Prefs.showBurnerMail) private var burnerMail = true
     @State private var siteCount: Int?
 
     var body: some View {
@@ -1203,6 +1204,9 @@ private struct PrivacySettings: View {
                             .font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                     }
                 }
+                DescribedToggle(title: "Burner Email in the toolbar",
+                                detail: "A free throwaway address for sign-ups, with its inbox right in Ufolio. Also in the Command Palette (⌘K).",
+                                isOn: $burnerMail)
                 DescribedToggle(title: "Upgrade connections to HTTPS",
                                 detail: "Loads the secure version of a site whenever it exists.",
                                 isOn: $https)

@@ -15,6 +15,7 @@ struct BrowserWindow: View {
     @State private var suggestions = SuggestionsModel()
     @Environment(\.colorScheme) private var systemScheme
     @AppStorage(Prefs.showBookmarkBar) private var showBookmarkBar = true
+    @AppStorage(Prefs.showBurnerMail) private var showBurnerMail = true
     @State private var isFullScreen = false
     private var tint: Chrome.Tint? { model.isPrivate ? PrivateChrome.tint : nil }
     /// Where the address bar is, so its suggestions line up underneath it.
@@ -363,6 +364,7 @@ struct BrowserWindow: View {
                     // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
                     GlassCluster {
                         SyncToolbarButton(model: model)
+                        if showBurnerMail { BurnerMailButton(model: model) }
                         DownloadsButton()
                         if !model.isPrivate { ExtensionButtons() }
                         NewTabToolbarButton(model: model)
@@ -451,6 +453,7 @@ struct BrowserWindow: View {
             // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
             GlassCluster {
                 SyncToolbarButton(model: model)
+                if showBurnerMail { BurnerMailButton(model: model) }
                 DownloadsButton()
                 if !model.isPrivate { ExtensionButtons() }   // up to three
                 NewTabToolbarButton(model: model)

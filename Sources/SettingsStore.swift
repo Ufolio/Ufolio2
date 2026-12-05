@@ -18,6 +18,7 @@ enum Prefs {
     /// the tractor beam and the easter egg.
     static let funEffects = "funEffects"
     static let showNotices = "showNotices"
+    static let showBurnerMail = "showBurnerMail"
     /// Opt-in badges on the weekly report card.
     /// Torrent tools (off by default) and their options.
     /// Clears the page cache as Ufolio quits, so it takes almost no disk space between sessions.
@@ -129,6 +130,7 @@ enum Prefs {
         theme: "classic",
         funEffects: true,
         showNotices: true,
+        showBurnerMail: true,
         clearCacheOnQuit: true,
         preloadPages: true,
         tabPreviews: true,

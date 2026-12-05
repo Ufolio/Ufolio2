@@ -818,6 +818,14 @@ enum ShieldSnapshot {
             case "start": root = AnyView(StartPage(model: model).frame(width: Double(env["UFOLIO_SNAPSHOT_W"] ?? "") ?? 1440, height: Double(env["UFOLIO_SNAPSHOT_H"] ?? "") ?? 2000))
             case "appearance": root = AnyView(AppearanceSettings().frame(width: 700, height: 2400))
             case "spaces": root = AnyView(SpacesSettings().frame(width: 700, height: 900))
+            case "burner": root = AnyView(BurnerMailPanel(model: model))
+            case "burnersample", "burneropen":
+                BurnerMail.shared.showSample()
+                root = AnyView(BurnerMailPanel(model: model, startExpanded: env["UFOLIO_SNAPSHOT_VIEW"] == "burneropen" ? "1" : nil))
+            case "burnerlive":
+                await BurnerMail.shared.create()
+                FileHandle.standardError.write("burner: \(BurnerMail.shared.phase) \(BurnerMail.shared.account?.address ?? "-")\n".data(using: .utf8)!)
+                root = AnyView(BurnerMailPanel(model: model))
             default: root = AnyView(ShieldsPanel(tab: tab, shieldsUp: env["UFOLIO_SHIELD_OFF"] == nil))
             }
             let host = NSHostingView(rootView: root)
@@ -837,6 +845,12 @@ enum ShieldSnapshot {
             if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
                 host.cacheDisplay(in: host.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+            }
+            if env["UFOLIO_SNAPSHOT_VIEW"] == "burnerlive" {
+                await BurnerMail.shared.refresh()
+                FileHandle.standardError.write("burner: inbox \(BurnerMail.shared.messages.count) phase \(BurnerMail.shared.phase)\n".data(using: .utf8)!)
+                await BurnerMail.shared.burn()
+                FileHandle.standardError.write("burner: after burn \(BurnerMail.shared.account?.address ?? "none") \(BurnerMail.shared.phase)\n".data(using: .utf8)!)
             }
             NSApp.terminate(nil)
         }

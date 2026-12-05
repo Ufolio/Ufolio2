@@ -259,6 +259,11 @@ final class PaletteModel: ObservableObject {
         var list: [PaletteCommand] = [
             .init(title: "New Tab", symbol: "plus.square", shortcut: .newTab) { m, _ in m.newTab(focus: true) },
             .init(title: "New Stealth Window", symbol: "theatermasks", keywords: "incognito stealth private", shortcut: .privateWindow) { _, open in open(id: "private") },
+            .init(title: "Burner Email", symbol: "envelope", keywords: "throwaway disposable temporary fake email address inbox burner sign up") { _, _ in
+                UserDefaults.standard.set(true, forKey: Prefs.showBurnerMail)
+                // (After the palette has closed, so the panel opens from the toolbar.)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { NotificationCenter.default.post(name: BurnerMail.showAgain, object: nil) }
+            },
             .init(title: "Reopen Closed Tab", symbol: "arrow.uturn.backward", keywords: "undo restore", shortcut: .reopenTab) { m, _ in m.reopenClosedTab() },
             .init(title: "Close Tab", symbol: "xmark.square", shortcut: .closeTab) { m, _ in m.closeSelectedTab() },
             .init(title: "Close Other Tabs", symbol: "xmark.square.fill", available: { $0.visibleTabs.count > 1 }) { m, _ in
