@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds "Ufolio Browser.app" (Intel + Apple Silicon) and a drag-to-install DMG.
 #
-#   ./scripts/build-app.sh            → build/Ufolio Browser.app, HushBrowser-<version>.zip (for updates; the old name keeps installed copies updating) and UfolioBrowser-<version>.dmg
+#   ./scripts/build-app.sh            → build/Ufolio Browser.app, UfolioBrowser-<version>.zip and HushBrowser-<version>.zip (the same update file; the old name keeps copies from before the rename updating) and UfolioBrowser-<version>.dmg
 #   ./scripts/build-app.sh --no-dmg   → just the app
 #   ./scripts/build-app.sh --quick    → just the app, for this Mac's own processor only (about twice
 #                                       as fast; for local testing only, never for releases)
@@ -68,10 +68,14 @@ codesign --verify --deep "$APP"
 # The zip is what installed copies download when they update themselves.
 # (Never for a quick build: it runs on this Mac's kind of processor only.)
 if [ -z "$QUICK" ]; then
-  ZIP="$BUILD/HushBrowser-$VERSION.zip"
-  rm -f "$ZIP"
+  ZIP="$BUILD/UfolioBrowser-$VERSION.zip"
+  OLD_ZIP="$BUILD/HushBrowser-$VERSION.zip"
+  rm -f "$ZIP" "$OLD_ZIP"
   ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
-  echo "✓ $ZIP ($(du -h "$ZIP" | cut -f1))"
+  # The same file under its old name: copies from before the rename only look for that one.
+  # Identical bytes, so one signature covers both.
+  cp "$ZIP" "$OLD_ZIP"
+  echo "✓ $ZIP ($(du -h "$ZIP" | cut -f1)), also as $OLD_ZIP"
 fi
 
 if [ "${1:-}" != "--no-dmg" ] && [ -z "$QUICK" ]; then

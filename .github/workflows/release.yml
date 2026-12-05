@@ -38,7 +38,7 @@ jobs:
             if [ "$TAG" != "$FILE" ]; then echo "Tag v$TAG doesn't match VERSION ($FILE)"; exit 1; fi
           # Run by hand: refused only if that version's update file is already published. (A
           # release left empty, by a cancelled build or made on GitHub's website, gets filled in.)
-          elif gh release view "v$FILE" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "HushBrowser-$FILE.zip"; then
+          elif gh release view "v$FILE" --json assets -q '.assets[].name' 2>/dev/null | grep -qx -e "UfolioBrowser-$FILE.zip" -e "HushBrowser-$FILE.zip"; then
             echo "Ufolio $FILE is already released."; exit 1
           fi
 
@@ -81,10 +81,14 @@ jobs:
             echo "::error::HUSH_UPDATE_KEY has ${#KEY} characters, but the key is 44. Copy it again with: pbcopy < ~/.hush-update-signing-key, then paste it as the secret's value."
             exit 1
           fi
-          if ! swift scripts/sign-update.swift "build/HushBrowser-$V.zip" > "build/HushBrowser-$V.zip.sig"; then
+          if ! swift scripts/sign-update.swift "build/UfolioBrowser-$V.zip" > "build/UfolioBrowser-$V.zip.sig"; then
             echo "::error::HUSH_UPDATE_KEY is 44 characters but isn't a valid signing key. Copy it again with: pbcopy < ~/.hush-update-signing-key"
             exit 1
           fi
+          # HushBrowser-<version>.zip is the same file under its old name (for copies from before the
+          # rename), so the same signature fits it.
+          cmp "build/UfolioBrowser-$V.zip" "build/HushBrowser-$V.zip"
+          cp "build/UfolioBrowser-$V.zip.sig" "build/HushBrowser-$V.zip.sig"
 
       # The release notes start with this version's "What's new" from CHANGELOG.md, exactly as
       # Ufolio shows it after updating, followed by install instructions.
@@ -107,7 +111,8 @@ jobs:
                   | grep -E "^v${MM//./\\.}(\.[0-9]+)*$" | { cat; echo "v$V"; } | sort -uV | awk -v t="v$V" '$0==t{exit} {print}' | wc -l | tr -d ' ')
               TITLE="v$V-stable$((N + 1))" ;;
           esac
-          FILES=("build/UfolioBrowser-$V.dmg" "build/HushBrowser-$V.zip" "build/HushBrowser-$V.zip.sig")
+          FILES=("build/UfolioBrowser-$V.dmg" "build/UfolioBrowser-$V.zip" "build/UfolioBrowser-$V.zip.sig" \
+                 "build/HushBrowser-$V.zip" "build/HushBrowser-$V.zip.sig")
           if gh release view "v$V" >/dev/null 2>&1; then
             # Already there but without its files (a cancelled build, or made by hand on GitHub):
             # until they're attached, no copy of Ufolio can install it.
