@@ -173,7 +173,7 @@ enum Prefs {
         autoRejectCookies: true,
         cleanLinks: true,
         lookalikeWarning: true,
-        tabSleepMinutes: 15,
+        tabSleepMinutes: 60,
         autoCheckUpdates: true,
         autoInstallUpdates: true,
         betaUpdates: false,

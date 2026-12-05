@@ -274,20 +274,21 @@ final class BrowserModel: NSObject, ObservableObject {
     /// unless they're playing sound or video or using the camera or microphone.
     private func sleepIdleTabs() {
         // Pages kept for an instant Back (each a page held in memory) go once a tab has sat in
-        // the background for five minutes, even with tab sleeping off: they were kept for good.
+        // the background for half an hour, even with tab sleeping off: they were kept for good.
+        // (After a quarter of an hour, coming back to a tab you'd only stepped away from was choppy.)
         // The tab in front is looked up once: it's a search through every tab, and these loops
         // used to repeat it for every tab, every minute.
         let selected = selectedTab
         let now = Date()
         let recent = recentTabIDs
         for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false) && !recent.contains(tab.id)
-            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > 900 {
+            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > 1800 {
             tab.dropParkedPages()
         }
         // The same for the earlier pages WebKit itself keeps whole in each tab for an instant
-        // Back: once a tab has been left alone for five minutes they go (once per idle spell).
+        // Back: once a tab has been left alone for half an hour they go (once per idle spell).
         for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false) && !recent.contains(tab.id)
-            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > 900 {
+            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > 1800 {
             tab.backCacheReleased = true
             WebKitExtras.clearBackForwardCache(tab.webView)
         }
@@ -295,14 +296,15 @@ final class BrowserModel: NSObject, ObservableObject {
         let minutes = PerformanceCenter.shared.sleepMinutes   // shorter in Power Saver
         guard minutes > 0 else { return }
         sleepBackgroundTabs(idleFor: minutes * 60)
-        // Big pages (a web app, a map: 250 MB or more at the last measure) sleep after five idle
+        // Big pages (a web app, a map: 250 MB or more at the last measure) sleep after twenty idle
         // minutes whatever the chosen time: one of them frees as much as several articles, and
-        // pointing at the tab wakes it again before you click.
+        // pointing at the tab wakes it again before you click. (Five minutes was too soon: going
+        // back to your mail or a map after a short while meant a reload.)
         let heavy = PerformanceCenter.shared.heavyTabIDs
-        if !heavy.isEmpty, minutes * 60 > 300 { sleepBackgroundTabs(idleFor: 300, only: heavy) }
+        if !heavy.isEmpty, minutes * 60 > 1200 { sleepBackgroundTabs(idleFor: 1200, only: heavy) }
     }
 
-    /// Light sleep: background tabs left alone for two minutes give back the memory their page
+    /// Light sleep: background tabs left alone for half an hour give back the memory their page
     /// can rebuild, once per idle spell, staying awake and exactly as they were. Skipped for a
     /// tab whose page process also draws something on screen (the tab in front, Split View, a
     /// tab playing sound, using the camera, or in Picture in Picture), or that's still loading.
@@ -322,7 +324,7 @@ final class BrowserModel: NSObject, ObservableObject {
         }
         let awake = tabs.filter { !$0.isAsleep && $0.hasPageView }
         let busyProcesses = Set(awake.filter(busy).map { WebKitExtras.processID($0.webView) })
-        for tab in awake where !tab.memoryReleased && !busy(tab) && now.timeIntervalSince(tab.lastActive) > 600 {
+        for tab in awake where !tab.memoryReleased && !busy(tab) && now.timeIntervalSince(tab.lastActive) > 1800 {
             let pid = WebKitExtras.processID(tab.webView)
             guard pid > 0, !busyProcesses.contains(pid) else { continue }
             tab.memoryReleased = true
@@ -355,6 +357,10 @@ final class BrowserModel: NSObject, ObservableObject {
                 // tab might be your podcast, so it's left alone.
                 let suspendedSilently = state == .suspended && !PerformanceCenter.shared.pausesBackgroundMedia
                 guard state == .none || state == .paused || suspendedSilently else { return }
+                // A paused video (YouTube and the like) is one you mean to come back to: it gets
+                // twice as long before it sleeps, so returning to it isn't a reload. (Low memory,
+                // seconds 0, still sleeps it at once.)
+                if state == .paused, seconds > 0, Date().timeIntervalSince(tab.lastActive) < seconds * 2 { return }
                 // Something typed and not sent yet (a comment, an email, a form): left awake, as
                 // sleeping reloads the page and the text was lost.
                 tab.webView.callAsyncJavaScript(Self.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self, weak tab] result in
@@ -409,7 +415,7 @@ final class BrowserModel: NSObject, ObservableObject {
     /// The tabs you used most recently (the one in front and the five before it): never put to
     /// sleep or light sleep, by the timer or by Memory Saver, so switching between them is instant.
     var recentTabIDs: Set<UUID> {
-        Set(tabs.sorted { $0.lastActive > $1.lastActive }.prefix(6).map(\.id)).union(selectedTab.map { [$0.id] } ?? [])
+        Set(tabs.sorted { $0.lastActive > $1.lastActive }.prefix(10).map(\.id)).union(selectedTab.map { [$0.id] } ?? [])
     }
 
 

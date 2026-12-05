@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings › Performance: power modes, energy, memory and your footprint.
 struct PerformanceSettings: View {
     @AppStorage(Prefs.powerMode) private var mode = PowerMode.automatic.rawValue
-    @AppStorage(Prefs.tabSleepMinutes) private var tabSleep = 15.0
+    @AppStorage(Prefs.tabSleepMinutes) private var tabSleep = 60.0
     @AppStorage(Prefs.freeMemoryAutomatically) private var freeMemory = true
     @AppStorage(Prefs.memorySaver) private var memorySaver = true
     @AppStorage(Prefs.autoPowerMode) private var autoPowerMode = true
@@ -96,7 +96,7 @@ struct PerformanceSettings: View {
                 }
                 LabeledContent("Sleep inactive tabs") {
                     FluidPicker(selection: $tabSleep, options: [(0.0, "Never"), (5.0, "After 5 minutes"), (15.0, "After 15 minutes"),
-                                                                 (30.0, "After 30 minutes"), (60.0, "After 1 hour")])
+                                                                 (30.0, "After 30 minutes"), (60.0, "After 1 hour"), (120.0, "After 2 hours")])
                 }
                 SettingsSwitch(title: "Free up memory automatically",
                                detail: "When your Mac runs low on memory, Ufolio puts background tabs to sleep straight away.",
@@ -171,8 +171,8 @@ struct PerformanceSettings: View {
 
     private var memoryFootnote: String {
         var text = "Sleeping tabs free their memory and wake instantly with the page as you left it. Tabs playing sound or video never sleep."
-        if center.isPowerSaving && tabSleep > 5 {
-            text += " In \(center.effectiveMode.label), tabs sleep after 5 minutes."
+        if center.isPowerSaving && tabSleep > 15 {
+            text += " In \(center.effectiveMode.label), tabs sleep after 15 minutes."
         }
         return text
     }

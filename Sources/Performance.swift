@@ -170,7 +170,7 @@ final class PerformanceCenter: ObservableObject {
     var sleepMinutes: Double {
         let chosen = Prefs.double(Prefs.tabSleepMinutes)
         guard chosen > 0 else { return 0 }
-        return isPowerSaving ? min(chosen, 5) : chosen
+        return isPowerSaving ? min(chosen, 15) : chosen
     }
 
     /// Puts background tabs to sleep, skipping ones playing media or using the camera or microphone.
