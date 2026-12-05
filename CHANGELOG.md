@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.61.0-beta.2
+
+- Bug fixes and performance improvements
+- Downloads: a redesigned downloads panel that shows the time left
+- Burner Email: its own button in the toolbar
+- Setup Guide: a new night-sky look
+- Installer: a new night-sky install window
+
 ## 0.61.0-beta.1
 
 - Bug fixes and performance improvements
