@@ -36,7 +36,7 @@ Read through everything that changed, plus anything it touches, looking for:
 1. Put the new version in `VERSION` and note the changes in `CHANGELOG.md`.
 2. Commit, then `git tag vX.Y.Z && git push origin main vX.Y.Z`.
 3. GitHub Actions builds and publishes the DMG and update zip; installed copies update themselves.
-4. Update the website (github.com/xchancrossings-beep/ufoliowebsite2): version numbers, the
+4. Update the website (github.com/Ufolio/ufoliowebsite2): version numbers, the
    "New in" line and anything that changed.
 
 ## Force Field rules (no release needed)

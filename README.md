@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xchancrossings-beep/Ufolio2/releases/latest"><b>Beam Ufolio down to your Mac</b></a>
+  <a href="https://github.com/Ufolio/Ufolio2/releases/latest"><b>Beam Ufolio down to your Mac</b></a>
   &nbsp;·&nbsp; macOS 15 Sequoia or later &nbsp;·&nbsp; Apple Silicon &amp; Intel &nbsp;·&nbsp; Free and open source
 </p>
 
@@ -156,7 +156,7 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 
 ## Liftoff in 30 seconds
 
-1. Download **UfolioBrowser-x.y.z.dmg** from the [latest release](https://github.com/xchancrossings-beep/Ufolio2/releases/latest).
+1. Download **UfolioBrowser-x.y.z.dmg** from the [latest release](https://github.com/Ufolio/Ufolio2/releases/latest).
 2. Open it and drag **Ufolio Browser** onto **Applications**.
 3. The first time you open it, macOS says it can't verify the app, because it isn't signed with a
    paid Apple Developer ID. Click **Done**, then go to **System Settings › Privacy & Security**,

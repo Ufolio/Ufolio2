@@ -4,7 +4,7 @@ import AppKit
 /// filled in with the site and how Force Field is set for it. Nothing is sent by Ufolio itself:
 /// you read the report, add what went wrong and send it (or don't) on GitHub.
 enum BrokenSiteReport {
-    static let newIssue = "https://github.com/xchancrossings-beep/Ufolio2/issues/new"
+    static let newIssue = "https://github.com/Ufolio/Ufolio2/issues/new"
 
     /// Asks first, saying exactly what goes in the report.
     static func confirm(_ tab: BrowserTab) {
