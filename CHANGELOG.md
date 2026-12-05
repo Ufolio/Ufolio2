@@ -6,6 +6,7 @@
 - Head Start and Force Field notices flow open from a drop of glass, with clearer text that's easier to read over any page.
 - Settings is calmer: the animated mothership is gone from the background.
 - Updates now download as UfolioBrowser files.
+- Fixed: with Ufolio Sync on, choosing tabs down the side (or changing other settings) could switch straight back a few seconds later. Sync also no longer muddles the dates of your history.
 - Bug fixes and stability improvements.
 
 ## 0.58.1

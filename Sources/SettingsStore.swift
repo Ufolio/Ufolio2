@@ -476,9 +476,9 @@ enum AppPaths {
 
     /// Reads a saved JSON file. If it exists but can't be read, a copy is kept beside it before
     /// anything else is written there, so a damaged file never quietly costs you your data.
-    static func load<T: Decodable>(_ type: T.Type, from file: URL) -> T? {
+    static func load<T: Decodable>(_ type: T.Type, from file: URL, decoder: JSONDecoder = JSONDecoder()) -> T? {
         guard let data = try? Data(contentsOf: file) else { return nil }
-        if let value = try? JSONDecoder().decode(type, from: data) { return value }
+        if let value = try? decoder.decode(type, from: data) { return value }
         let backup = file.deletingPathExtension().appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970)).json")
         try? FileManager.default.copyItem(at: file, to: backup)
         NSLog("Ufolio: \(file.lastPathComponent) couldn't be read; a copy was kept at \(backup.path)")

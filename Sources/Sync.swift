@@ -158,7 +158,11 @@ final class UfolioSync: ObservableObject {
     // MARK: Starting and stopping
 
     private init() {
-        mine = AppPaths.load(SyncFile.self, from: mineFile) ?? SyncFile()
+        // Read the way it's written (milliseconds): read as plain dates, every change's time was
+        // pushed far into the future at each launch, so old settings beat whatever you chose
+        // (vertical tabs went straight back to tabs along the top). Times already pushed out are
+        // brought back.
+        mine = AppPaths.load(SyncFile.self, from: mineFile, decoder: Self.decoder)?.repairingDates() ?? SyncFile()
         lastSynced = UserDefaults.standard.object(forKey: Key.last) as? Date
     }
 
@@ -353,7 +357,8 @@ final class UfolioSync: ObservableObject {
             if known[id] == date { continue }
             guard let data = try? Data(contentsOf: url), data.count < 60_000_000,
                   let file = try? Self.decoder.decode(SyncFile.self, from: data) else { continue }
-            changed[id] = (date, file)
+            // (A Mac still on an older Ufolio writes times pushed far into the future.)
+            changed[id] = (date, file.repairingDates())
         }
         return (changed, present)
     }
@@ -460,9 +465,12 @@ final class UfolioSync: ObservableObject {
             records = records.filter { $0.value.deleted != nil || $0.value.last > cleared }
         }
         for (id, entry) in local {
-            if let r = records[id], r.deleted == nil, r.last == entry.lastVisit, r.title == entry.title, r.visits == entry.visits { continue }
-            if let r = records[id], let gone = r.deleted, entry.lastVisit <= gone { continue }   // removed elsewhere since
-            records[id] = .init(url: entry.url, title: entry.title, visits: entry.visits, last: entry.lastVisit, deleted: nil)
+            // (Visits synced in by the old launch bug carry a time far in the future: put right
+            // here, and so on this Mac's history too once the merged result is put in place.)
+            let last = SyncFile.repaired(entry.lastVisit, now: now)
+            if let r = records[id], r.deleted == nil, r.last == last, r.title == entry.title, r.visits == entry.visits { continue }
+            if let r = records[id], let gone = r.deleted, last <= gone { continue }   // removed elsewhere since
+            records[id] = .init(url: entry.url, title: entry.title, visits: entry.visits, last: last, deleted: nil)
         }
         // Removed here (one page, or Forget This Site). Pages dropped for being old, or past
         // history's limit, are left alone: they used to be removed from your other Macs too.
@@ -677,6 +685,35 @@ struct SyncFile: Codable {
     static let untouched = Date(timeIntervalSince1970: -1)
     /// Deletions are remembered for 90 days (a Mac away for longer may bring something back).
     static let keepDeletions: TimeInterval = 90 * 86_400
+
+    /// Undoes the old launch bug: a time saved in milliseconds since 1970 was read back as seconds
+    /// since 2001, so each launch moved it about a thousand times further on. Undone a step at a
+    /// time until it's no longer in the future (one that started out "old" ends up in 2001, still
+    /// older than any real change).
+    static func repaired(_ date: Date, now: Date = Date()) -> Date {
+        let limit = now.timeIntervalSince1970 + 2 * 86_400
+        var t = date.timeIntervalSince1970
+        var steps = 0
+        while t > limit, t.isFinite, steps < 40 {
+            t = (t - Date.timeIntervalBetween1970AndReferenceDate) / 1000
+            steps += 1
+        }
+        return t > limit || !t.isFinite ? beginning : Date(timeIntervalSince1970: t)
+    }
+
+    /// This file with any time from the old launch bug brought back (see `repaired`).
+    func repairingDates() -> SyncFile {
+        let now = Date()
+        func fix(_ d: Date) -> Date { Self.repaired(d, now: now) }
+        var file = self
+        file.updated = updated.map(fix)
+        file.bookmarkOrderModified = bookmarkOrderModified.map(fix)
+        file.historyCleared = historyCleared.map(fix)
+        file.bookmarks = bookmarks?.mapValues { var r = $0; r.modified = fix(r.modified); return r }
+        file.history = history?.mapValues { var r = $0; r.last = fix(r.last); r.deleted = r.deleted.map(fix); return r }
+        file.settings = settings?.mapValues { var r = $0; r.modified = fix(r.modified); return r }
+        return file
+    }
 
     /// Whether a change beats another: the newer one, or (made at the same moment) the same pick
     /// on every Mac.
