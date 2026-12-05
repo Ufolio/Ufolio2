@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Little notices: a small frosted card that slides up in the page's corner to show a win, such as
+/// Little notices: a small glass card in the page's corner to show a win, such as
 /// how many ads Force Field stopped or a page that opened instantly, then fades away by itself
 /// after a few seconds (or on a click). Rare by design: one at a time, a few minutes apart, and
 /// Force Field's at most once per site. Settings › Appearance › Show Browser Alerts turns them off.
@@ -84,30 +84,69 @@ struct NoticeHost: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             if let notice = center.current {
-                NoticeCard(notice: notice)
-                    .onTapGesture { center.dismiss() }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(14)
+                Group {
+                    if #available(macOS 26.0, *), !NoticeMotion.reduced {
+                        // Liquid Glass: a drop of glass appears and flows open into the card.
+                        GlassNotice(notice: notice)
+                            .transition(.scale(scale: 0.4, anchor: .bottomTrailing).combined(with: .opacity))
+                    } else {
+                        NoticeCard(notice: notice)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .id(notice.id)
+                .onTapGesture { center.dismiss() }
+                .padding(14)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 }
 
+/// Reduce Motion, Ufolio's or the Mac's: notices simply appear, with no glass flowing open.
+enum NoticeMotion {
+    static var reduced: Bool {
+        Prefs.bool(Prefs.reduceMotion) || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+}
+
+/// The notice's words, set for reading on glass over any page: full-strength title, a softer but
+/// still dark line under it, and a little air between lines. `shown` brings them in from a soft
+/// blur, so they settle once the glass has opened rather than sliding about while it moves.
+private struct NoticeText: View {
+    let notice: NoticeCenter.Notice
+    var shown = true
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(notice.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(notice.detail)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.primary.opacity(0.78))
+                    .lineSpacing(1.5)
+                    .lineLimit(notice.long ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Text("now").font(.system(size: 10.5)).foregroundStyle(.secondary)
+        }
+        .opacity(shown ? 1 : 0)
+        .blur(radius: shown ? 0 : 5)
+        .offset(y: shown ? 0 : 3)
+    }
+}
+
+/// Before Tahoe (and with Reduce Motion): the frosted card, sliding up.
 private struct NoticeCard: View {
     let notice: NoticeCenter.Notice
 
     var body: some View {
         HStack(spacing: 11) {
             IconTile(symbol: notice.symbol, colors: notice.colors, size: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(notice.title).font(.system(size: 12.5, weight: .semibold))
-                Text(notice.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(notice.long ? nil : 2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 6)
-            Text("now").font(.system(size: 10.5)).foregroundStyle(.tertiary)
-                .frame(maxHeight: .infinity, alignment: .top)
+            NoticeText(notice: notice)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(width: notice.long ? 360 : 290)
@@ -116,5 +155,51 @@ private struct NoticeCard: View {
         .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.22), radius: 14, y: 6) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+/// On Tahoe: the notice arrives as a small drop of Liquid Glass holding its icon, which flows
+/// open into the card (the same glass morphing, so it reads as one piece), and then the words
+/// fade in, sharp and still. All drawn by the system, so it costs next to nothing.
+@available(macOS 26.0, *)
+private struct GlassNotice: View {
+    let notice: NoticeCenter.Notice
+    @Namespace private var glass
+    @State private var open = false
+    @State private var wordsShown = false
+
+    private var cardShape: RoundedRectangle { RoundedRectangle(cornerRadius: 18, style: .continuous) }
+
+    var body: some View {
+        GlassEffectContainer(spacing: 10) {
+            if open {
+                HStack(spacing: 11) {
+                    IconTile(symbol: notice.symbol, colors: notice.colors, size: 30)
+                        .glassEffectID("icon", in: glass)
+                    NoticeText(notice: notice, shown: wordsShown)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 11)
+                .frame(width: notice.long ? 360 : 290)
+                .fixedSize(horizontal: false, vertical: true)
+                .glassEffect(.regular.interactive(), in: cardShape)
+                .glassEffectID("notice", in: glass)
+            } else {
+                IconTile(symbol: notice.symbol, colors: notice.colors, size: 30)
+                    .glassEffectID("icon", in: glass)
+                    .padding(7)
+                    .glassEffect(.regular.interactive(), in: Circle())
+                    .glassEffectID("notice", in: glass)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(notice.title): \(notice.detail)")
+        .accessibilityAddTraits(.isStaticText)
+        .task {
+            // The drop lands, then flows open; the words follow once the glass has settled.
+            try? await Task.sleep(for: .milliseconds(240))
+            withAnimation(.smooth(duration: 0.55, extraBounce: 0.08)) { open = true }
+            try? await Task.sleep(for: .milliseconds(280))
+            withAnimation(.easeOut(duration: 0.35)) { wordsShown = true }
+        }
     }
 }
