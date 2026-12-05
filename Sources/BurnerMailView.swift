@@ -25,6 +25,7 @@ struct BurnerMailButton: View {
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             BurnerMailPanel(model: model)
         }
+        .fluidTestOpens("burner", $showing)
         // ⌘K › Burner Email opens it in the window you're using.
         .onReceive(NotificationCenter.default.publisher(for: BurnerMail.showAgain)) { _ in
             guard model.window?.isKeyWindow == true else { return }

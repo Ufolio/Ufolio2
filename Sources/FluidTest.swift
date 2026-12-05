@@ -107,6 +107,39 @@ enum FluidTest {
             if only == nil || only == "palette" { await measure("command palette", times: times, { model.paletteOpen = true }, undo: { model.paletteOpen = false }) }
             if only == nil || only == "sidebar" { await measure("sidebar", times: times, { model.sidebarOpen = true }, undo: { model.sidebarOpen = false }) }
             if only == nil || only == "switch" { await measure("switch tab", times: times, { model.selectAdjacentTab(1) }) }
+            // Popovers (More, Sync, Burner Email): pressed like a click, timed until the popover
+            // is on screen, with late frames counted while it glides in.
+            for (key, label) in [("more", "More"), ("sync", "Ufolio Sync"), ("burner", "Burner Email"), ("shield", "Force Field")] where only == key || only == nil || only == "popovers" {
+                var opens: [Int] = [], lates = 0, worst = 0.0, found = true
+                for _ in 0..<times {
+                    _ = label
+                    meter.reset()
+                    let begin = CACurrentMediaTime()
+                    NotificationCenter.default.post(name: fluidOpen, object: key)
+                    var shownAt: CFTimeInterval?
+                    for _ in 0..<90 {
+                        await meter.nextFrame()
+                        if shownAt == nil, NSApp.windows.contains(where: { $0.isVisible && $0.className.contains("Popover") }) { shownAt = CACurrentMediaTime() }
+                        if let shownAt, CACurrentMediaTime() - shownAt > 0.4 { break }
+                    }
+                    guard let shownAt else { found = false; break }
+                    // UFOLIO_FLUID_SHOTS=<folder>: a picture of each popover as it opened.
+                    if let folder = ProcessInfo.processInfo.environment["UFOLIO_FLUID_SHOTS"], opens.isEmpty,
+                       let pop = NSApp.windows.first(where: { $0.isVisible && $0.className.contains("Popover") }), let v = pop.contentView,
+                       let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                        v.cacheDisplay(in: v.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder + "/\(key).png"))
+                        report("\(key) popover size \(Int(pop.frame.width))x\(Int(pop.frame.height)) at x \(Int(pop.frame.midX - window.frame.minX))")
+                    }
+                    opens.append(Int((shownAt - begin) * 1000))
+                    lates += meter.late; worst = max(worst, meter.worst)
+                    NotificationCenter.default.post(name: fluidClose, object: key)
+                    window.makeKeyAndOrderFront(nil)
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                }
+                if !found { report("\(key) popover: didn't open"); continue }
+                report("\(key) popover: on screen in \(opens.sorted()[opens.count / 2]) ms (median; all \(opens)), late frames \(lates) over \(times), worst \(Int(worst * 1000)) ms")
+            }
             if only == nil || only == "newtab" { await measure("new tab", times: times, { model.newTab(focus: true) }, undo: { if let t = model.selectedTab { model.close(t) } }) }
             NSApp.terminate(nil)
         }
@@ -192,9 +225,23 @@ enum FluidTest {
         }
     }
 }
+let fluidOpen = Notification.Name("FluidTest.open"), fluidClose = Notification.Name("FluidTest.close")
+
+import SwiftUI
+extension View {
+    /// Testing only: lets the smoothness meter open and close this popover as a click would.
+    func fluidTestOpens(_ key: String, _ showing: Binding<Bool>) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: fluidOpen)) { if $0.object as? String == key { showing.wrappedValue = true } }
+            .onReceive(NotificationCenter.default.publisher(for: fluidClose)) { if $0.object as? String == key { showing.wrappedValue = false } }
+    }
+}
 #else
 // Test builds only (UFOLIO_TESTS).
 import AppKit
+import SwiftUI
+extension View {
+    @inline(__always) func fluidTestOpens(_ key: String, _ showing: Binding<Bool>) -> some View { self }
+}
 enum FluidTest {
     static func startIfAsked() {}
     static func browserIfAsked(in model: BrowserModel) {}

@@ -227,9 +227,10 @@ struct SyncToolbarButton: View {
             .buttonStyle(.plain)
             .help("Ufolio Sync")
             .accessibilityLabel("Ufolio Sync")
-            .popover(isPresented: $showing, arrowEdge: .bottom) {
+            .butterPopover(isPresented: $showing) {
                 SyncPopover(model: model) { showing = false }
             }
+            .fluidTestOpens("sync", $showing)
         }
     }
 }
@@ -336,6 +337,7 @@ private struct RemoteTabRow: View {
     let tab: SyncFile.Tab
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.butterOpenCount) private var opens
 
     var body: some View {
         Button(action: action) {
@@ -354,6 +356,7 @@ private struct RemoteTabRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .onChange(of: opens) { hovering = false }
         .accessibilityHint(tab.url.absoluteString)   // (no tooltip: the popover closes under it)
     }
 }

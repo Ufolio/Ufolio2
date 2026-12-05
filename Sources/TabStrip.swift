@@ -398,47 +398,6 @@ private struct NewTabButton: View {
     }
 }
 
-/// A folder tab: rounded top corners and outward-curving feet that melt into the toolbar.
-struct TabShape: Shape {
-    var foot: CGFloat
-    var radius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let f = foot, r = radius
-        p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.addQuadCurve(to: CGPoint(x: rect.minX + f, y: rect.maxY - f), control: CGPoint(x: rect.minX + f, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX + f, y: rect.minY + r))
-        p.addQuadCurve(to: CGPoint(x: rect.minX + f + r, y: rect.minY), control: CGPoint(x: rect.minX + f, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - f - r, y: rect.minY))
-        p.addQuadCurve(to: CGPoint(x: rect.maxX - f, y: rect.minY + r), control: CGPoint(x: rect.maxX - f, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - f, y: rect.maxY - f))
-        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY), control: CGPoint(x: rect.maxX - f, y: rect.maxY))
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// The selected tab's outline: its sides and top only, so no line is drawn where it meets the toolbar.
-struct TabEdge: Shape {
-    var foot: CGFloat
-    var radius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let f = foot, r = radius
-        p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.addQuadCurve(to: CGPoint(x: rect.minX + f, y: rect.maxY - f), control: CGPoint(x: rect.minX + f, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX + f, y: rect.minY + r))
-        p.addQuadCurve(to: CGPoint(x: rect.minX + f + r, y: rect.minY), control: CGPoint(x: rect.minX + f, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - f - r, y: rect.minY))
-        p.addQuadCurve(to: CGPoint(x: rect.maxX - f, y: rect.minY + r), control: CGPoint(x: rect.maxX - f, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - f, y: rect.maxY - f))
-        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY), control: CGPoint(x: rect.maxX - f, y: rect.maxY))
-        return p
-    }
-}
-
 /// Lines the red, yellow and green window buttons up with the title-bar row's controls (tabs
 /// along the top), or inside the floating tab panel (tabs down the side).
 enum TrafficLights {

@@ -170,60 +170,7 @@ enum Vault {
         }
     }
 
-    // MARK: Moving passwords out of the keychain
-
+    // The keychain's old Ufolio items (each comes across when first used).
     private static let creator = NSNumber(value: 0x4855_5348) // 'HUSH', as the keychain items were tagged
     private static let cardService = "Hush Browser Card"
-
-    /// Copies every Ufolio password and card from the keychain in. Returns how many came across.
-    @discardableResult
-    static func moveFromKeychain() -> Int {
-        var logins: [Login] = []
-        var cards: [SavedCard] = []
-        // The list first (names only), then each item's secret one at a time: macOS doesn't
-        // reliably hand over every secret in a single request.
-        func list(_ q: [String: Any]) -> [[String: Any]] {
-            var query = q
-            query[kSecMatchLimit as String] = kSecMatchLimitAll
-            query[kSecReturnAttributes as String] = true
-            var result: CFTypeRef?
-            guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return [] }
-            return result as? [[String: Any]] ?? []
-        }
-        func secret(_ q: [String: Any]) -> Data? {
-            var query = q
-            query[kSecMatchLimit as String] = kSecMatchLimitOne
-            query[kSecReturnData as String] = true
-            var result: CFTypeRef?
-            guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
-            return result as? Data
-        }
-        let passwordQuery: [String: Any] = [kSecClass as String: kSecClassInternetPassword, kSecAttrCreator as String: creator]
-        for item in list(passwordQuery) {
-            guard let host = item[kSecAttrServer as String] as? String, let account = item[kSecAttrAccount as String] as? String else { continue }
-            var one = passwordQuery
-            one[kSecAttrServer as String] = host
-            one[kSecAttrAccount as String] = account
-            guard let data = secret(one), let password = String(data: data, encoding: .utf8) else { continue }
-            logins.append(Login(host: host, account: account, password: password,
-                                modified: item[kSecAttrModificationDate as String] as? Date ?? Date()))
-        }
-        let cardQuery: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: cardService]
-        for item in list(cardQuery) {
-            guard let account = item[kSecAttrAccount as String] as? String else { continue }
-            var one = cardQuery
-            one[kSecAttrAccount as String] = account
-            if let data = secret(one), let card = try? JSONDecoder().decode(SavedCard.self, from: data) { cards.append(card) }
-        }
-        guard !logins.isEmpty || !cards.isEmpty else { return 0 }
-        update { contents in
-            for login in logins where !contents.logins.contains(where: { $0.host == login.host && $0.account == login.account }) {
-                contents.logins.append(login)
-            }
-            for card in cards where !contents.cards.contains(where: { $0.id == card.id }) {
-                contents.cards.append(card)
-            }
-        }
-        return logins.count + cards.count
-    }
 }

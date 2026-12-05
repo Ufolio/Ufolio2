@@ -100,10 +100,6 @@ final class PrivacyReport: ObservableObject {
         var week = 0
         /// Today's trackers, most widespread first: (tracker, number of sites).
         var todayTrackers: [(tracker: String, sites: Int)] = []
-
-        var percentWithTrackers: Int {
-            sitesVisited == 0 ? 0 : Int((Double(sitesWithTrackers) / Double(sitesVisited) * 100).rounded())
-        }
     }
 
     @Published private(set) var summary = Summary(blocked: 0, sitesVisited: 0, sitesWithTrackers: 0, trackers: [])

@@ -493,8 +493,9 @@ struct BrowserWindow: View {
 /// "⋯" at the end of the toolbar: a frosted panel with the everyday commands, their shortcuts
 /// and a live zoom control.
 struct MoreMenuButton: View {
-    let model: BrowserModel   // only handed to the panel (which watches it while open)
+    let model: BrowserModel   // only handed to the panel
     @State private var showing = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Button { showing.toggle() } label: {
@@ -502,16 +503,19 @@ struct MoreMenuButton: View {
         }
         .buttonStyle(.plain)
         .help("More: zoom, print, history, settings and more")
-        .popover(isPresented: $showing, arrowEdge: .bottom) {
-            MorePanel(model: model) { showing = false }
+        .butterPopover(isPresented: $showing) {
+            MorePanel(model: model, openWindow: openWindow) { showing = false }
         }
+        .fluidTestOpens("more", $showing)
     }
 }
 
 private struct MorePanel: View {
-    @ObservedObject var model: BrowserModel
+    /// Not watched: the panel is kept between openings and refreshed as it opens, so it doesn't
+    /// redraw, unseen, every time a page loads.
+    let model: BrowserModel
+    let openWindow: OpenWindowAction
     let close: () -> Void
-    @Environment(\.openWindow) private var openWindow
     @AppStorage(Prefs.tabLayout) private var tabLayout = TabLayout.top.rawValue
     @AppStorage(Prefs.compactMode) private var compactMode = false
     @State private var zoomRevision = 0
@@ -624,6 +628,7 @@ private struct PanelRow: View {
     let enabled: Bool
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.butterOpenCount) private var opens
 
     var body: some View {
         Button(action: action) {
@@ -651,6 +656,7 @@ private struct PanelRow: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
         .onHover { hovering = $0 && enabled }
+        .onChange(of: opens) { hovering = false }
     }
 }
 
@@ -658,6 +664,7 @@ private struct ZoomButton: View {
     let symbol: String
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.butterOpenCount) private var opens
 
     var body: some View {
         Button(action: action) {
@@ -668,6 +675,7 @@ private struct ZoomButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .onChange(of: opens) { hovering = false }
     }
 }
 
@@ -985,6 +993,7 @@ struct ShieldsButton: View {
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             ShieldsPanel(tab: tab, shieldsUp: shieldsUp)
         }
+        .fluidTestOpens("shield", $showing)
     }
 }
 
