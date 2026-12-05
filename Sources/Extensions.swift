@@ -539,7 +539,11 @@ final class ExtensionManager: NSObject, ObservableObject, WKWebExtensionControll
     // MARK: WKWebExtensionControllerDelegate
 
     func webExtensionController(_ controller: WKWebExtensionController, openWindowsFor extensionContext: WKWebExtensionContext) -> [any WKWebExtensionWindow] {
-        BrowserModel.frontmostNormal.map { [$0] } ?? []
+        // Every ordinary window, the front one first (only the front one was listed, so an
+        // extension's tab and window lists missed the rest).
+        let front = BrowserModel.frontmostNormal
+        let others = BrowserModel.all.allObjects.filter { !$0.isPrivate && $0 !== front && $0.window?.isVisible == true }
+        return (front.map { [$0] } ?? []) + others
     }
 
     /// The only addresses an extension may open or load: web pages and extension pages.

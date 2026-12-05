@@ -812,6 +812,37 @@ enum ShieldSnapshot {
             try? await Task.sleep(nanoseconds: 9_000_000_000)
             guard let tab = model.selectedTab else { NSApp.terminate(nil); return }
             FileHandle.standardError.write("snapshot: \(tab.url?.absoluteString ?? "-") blocked \(tab.blockedOnPage) ads \(tab.adsOnPage) trackers \(tab.trackersOnPage) sites \(tab.blockedSites.count)\n".data(using: .utf8)!)
+            // UFOLIO_SNAPSHOT_VIEW=translate (with UFOLIO_SHIELD_URL a page in another language):
+            // checks it's offered for translation, translates it, and prints a little of the result.
+            if env["UFOLIO_SNAPSHOT_VIEW"] == "translate" {
+                func say(_ s: String) { FileHandle.standardError.write("translate: \(s)\n".data(using: .utf8)!) }
+                say("state \(tab.translation) language \(tab.pageLanguage.map { PageTranslator.name(of: $0) } ?? "-")")
+                PageTranslator.shared.translate(tab)
+                for _ in 0..<40 where tab.translation == .translating { try? await Task.sleep(nanoseconds: 500_000_000) }
+                let sample = (try? await tab.webView.evaluateJavaScript("document.querySelector('h1, p')?.textContent.slice(0, 120)")) as? String
+                say("state \(tab.translation) sample \(sample ?? "-")")
+                NSApp.terminate(nil); return
+            }
+            // UFOLIO_SNAPSHOT_VIEW=settingstour: Settings in a real window, each pane in turn, its
+            // window number printed so a picture can be taken from outside (glass and all).
+            if env["UFOLIO_SNAPSHOT_VIEW"] == "settingstour" {
+                let host = NSHostingView(rootView: SettingsView().hushDialogs(DialogHost.settings))
+                let window = NSWindow(contentRect: NSRect(x: 200, y: 120, width: 960, height: 720),
+                                      styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+                window.titlebarAppearsTransparent = true
+                window.titleVisibility = .hidden
+                window.isReleasedWhenClosed = false
+                window.contentView = host
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+                for pane in SettingsTab.allCases {
+                    UserDefaults.standard.set(pane.rawValue, forKey: "settingsTab")
+                    FileHandle.standardError.write("tour: \(pane.rawValue) \(pane.rawValue) window \(window.windowNumber)\n".data(using: .utf8)!)
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                }
+                FileHandle.standardError.write("tour: end\n".data(using: .utf8)!)
+                NSApp.terminate(nil); return
+            }
             // UFOLIO_SNAPSHOT_VIEW: another view instead (start, appearance, spaces), for checking layouts.
             let root: AnyView
             switch env["UFOLIO_SNAPSHOT_VIEW"] {
@@ -819,6 +850,7 @@ enum ShieldSnapshot {
             case "appearance": root = AnyView(AppearanceSettings().frame(width: 700, height: 2400))
             case "spaces": root = AnyView(SpacesSettings().frame(width: 700, height: 900))
             case "burner": root = AnyView(BurnerMailPanel(model: model))
+            case "setup": root = AnyView(SetupGuide(onDone: {}).frame(width: 1100, height: 700))
             case "downloads":
                 Downloads.shared.showSample()
                 root = AnyView(DownloadsListForTests())

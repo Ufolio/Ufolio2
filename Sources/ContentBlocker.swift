@@ -1169,6 +1169,8 @@ final class BlockStats: ObservableObject {
         let now = Int(Date().timeIntervalSince1970 / 3600)
         let shift = now - hourStamp
         guard shift > 0 else { return }
+        // Nothing to move (a fresh start): just the stamp, without publishing a change.
+        if hourly.allSatisfy({ $0 == 0 }) { hourStamp = now; return }
         hourly = shift >= 24 ? Array(repeating: 0, count: 24) : Array(hourly.dropFirst(shift)) + Array(repeating: 0, count: shift)
         hourStamp = now
     }
@@ -1192,6 +1194,9 @@ final class BlockStats: ObservableObject {
         // Include anything counted but not shown yet (this also runs as Ufolio quits).
         if pending.ads + pending.trackers + pending.lists > 0 {
             ads += pending.ads; trackers += pending.trackers; fromLists += pending.lists
+            // The chart too: these were lost from it, so the last 24 hours could read fewer than today.
+            rollHours()
+            hourly[23] += pending.ads + pending.trackers + pending.lists
             pending = (0, 0, 0)
         }
         let d = UserDefaults.standard

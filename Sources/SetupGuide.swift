@@ -65,6 +65,8 @@ struct SetupGuide: View {
                 .frame(width: geo.size.width, height: geo.size.height)
         }
         .background(SetupBackdrop(hue: step.hue).ignoresSafeArea())
+        // Night through and through: the glass, text and controls are drawn dark over the sky.
+        .environment(\.colorScheme, .dark)
     }
 
     private var content: some View {
@@ -80,17 +82,12 @@ struct SetupGuide: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: 860, height: 540)
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            // Glass catches the light along its top edge.
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.06), Color.white.opacity(0.12)],
-                                             startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.3), radius: 50, y: 24)
-            .scaleEffect(appeared ? 1 : 0.94)
-            .offset(y: appeared ? 0 : 14)
-            // (No blur as it arrives: blurring the whole frosted card, shadow and all, is drawn in
-            // tiles, and their edges showed as faint boxes moving over the window.)
+            // One sheet of Liquid Glass over the colour wash (frosted, with a still shadow, before
+            // macOS 26). It glides up as it arrives rather than growing: scaling frosted glass with
+            // a big shadow is drawn in tiles, and their edges showed as squares over the window.
+            .ufolioGlass(in: RoundedRectangle(cornerRadius: 34, style: .continuous), edge: 0.14)
+            .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.28), radius: 40, y: 20) }
+            .offset(y: appeared ? 0 : 18)
             .opacity(appeared ? 1 : 0)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -115,6 +112,18 @@ struct SetupGuide: View {
                 await MainActor.run { sources = found; icons = ready }
             }
             withAnimation(.spring(response: 0.7, dampingFraction: 0.86)) { appeared = true }
+            #if UFOLIO_TESTS
+            if let every = ProcessInfo.processInfo.environment["UFOLIO_SETUP_TOUR"].flatMap(Double.init) {
+                Task { @MainActor in
+                    for (i, s) in steps.enumerated() {
+                        if i > 0 { forward = true; withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) { step = s } }
+                        FileHandle.standardError.write("tour: \(i) \(s) window \(NSApp.keyWindow?.windowNumber ?? 0)\n".data(using: .utf8)!)
+                        try? await Task.sleep(nanoseconds: UInt64(every * 1e9))
+                    }
+                    FileHandle.standardError.write("tour: end\n".data(using: .utf8)!)
+                }
+            }
+            #endif
             // The address bar behind the guide had the keyboard: Return (and any typing) went into
             // it, unseen, instead of pressing Get Started. (Once more a moment later, as a new
             // window puts the cursor in its address bar as it opens.)
@@ -130,20 +139,27 @@ struct SetupGuide: View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if !isEnd {
+                    // Round glass, as Apple's sheets have it.
                     Button { go(-1) } label: {
-                        Label("Back", systemImage: "arrow.left").font(.system(size: 13, weight: .medium))
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
+                            .ufolioGlass(in: Circle(), edge: 0.12, interactive: true)
                     }
                     .buttonStyle(GuidePress())
                     .disabled(importing)
-                    .foregroundStyle(Color.accentColor)
+                    .help("Back")
+                    .accessibilityLabel("Back")
                     .keyboardShortcut(.leftArrow, modifiers: [])
                     .transition(.opacity.combined(with: .offset(x: -6)))
                 } else {
                     Color.clear
                 }
             }
-            .frame(height: 20)
-            .padding(.bottom, 26)
+            .frame(height: 34)
+            .padding(.bottom, 18)
 
             VStack(alignment: .leading, spacing: 14) {
                 if !isEnd {
@@ -152,7 +168,7 @@ struct SetupGuide: View {
                         .foregroundStyle(Color.accentColor.opacity(0.9))
                 }
                 Text(step.title(mode))
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .font(.system(size: 32, weight: .bold))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(step.detail(mode))
                     .font(.system(size: 14))
@@ -182,16 +198,10 @@ struct SetupGuide: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 42)
+                .frame(height: 44)
                 .foregroundStyle(.white)
-                .background(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.accentColor.gradient)
-                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .fill(LinearGradient(colors: [Color.white.opacity(buttonHover ? 0.26 : 0.18), .clear],
-                                                 startPoint: .top, endPoint: .center)))
-                        .shadow(color: Color.accentColor.opacity(buttonHover ? 0.45 : 0.28), radius: buttonHover ? 14 : 8, y: 5)
-                )
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
+                .modifier(ProminentGlass(hovering: buttonHover))
             }
             .buttonStyle(GuidePress(scale: 0.965))
             .onHover { hovering in withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { buttonHover = hovering } }
@@ -221,8 +231,8 @@ struct SetupGuide: View {
         }
         .id(step)
         .transition(.asymmetric(
-            insertion: .opacity.combined(with: .offset(x: forward ? 36 : -36)).combined(with: .scale(scale: 0.97)),
-            removal: .opacity.combined(with: .offset(x: forward ? -36 : 36)).combined(with: .scale(scale: 0.98))))
+            insertion: .opacity.combined(with: .offset(x: forward ? 36 : -36)),
+            removal: .opacity.combined(with: .offset(x: forward ? -36 : 36))))
         .padding(36)
     }
 
@@ -604,25 +614,152 @@ extension SearchEngine {
 
 // MARK: - Pieces
 
-/// A slowly shifting wash of colour behind the guide, tinted for each step.
+/// Behind the guide: the night sky. Deep blue-black fading to a faint glow at the horizon, a
+/// nebula that shifts colour gently with each step, a field of stars (a few twinkling), and now
+/// and then a shooting star streaking past. All still with Reduce Motion, and while the window is
+/// in the background.
 private struct SetupBackdrop: View {
     let hue: Double
-    @Environment(\.colorScheme) private var scheme
+    @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
+    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
         ZStack {
-            // Frosted, but solid to the pointer: the page behind can't be clicked through it.
+            // Solid to the pointer: the page behind can't be clicked through it.
             ClickBlocker()
-            VisualEffect(material: .fullScreenUI, blending: .withinWindow)
-            RadialGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.85).opacity(scheme == .dark ? 0.45 : 0.55), .clear],
-                           center: .topLeading, startRadius: 0, endRadius: 900)
-            RadialGradient(colors: [Color(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.5, brightness: 0.8)
-                                        .opacity(scheme == .dark ? 0.35 : 0.45), .clear],
-                           center: .bottomTrailing, startRadius: 0, endRadius: 800)
+            LinearGradient(stops: [.init(color: Color(red: 0.012, green: 0.016, blue: 0.05), location: 0),
+                                   .init(color: Color(red: 0.03, green: 0.04, blue: 0.11), location: 0.55),
+                                   .init(color: Color(red: 0.07, green: 0.06, blue: 0.17), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            // The nebula: two soft clouds of colour, tinted for each step.
+            RadialGradient(colors: [Color(hue: hue, saturation: 0.7, brightness: 0.75).opacity(0.28), .clear],
+                           center: UnitPoint(x: 0.18, y: 0.22), startRadius: 0, endRadius: 620)
+            RadialGradient(colors: [Color(hue: (hue + 0.14).truncatingRemainder(dividingBy: 1), saturation: 0.65, brightness: 0.7).opacity(0.22), .clear],
+                           center: UnitPoint(x: 0.86, y: 0.78), startRadius: 0, endRadius: 700)
+            // A faint glow along the horizon.
+            RadialGradient(colors: [Color(red: 0.35, green: 0.3, blue: 0.75).opacity(0.28), .clear],
+                           center: UnitPoint(x: 0.5, y: 1.25), startRadius: 0, endRadius: 760)
+            StarField()
+            if !reduceMotion {
+                Twinkles(paused: activeState == .inactive)
+            }
         }
-        .animation(.easeInOut(duration: 0.8), value: hue)
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 1.2), value: hue)
         .contentShape(Rectangle())
         .onTapGesture {}   // clicks around the guide do nothing
+    }
+}
+
+/// The same scatter of stars every time (from a fixed seed), so the sky doesn't reshuffle.
+private enum Sky {
+    struct Star { let x, y, size, brightness, phase: Double }
+
+    /// A small, fixed random sequence (SplitMix64).
+    struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    static let still: [Star] = make(260, seed: 7, sizes: 0.5...1.5)
+    static let twinkling: [Star] = make(36, seed: 41, sizes: 1.1...2.1)
+
+    private static func make(_ count: Int, seed: UInt64, sizes: ClosedRange<Double>) -> [Star] {
+        var r = Seeded(state: seed)
+        return (0..<count).map { _ in
+            // Fewer stars low down, where the horizon glows.
+            let y = pow(Double.random(in: 0...1, using: &r), 1.35)
+            return Star(x: .random(in: 0...1, using: &r), y: y,
+                        size: .random(in: sizes, using: &r) * (Double.random(in: 0...1, using: &r) < 0.08 ? 1.5 : 1),
+                        brightness: .random(in: 0.25...0.95, using: &r), phase: .random(in: 0...(2 * .pi), using: &r))
+        }
+    }
+}
+
+/// The still stars, drawn once (nothing here changes with time).
+private struct StarField: View {
+    var body: some View {
+        Canvas { context, size in
+            for star in Sky.still {
+                let rect = CGRect(x: star.x * size.width, y: star.y * size.height, width: star.size, height: star.size)
+                // Most white, a few faintly blue or warm, as real ones are.
+                let tint = star.phase < 0.6 ? Color(red: 0.78, green: 0.85, blue: 1) : star.phase > 5.8 ? Color(red: 1, green: 0.9, blue: 0.78) : .white
+                context.fill(Path(ellipseIn: rect), with: .color(tint.opacity(star.brightness * 0.85)))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The stars that twinkle, and the shooting stars: drawn from the clock, about 30 times a second.
+private struct Twinkles: View {
+    let paused: Bool
+    /// How often one streaks past, on average (seconds), and how long it takes.
+    private static let every = 8.0, flight = 1.1
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                for star in Sky.twinkling {
+                    let glow = 0.55 + 0.45 * sin(t * (0.6 + star.brightness) + star.phase)
+                    let d = star.size * (0.85 + 0.25 * glow)
+                    let centre = CGPoint(x: star.x * size.width, y: star.y * size.height)
+                    // A soft halo, then the bright point.
+                    context.fill(Path(ellipseIn: CGRect(x: centre.x - d * 1.8, y: centre.y - d * 1.8, width: d * 3.6, height: d * 3.6)),
+                                 with: .color(.white.opacity(0.07 * glow)))
+                    context.fill(Path(ellipseIn: CGRect(x: centre.x - d / 2, y: centre.y - d / 2, width: d, height: d)),
+                                 with: .color(.white.opacity(min(1, 0.35 + 0.65 * glow))))
+                }
+                shootingStar(in: &context, size: size, t: t)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// One every few seconds (each its own place, angle and length), easing across with a fading tail.
+    private func shootingStar(in context: inout GraphicsContext, size: CGSize, t: Double) {
+        let cycle = floor(t / Self.every)
+        var r = Sky.Seeded(state: UInt64(bitPattern: Int64(cycle)) &+ 1001)
+        // Starts somewhere in the cycle (not like clockwork), and now and then skips a turn.
+        let start = Double.random(in: 0...(Self.every - Self.flight - 0.5), using: &r)
+        guard Double.random(in: 0...1, using: &r) < 0.85 else { return }
+        let u = (t - cycle * Self.every - start) / Self.flight
+        guard u >= 0, u <= 1 else { return }
+        // From the upper part of the sky, down and across at a shallow angle, either way.
+        let leftward = Bool.random(using: &r)
+        let angle = Double.random(in: 0.28...0.55, using: &r)
+        let from = CGPoint(x: size.width * .random(in: leftward ? 0.45...0.95 : 0.05...0.55, using: &r),
+                           y: size.height * .random(in: 0.04...0.35, using: &r))
+        let distance = Double(max(size.width, size.height)) * .random(in: 0.35...0.55, using: &r)
+        let dir = CGVector(dx: cos(angle) * (leftward ? -1 : 1), dy: sin(angle))
+        let eased = 1 - pow(1 - u, 2.2)                        // quick, then slowing as it burns out
+        let head = CGPoint(x: from.x + dir.dx * distance * eased, y: from.y + dir.dy * distance * eased)
+        let fade = sin(min(1, u * 1.15) * .pi)                 // in quickly, out softly
+        let tail = 150 * (0.35 + 0.65 * sin(u * .pi))
+        let end = CGPoint(x: head.x - dir.dx * tail, y: head.y - dir.dy * tail)
+        // The tail: a tapering streak (wide and bright at the head, gone at the end).
+        var streak = Path()
+        let normal = CGVector(dx: -dir.dy, dy: dir.dx), w = 1.3
+        streak.move(to: end)
+        streak.addLine(to: CGPoint(x: head.x + normal.dx * w, y: head.y + normal.dy * w))
+        streak.addLine(to: CGPoint(x: head.x - normal.dx * w, y: head.y - normal.dy * w))
+        streak.closeSubpath()
+        context.fill(streak, with: .linearGradient(Gradient(colors: [.white.opacity(0), Color(red: 0.75, green: 0.85, blue: 1).opacity(0.55 * fade), .white.opacity(0.95 * fade)]),
+                                                   startPoint: end, endPoint: head))
+        // The head, with its glow.
+        context.drawLayer { glow in
+            glow.addFilter(.blur(radius: 5))
+            glow.fill(Path(ellipseIn: CGRect(x: head.x - 6, y: head.y - 6, width: 12, height: 12)),
+                      with: .color(Color(red: 0.8, green: 0.88, blue: 1).opacity(0.7 * fade)))
+        }
+        context.fill(Path(ellipseIn: CGRect(x: head.x - 1.6, y: head.y - 1.6, width: 3.2, height: 3.2)), with: .color(.white.opacity(fade)))
     }
 }
 
@@ -828,6 +965,25 @@ private struct ProgressDots: View {
     }
 }
 
+/// The guide's main button: accent-tinted Liquid Glass that answers the pointer on macOS 26, and
+/// a solid accent capsule before.
+private struct ProminentGlass: ViewModifier {
+    let hovering: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.glassEffect(.regular.tint(Color.accentColor).interactive(), in: Capsule())
+        } else {
+            content.background(
+                Capsule().fill(Color.accentColor.gradient)
+                    .overlay(Capsule().fill(LinearGradient(colors: [Color.white.opacity(hovering ? 0.26 : 0.18), .clear],
+                                                           startPoint: .top, endPoint: .center)))
+                    .shadow(color: Color.accentColor.opacity(hovering ? 0.45 : 0.28), radius: hovering ? 14 : 8, y: 5)
+            )
+        }
+    }
+}
+
 // MARK: - Fluid motion
 
 /// Presses down a touch while held and springs back, like a button on iPhone.
@@ -853,7 +1009,6 @@ private struct Staggered: ViewModifier {
         content
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 10)
-            .scaleEffect(shown ? 1 : 0.97, anchor: .top)
             .onAppear {
                 guard !reduceMotion else { shown = true; return }
                 withAnimation(.spring(response: 0.5, dampingFraction: 0.82).delay(base + Double(index) * 0.05)) { shown = true }

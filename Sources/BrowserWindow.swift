@@ -223,6 +223,13 @@ struct BrowserWindow: View {
             suggestions.browser = model   // so it suggests from this window's profile
             LaunchTimer.windowAppeared()
             guard !model.isPrivate else { return }
+            #if UFOLIO_TESTS
+            // UFOLIO_SETUP_TOUR=<seconds>: the setup guide, stepped through for pictures.
+            if ProcessInfo.processInfo.environment["UFOLIO_SETUP_TOUR"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showWelcome = true }
+                return
+            }
+            #endif
             switch LaunchPrompts.next() {
             case .welcome:
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showWelcome = true }
@@ -1033,6 +1040,9 @@ struct ShieldsPanel: View {
         .padding(14)
         .frame(width: 372)
         .animation(.smooth(duration: 0.26), value: shieldsUp)
+        // The chart moved on to this hour (it only moved when something was blocked, so after a
+        // quiet spell its bars sat in the wrong hours).
+        .onAppear { stats.rollHours() }
     }
 
     // MARK: The animation and the count

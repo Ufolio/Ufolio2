@@ -2446,10 +2446,13 @@ private struct ExtensionSettings: View {
                             .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isWorking)
                     }
                     HStack {
+                        // Full size, both: the longer one was squeezed into smaller text.
                         Button("Open the Chrome Web Store") {
                             BrowserModel.frontmost?.newTab(url: URL(string: "https://chromewebstore.google.com/")!)
                         }
+                        .fixedSize()
                         Button("Load Unpacked…", action: loadFolder)
+                            .fixedSize()
                         Spacer()
                         if store.isWorking { ProgressView().controlSize(.small) }
                     }

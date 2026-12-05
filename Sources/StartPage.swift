@@ -26,6 +26,8 @@ struct StartPage: View {
     /// The sections last shown, and a nudge to lay the page out again once a resize ends.
     @MainActor private static var lastShown: [Part]?
     @State private var resizeEnded = 0
+    /// The suggestions grid's width, so it shows whole rows only.
+    @State private var suggestionWidth: CGFloat = 0
 
     init(model: BrowserModel) {
         self.model = model
@@ -184,14 +186,23 @@ struct StartPage: View {
         }
     }
 
+    /// How many cards fill whole rows of the suggestions grid (all of them until it's measured).
+    private func wholeRows(of count: Int) -> Int {
+        guard suggestionWidth > 0 else { return count }
+        let columns = max(1, Int((suggestionWidth + 16) / (158 + 16)))
+        return count > columns ? count / columns * columns : count
+    }
+
     private func suggestionSection(_ suggestions: [FrequentSite]) -> some View {
         StartSection(title: "Suggestions") {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 190), spacing: 16)],
                       alignment: .leading, spacing: 16) {
-                ForEach(suggestions) { site in
+                // Whole rows only: six in a row of five left one card alone on a second row.
+                ForEach(suggestions.prefix(wholeRows(of: suggestions.count))) { site in
                     SuggestionCard(site: site, model: model)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { suggestionWidth = $0 }
         }
     }
 
