@@ -87,9 +87,9 @@ if [ "${1:-}" != "--no-dmg" ] && [ -z "$QUICK" ]; then
     ART="$BUILD/dmg-art"
     swift scripts/make-dmg-background.swift "$ART" >/dev/null
     tiffutil -cathidpicheck "$ART/background.png" "$ART/background@2x.png" -out "$ART/background.tiff" 2>/dev/null
-    python3 -m dmgbuild -s scripts/dmg-settings.py \
-      -D app="$APP" -D background="$ART/background.tiff" \
-      "$APP_NAME" "$DMG" >/dev/null
+    # (Through make-dmg.py: it adds the bookmark the macOS 26 Finder needs to show the picture.)
+    python3 scripts/make-dmg.py scripts/dmg-settings.py "$APP_NAME" "$DMG" \
+      app="$APP" background="$ART/background.tiff" >/dev/null
   else
     # Plain fallback when dmgbuild isn't installed (pip3 install dmgbuild).
     echo "  making plain installer disk image (install dmgbuild for the styled one)"

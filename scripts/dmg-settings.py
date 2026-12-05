@@ -29,6 +29,6 @@ icon_size = 128
 text_size = 13
 arrange_by = None
 icon_locations = {
-    app_name: (170, 220),
-    "Applications": (470, 220),
+    app_name: (170, 214),
+    "Applications": (470, 214),
 }
