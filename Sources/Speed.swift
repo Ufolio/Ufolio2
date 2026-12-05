@@ -819,6 +819,9 @@ enum ShieldSnapshot {
             case "appearance": root = AnyView(AppearanceSettings().frame(width: 700, height: 2400))
             case "spaces": root = AnyView(SpacesSettings().frame(width: 700, height: 900))
             case "burner": root = AnyView(BurnerMailPanel(model: model))
+            case "downloads":
+                Downloads.shared.showSample()
+                root = AnyView(DownloadsListForTests())
             case "toolbarleft":
                 model.sidebarOpen = env["UFOLIO_SNAPSHOT_SIDEBAR"] != nil
                 root = AnyView(HStack(spacing: 8) {
