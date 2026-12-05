@@ -1,5 +1,5 @@
 // Signs a Ufolio update so installed copies can tell it really came from you.
-//   HUSH_UPDATE_KEY=<base64 private key> swift scripts/sign-update.swift build/HushBrowser-1.0.0.zip
+//   HUSH_UPDATE_KEY=<base64 private key> swift scripts/sign-update.swift build/UfolioBrowser-1.0.0.zip
 // Prints the signature (base64). The private key is never stored in the project: it lives in
 // ~/.hush-update-signing-key on your Mac and as the HUSH_UPDATE_KEY secret on GitHub.
 import CryptoKit

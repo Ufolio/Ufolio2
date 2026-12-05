@@ -15,10 +15,6 @@
   &nbsp;·&nbsp; macOS 15 Sequoia or later &nbsp;·&nbsp; Apple Silicon &amp; Intel &nbsp;·&nbsp; Free and open source
 </p>
 
-> **Upgrading from Hush Browser?** Ufolio keeps your existing settings, bookmarks, history and
-> passwords. The old app may still be named Hush Browser in Applications; you can rename it in
-> Finder if you prefer.
-
 ---
 
 ## At a glance
@@ -219,8 +215,9 @@ All you need is Apple's Command Line Tools (`xcode-select --install`). Xcode is 
 ```
 
 This makes `build/Ufolio Browser.app`, `build/UfolioBrowser-<version>.dmg` (the installer) and
-`build/HushBrowser-<version>.zip` (what installed copies download to update themselves; it keeps
-the old name so copies installed before the rename can still update).
+`build/UfolioBrowser-<version>.zip` (what installed copies download to update themselves). A copy
+of that zip is also made as `build/HushBrowser-<version>.zip`, so copies installed before the
+rename can still update; it will be dropped once they've all moved to a version that knows the new name.
 
 </details>
 

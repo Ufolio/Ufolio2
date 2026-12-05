@@ -4,7 +4,8 @@ import CryptoKit
 /// Keeps Hush up to date from the project's GitHub releases.
 ///
 /// 1. Asks GitHub for the latest release of `repo`.
-/// 2. If its tag (v0.3.0) is newer than this copy, downloads `HushBrowser-<version>.zip`.
+/// 2. If its tag (v0.3.0) is newer than this copy, downloads `UfolioBrowser-<version>.zip`
+///    (or `HushBrowser-<version>.zip`, the same file under its old name, on older releases).
 /// 3. Checks the download's signature against Hush's own public key (only the holder of the
 ///    private key can sign an update), then its SHA-256, unzips it, and confirms it's a valid
 ///    Hush of the expected version.
@@ -209,8 +210,14 @@ final class Updater: ObservableObject {
             let asset = assets.first { ($0["name"] as? String) == name }
             return ((asset?["browser_download_url"] as? String).flatMap(URL.init(string:)), asset?["digest"] as? String)
         }
-        let (zip, digest) = link("HushBrowser-\(version).zip")
-        let (sig, _) = link("HushBrowser-\(version).zip.sig")
+        // Ufolio's own name first. Releases also carry the same file under its old name
+        // (HushBrowser-…) for copies from before the rename, and older releases only that one.
+        var (zip, digest) = link("UfolioBrowser-\(version).zip")
+        var (sig, _) = link("UfolioBrowser-\(version).zip.sig")
+        if zip == nil || sig == nil {
+            (zip, digest) = link("HushBrowser-\(version).zip")
+            (sig, _) = link("HushBrowser-\(version).zip.sig")
+        }
         return Found(version: version, asset: zip, signature: sig, digest: digest,
                      notes: (json["body"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                      page: (json["html_url"] as? String).flatMap(URL.init(string:)))
@@ -247,14 +254,22 @@ final class Updater: ObservableObject {
         }
         // Only a plain version number goes into the download address.
         guard let version, isVersion(version) else { return nil }
-        let asset = URL(string: "\(site)/releases/download/v\(version)/HushBrowser-\(version).zip")
-        let signature = URL(string: "\(site)/releases/download/v\(version)/HushBrowser-\(version).zip.sig")
+        let page = URL(string: "\(site)/releases/tag/v\(version)")
         // Its files might still be uploading: only announced once the signature is there.
-        var head = URLRequest(url: signature!, timeoutInterval: 20)
-        head.httpMethod = "HEAD"
-        let ready = ((try? await URLSession.shared.data(for: head))?.1 as? HTTPURLResponse)?.statusCode == 200
-        return Found(version: version, asset: ready ? asset : nil, signature: ready ? signature : nil, digest: nil,
-                     notes: nil, page: URL(string: "\(site)/releases/tag/v\(version)"))
+        func ready(_ url: URL) async -> Bool {
+            var head = URLRequest(url: url, timeoutInterval: 20)
+            head.httpMethod = "HEAD"
+            return ((try? await URLSession.shared.data(for: head))?.1 as? HTTPURLResponse)?.statusCode == 200
+        }
+        // Ufolio's own name first, then the old name older releases use.
+        for name in ["UfolioBrowser", "HushBrowser"] {
+            let file = "\(site)/releases/download/v\(version)/\(name)-\(version).zip"
+            guard let asset = URL(string: file), let signature = URL(string: file + ".sig") else { continue }
+            if await ready(signature) {
+                return Found(version: version, asset: asset, signature: signature, digest: nil, notes: nil, page: page)
+            }
+        }
+        return Found(version: version, asset: nil, signature: nil, digest: nil, notes: nil, page: page)
     }
 
     /// An experimental build ("0.53.0-exp.1"), from when there was an Experimental channel:
