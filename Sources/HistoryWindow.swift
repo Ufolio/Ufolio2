@@ -159,7 +159,7 @@ private struct HistoryWindowContent: View {
         .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
         // ⌘F: to the search field.
         .background { Button("") { searchFocused = true }.keyboardShortcut("f").hidden() }
-        .frame(minWidth: 780, minHeight: 480)
+        .frame(width: 1000, height: 700)   // one size, as it opens: not resized
         .hushDialogs(DialogHost.history)
         .task(id: "\(revision)|\(filter.query)|\(filter.period)|\(filter.from)|\(filter.to)|\(filter.site ?? "")|\(filter.order)") {
             if ready { try? await Task.sleep(nanoseconds: 150_000_000) }   // a pause in typing
