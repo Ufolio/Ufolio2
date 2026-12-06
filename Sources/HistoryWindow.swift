@@ -97,6 +97,8 @@ private struct HistoryResult: Sendable {
     var days: [(day: Date, entries: [HistoryEntry])] = []
     var flat: [HistoryEntry] = []
     var pages = 0
+    /// Every page the filter shows (the list itself stops at 3,000).
+    var ids: Set<String> = []
     var sites: [(site: String, visits: Int)] = []
 }
 
@@ -111,6 +113,8 @@ private struct HistoryWindowContent: View {
     @State private var ready = false
     @State private var revision = 0
     @State private var selection = Set<String>()
+    @State private var confirmRemoveShown = false
+    @FocusState private var searchFocused: Bool
 
     nonisolated private static func work(_ all: [HistoryEntry], _ filter: HistoryFilter) -> HistoryResult {
         let q = filter.query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -126,6 +130,7 @@ private struct HistoryWindowContent: View {
         r.sites = bySite.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.prefix(12).map { ($0.key, $0.value) }
         let shown = filter.site.map { site in inTime.filter { Domains.site($0.url.host ?? "") == site } } ?? inTime
         r.pages = shown.count
+        r.ids = Set(shown.map(\.id))
         switch filter.order {
         case .mostVisited:
             r.flat = Array(shown.sorted { $0.visits > $1.visits || ($0.visits == $1.visits && $0.lastVisit > $1.lastVisit) }.prefix(3000))
@@ -152,6 +157,8 @@ private struct HistoryWindowContent: View {
             }
         }
         .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
+        // ⌘F: to the search field.
+        .background { Button("") { searchFocused = true }.keyboardShortcut("f").hidden() }
         .frame(minWidth: 780, minHeight: 480)
         .hushDialogs(DialogHost.history)
         .task(id: "\(revision)|\(filter.query)|\(filter.period)|\(filter.from)|\(filter.to)|\(filter.site ?? "")|\(filter.order)") {
@@ -193,6 +200,11 @@ private struct HistoryWindowContent: View {
                                 selected: filter.site == item.site) {
                             filter.site = filter.site == item.site ? nil : item.site
                         }
+                        .contextMenu {
+                            Button { history.remove(site: item.site); if filter.site == item.site { filter.site = nil } } label: {
+                                Label("Remove All from \(item.site)", systemImage: "trash")
+                            }
+                        }
                     }
                 }
             }
@@ -207,7 +219,9 @@ private struct HistoryWindowContent: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Search history", text: $filter.query).textFieldStyle(.plain)
+                    .focused($searchFocused)
                     .onExitCommand { filter.query = "" }   // Esc clears the search
+                    .accessibilityLabel("Search history")
                 if !filter.query.isEmpty {
                     Button { filter.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                         .buttonStyle(.plain)
@@ -235,9 +249,29 @@ private struct HistoryWindowContent: View {
                 Text("Most Visited").tag(HistoryFilter.Order.mostVisited)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-            Button("Clear History…") { HushDialogs.clearHistory(in: .history) }
+            if filter.period != .all || filter.site != nil || !filter.query.isEmpty {
+                // Whatever's showing: a day, a stretch of time, a site, a search.
+                Button("Remove \(result.pages) Page\(result.pages == 1 ? "" : "s")…") { confirmRemoveShown = true }
+                    .disabled(result.pages == 0)
+            } else {
+                Button("Clear History…") { HushDialogs.clearHistory(in: .history) }
+            }
         }
         .padding(14)
+        .confirmationDialog("Remove \(result.pages) page\(result.pages == 1 ? "" : "s") from your history?",
+                            isPresented: $confirmRemoveShown) {
+            Button("Remove", role: .destructive) { remove(result.ids) }
+        } message: {
+            Text(removeShownMessage)
+        }
+    }
+
+    private var removeShownMessage: String {
+        var parts: [String] = []
+        if filter.period != .all { parts.append(filter.period == .custom ? "the dates you chose" : filter.period.title.lowercased()) }
+        if let site = filter.site { parts.append("from \(site)") }
+        if !filter.query.isEmpty { parts.append("matching “\(filter.query)”") }
+        return "The pages shown (\(parts.joined(separator: ", "))) are removed from this Mac and your synced Macs."
     }
 
     @ViewBuilder private var list: some View {
@@ -274,9 +308,13 @@ private struct HistoryWindowContent: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(entry.url.absoluteString, forType: .string)
                     }
-                    Button { filter.site = Domains.site(entry.url.host ?? "") } label: { Label("Show Only This Site", systemImage: "line.3.horizontal.decrease.circle") }
+                    let site = Domains.site(entry.url.host ?? "")
+                    Button { filter.site = site } label: { Label("Show Only This Site", systemImage: "line.3.horizontal.decrease.circle") }
                     Divider()
                     Button { remove(ids) } label: { Label("Remove from History", systemImage: "trash") }
+                    if !site.isEmpty {
+                        Button { history.remove(site: site); selection = [] } label: { Label("Remove All from \(site)", systemImage: "trash.slash") }
+                    }
                 } else if ids.count > 1 {
                     Button { open(ids) } label: { Label("Open \(ids.count) Pages in New Tabs", systemImage: "plus.square.on.square") }
                     Divider()
@@ -291,7 +329,7 @@ private struct HistoryWindowContent: View {
     private func entries(_ ids: Set<String>) -> [HistoryEntry] { ids.compactMap { history.entries[$0] } }
 
     private func remove(_ ids: Set<String>) {
-        for entry in entries(ids) { history.remove(entry) }
+        history.remove(ids: ids)
         selection.subtract(ids)
     }
 
@@ -346,6 +384,8 @@ private struct SideRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .accessibilityLabel(count.map { "\(title), \($0) visits" } ?? title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -381,6 +421,10 @@ private struct HistoryRow: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        // VoiceOver reads a row as one: its title, site and when.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(entry.title.isEmpty ? (entry.url.host ?? entry.url.absoluteString) : entry.title), \(entry.url.host?.strippingWWW ?? ""), \(entry.lastVisit.formatted(date: showsDate ? .abbreviated : .omitted, time: .shortened))")
+        .accessibilityAction(named: "Remove from History") { history.remove(entry) }
     }
 
     /// Opens pages in the browser window (several go in new tabs).

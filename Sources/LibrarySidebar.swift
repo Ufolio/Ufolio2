@@ -77,7 +77,7 @@ struct LibrarySidebar: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 TextField("Search \(section.title.lowercased())", text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
-                    .onExitCommand { query = "" }   // Esc clears the search
+                    .onExitCommand { if query.isEmpty { model.sidebarOpen = false } else { query = "" } }   // Esc clears the search, then closes
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                         .buttonStyle(.plain)

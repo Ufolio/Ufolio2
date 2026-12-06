@@ -245,6 +245,21 @@ final class HistoryStore: ObservableObject {
         scheduleSave()
     }
 
+    /// Removes many pages at once (the History center's selection, or all it's showing): one
+    /// change and one save, not one per page.
+    func remove(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        if !isLoaded { removedWhileLoading.append { ids.contains($0.id) } }
+        let now = Date()
+        var gone = removals
+        var kept = entries
+        for id in ids where kept.removeValue(forKey: id) != nil { gone[id] = now }
+        removals = gone
+        entries = kept
+        UfolioSync.shared.syncSoon(after: 3)
+        scheduleSave()
+    }
+
     /// Removes every page from a site (Forget This Site).
     func remove(site: String) {
         let site = Domains.site(site)
