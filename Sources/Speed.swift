@@ -952,6 +952,44 @@ enum BackgroundPlayTest {
     }
 }
 
+/// Testing only (UFOLIO_WINDOW_TEST=<rounds>): opens a Stealth window from the File menu, loads a
+/// page in it, closes it, again and again; then prints how many windows, tabs and page views are
+/// still alive (closed windows should leave nothing behind).
+enum WindowTest {
+    private static var started = false
+    @MainActor static func startIfAsked() {
+        guard !started, let rounds = ProcessInfo.processInfo.environment["UFOLIO_WINDOW_TEST"].flatMap(Int.init) else { return }
+        started = true
+        func item(_ title: String, in menu: NSMenu?) -> (NSMenu, Int)? {
+            guard let menu else { return nil }
+            for (i, entry) in menu.items.enumerated() {
+                if entry.title == title { return (menu, i) }
+                if let found = item(title, in: entry.submenu) { return found }
+            }
+            return nil
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            let before = LiveCount.now
+            for round in 1...rounds {
+                guard let (menu, index) = item("New Stealth Window", in: NSApp.mainMenu) else { break }
+                menu.performActionForItem(at: index)
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let model = BrowserModel.all.allObjects.first { $0.isPrivate }
+                model?.selectedTab?.load(URL(string: round % 2 == 0 ? "https://example.com/" : "https://en.wikipedia.org/wiki/Mars")!)
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                model?.window?.performClose(nil)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            let after = LiveCount.now
+            let models = BrowserModel.all.allObjects
+            FileHandle.standardError.write("window: before windows \(before.windows) tabs \(before.tabs) webViews \(before.webViews); after \(rounds) rounds windows \(after.windows) tabs \(after.tabs) webViews \(after.webViews); models \(models.count) (private \(models.filter(\.isPrivate).count))\n".data(using: .utf8)!)
+            if ProcessInfo.processInfo.environment["UFOLIO_CHAOS_HOLD"] == nil { NSApp.terminate(nil) }
+        }
+    }
+}
+
 /// Testing only (UFOLIO_SWITCH_TEST=<n tabs>): opens n tabs (two of them loaded), then switches
 /// between the loaded two 30 times, timing each switch until the window has redrawn.
 enum SwitchTest {
@@ -1120,6 +1158,7 @@ enum AutofillTest { static func startIfAsked(in model: BrowserModel) {} }
 enum ShieldSnapshot { static func startIfAsked(in model: BrowserModel) {} }
 enum BackgroundPlayTest { static func startIfAsked(in model: BrowserModel) {} }
 enum SwitchTest { static func startIfAsked(in model: BrowserModel) {} }
+enum WindowTest { @MainActor static func startIfAsked() {} }
 enum ChaosTest {
     static let on = false
     static let everyTab = NSHashTable<BrowserTab>.weakObjects()

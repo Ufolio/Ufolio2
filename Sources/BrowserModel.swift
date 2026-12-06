@@ -574,7 +574,7 @@ final class BrowserModel: NSObject, ObservableObject {
         }
         if !isPrivate, !Self.didRestoreSession { SpeedBenchmark.startIfAsked(in: self); LeakTest.startIfAsked(in: self); AutofillTest.startIfAsked(in: self); ShieldSnapshot.startIfAsked(in: self); BackgroundPlayTest.startIfAsked(in: self); EvalTest.startIfAsked(in: self) }
         if !isPrivate { EvalTest.startIfAsked(in: self); SwitchTest.startIfAsked(in: self); SpeedBenchmark.prefetchTestIfAsked(in: self)
-        SpeedBenchmark.warmupTestIfAsked(in: self); ChaosTest.startIfAsked(in: self); MainActor.assumeIsolated { FluidTest.startIfAsked(); FluidTest.browserIfAsked(in: self) } }   // (testing only; also after restoring tabs)
+        SpeedBenchmark.warmupTestIfAsked(in: self); ChaosTest.startIfAsked(in: self); MainActor.assumeIsolated { WindowTest.startIfAsked(); FluidTest.startIfAsked(); FluidTest.browserIfAsked(in: self) } }   // (testing only; also after restoring tabs)
         if !isPrivate { Self.didRestoreSession = true }
         if visibleTabs.allSatisfy(\.isPinned) {
             // A new window opens the homepage if Settings › General says so.
@@ -597,24 +597,36 @@ final class BrowserModel: NSObject, ObservableObject {
         DispatchQueue.main.async { ForgetOnClose.noteChange() }   // a closed window's sites are closed too
         // The last Stealth window gone: its downloads leave the list too (the files stay in your
         // Downloads folder, as the Stealth page says; they used to stay listed until Ufolio quit).
-        if isPrivate {
-            DispatchQueue.main.async {
-                // The last Stealth window gone: its downloads leave the list, and every answer given
-                // in Stealth goes (they used to last until Ufolio quit): Force Field switched off for
-                // a site, site settings, hidden elements, look-alike and permission answers.
-                guard !BrowserModel.all.allObjects.contains(where: { $0.isPrivate }) else { return }
-                Downloads.shared.forgetPrivateItems()
-                ContentBlocker.shared.stealthEnded()
-                ShieldSettings.shared.stealthEnded()
-                ElementZapper.shared.stealthEnded()
-                Lookalike.stealthEnded()
-                SitePermissions.shared.stealthEnded()
-            }
-        }
+        if isPrivate { DispatchQueue.main.async { BrowserModel.endStealthIfLast() } }
         // A closed window's timers stop with it.
         sleepTimer?.invalidate()
         audioTimer?.invalidate()
         if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
+    }
+
+    /// The last Stealth window gone: its downloads leave the list, and every answer given in
+    /// Stealth goes (they used to last until Ufolio quit): Force Field switched off for a site,
+    /// site settings, hidden elements, look-alike and permission answers.
+    static func endStealthIfLast() {
+        guard !all.allObjects.contains(where: { $0.isPrivate && !$0.windowClosed }) else { return }
+        Downloads.shared.forgetPrivateItems()
+        ContentBlocker.shared.stealthEnded()
+        ShieldSettings.shared.stealthEnded()
+        ElementZapper.shared.stealthEnded()
+        Lookalike.stealthEnded()
+        SitePermissions.shared.stealthEnded()
+    }
+
+    /// A Stealth window has closed: its pages end now, and if it was the last one, what was
+    /// answered in Stealth is forgotten now. (Both waited until SwiftUI let go of the window,
+    /// which for the last one closed was often not until the next Stealth window opened: its
+    /// pages kept running out of sight, and by then a Stealth window was open again, so the
+    /// answers were never forgotten.)
+    func stealthWindowClosed() {
+        guard isPrivate else { return }
+        closePreview()
+        for tab in tabs { tab.tearDown() }
+        BrowserModel.endStealthIfLast()
     }
 
     /// Remembers this window's open pages (for "Tabs from last time").
