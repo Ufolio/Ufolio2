@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.61.0-beta.9
+
+- Bug fixes and performance improvements
+- History: Recently Closed tabs and export
+- Cloak: choose a name for your address
+
 ## 0.61.0-beta.8
 
 - Bug fixes and performance improvements
