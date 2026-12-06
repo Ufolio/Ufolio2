@@ -94,6 +94,91 @@ enum FeatureTest {
         }
     }
 }
+
+/// UFOLIO_RECOVERY_TEST=1 (testing only): one pass each of Translate, a page's process ending
+/// (in front and in the background), the Mac sleeping and waking, and a load failing then working.
+enum RecoveryTest {
+    @MainActor static func startIfAsked(in model: BrowserModel) {
+        guard ProcessInfo.processInfo.environment["UFOLIO_RECOVERY_TEST"] != nil else { return }
+        func log(_ s: String) { FileHandle.standardError.write("recovery: \(s)\n".data(using: .utf8)!) }
+        func sleep(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        func pid(_ web: WKWebView) -> pid_t {
+            let sel = NSSelectorFromString("_webProcessIdentifier")
+            guard let m = class_getInstanceMethod(type(of: web), sel) else { return 0 }
+            typealias Get = @convention(c) (AnyObject, Selector) -> pid_t
+            return unsafeBitCast(method_getImplementation(m), to: Get.self)(web, sel)
+        }
+        func heading(_ tab: BrowserTab?) async -> String {
+            (try? await tab?.webView.evaluateJavaScript("(document.querySelector('h1,p')||{}).innerText||''") as? String)?.prefix(60).description ?? "-"
+        }
+        Task { @MainActor in
+            await sleep(4)
+            // Translate: a French page, then the tab closed (it should be let go). Done in a
+            // function of its own, so this test holds the tab only weakly afterwards.
+            @MainActor func translateOnce() async -> PageTranslator.TabBox {
+                let fr = model.newTab(url: URL(string: "https://fr.wikipedia.org/wiki/Lune")!, select: true)
+                await sleep(8)
+                log("translate: language \(fr.pageLanguage?.minimalIdentifier ?? "-") state \(fr.translation) before \"\(await heading(fr))\"")
+                PageTranslator.shared.translate(fr)
+                await sleep(20)
+                log("translate: state \(fr.translation) after \"\(await heading(fr))\"")
+                model.close(fr, remember: false)
+                return PageTranslator.TabBox(fr)
+            }
+            let gone = await translateOnce()
+            await sleep(10)
+            log("translate: closed tab let go \(gone.tab == nil)")
+
+            // A page's process ends in front: the Reload screen, then reloading works.
+            let front = model.newTab(url: URL(string: "https://example.com/?front")!, select: true)
+            await sleep(5)
+            kill(pid(front.webView), SIGKILL)
+            await sleep(2)
+            log("crash front: crashed \(front.crashed) hidden \(front.crashedWhileHidden)")
+            front.reload()
+            await sleep(5)
+            log("crash front: after reload crashed \(front.crashed) heading \"\(await heading(front))\"")
+
+            // In the background: reloads by itself when you come back to it.
+            let back = model.newTab(url: URL(string: "https://example.com/?back")!, select: false)
+            await sleep(5)
+            kill(pid(back.webView), SIGKILL)
+            await sleep(2)
+            log("crash background: crashed \(back.crashed) hidden \(back.crashedWhileHidden)")
+            model.selectedID = back.id
+            await sleep(5)
+            log("crash background: after switching crashed \(back.crashed) heading \"\(await heading(back))\"")
+
+            // The Mac sleeping and waking.
+            let ws = NSWorkspace.shared.notificationCenter
+            ws.post(name: NSWorkspace.willSleepNotification, object: NSWorkspace.shared)
+            ws.post(name: NSWorkspace.screensDidSleepNotification, object: NSWorkspace.shared)
+            await sleep(2)
+            ws.post(name: NSWorkspace.screensDidWakeNotification, object: NSWorkspace.shared)
+            ws.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+            back.load(URL(string: "https://example.com/?woke")!)
+            await sleep(5)
+            log("wake: loads \(back.webView.url?.query ?? "-") error \(back.loadError?.message ?? "none") heading \"\(await heading(back))\"")
+
+            // No connection (nothing answers), then back.
+            back.load(URL(string: "http://127.0.0.1:59999/")!)
+            await sleep(5)
+            log("offline: error \(back.loadError?.message ?? "none")")
+            back.load(URL(string: "https://example.com/?online")!)
+            await sleep(5)
+            log("online: error \(back.loadError?.message ?? "none") heading \"\(await heading(back))\"")
+            // UFOLIO_OPEN_HISTORY: then the History center, as from the menu (to look at it).
+            if ProcessInfo.processInfo.environment["UFOLIO_OPEN_HISTORY"] != nil {
+                let items = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
+                if let item = items.first(where: { $0.title == "Show All History" }), let menu = item.menu {
+                    menu.performActionForItem(at: menu.index(of: item))
+                }
+            }
+            log("done")
+        }
+    }
+}
 #else
 enum FeatureTest { @MainActor static func startIfAsked(in model: BrowserModel) {} }
+enum RecoveryTest { @MainActor static func startIfAsked(in model: BrowserModel) {} }
 #endif
