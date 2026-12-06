@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.61.0-beta.4
+
+- Bug fixes and performance improvements
+
 ## 0.61.0-beta.3
 
 - Bug fixes and performance improvements
