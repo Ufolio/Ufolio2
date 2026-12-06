@@ -167,6 +167,13 @@ enum RecoveryTest {
             back.load(URL(string: "https://example.com/?online")!)
             await sleep(5)
             log("online: error \(back.loadError?.message ?? "none") heading \"\(await heading(back))\"")
+            // UFOLIO_SHOW_CLOAK: then Cloak's panel, open (its button lit, as when pressed).
+            if ProcessInfo.processInfo.environment["UFOLIO_SHOW_CLOAK"] != nil {
+                NSApp.activate(ignoringOtherApps: true)
+                model.window?.makeKeyAndOrderFront(nil)
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                NotificationCenter.default.post(name: BurnerMail.showAgain, object: nil)
+            }
             // UFOLIO_OPEN_HISTORY: then the History center, as from the menu (to look at it).
             if ProcessInfo.processInfo.environment["UFOLIO_OPEN_HISTORY"] != nil {
                 let items = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
