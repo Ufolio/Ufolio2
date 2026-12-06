@@ -546,6 +546,11 @@ final class PerformanceCenter: ObservableObject {
             }
         }
         if let ahead = Preloader.view { add(Self.processID(of: ahead, "_webProcessIdentifier")) }
+        // The network process each profile's pages share (only one that's running: asking for
+        // its number doesn't start one).
+        for store in SpaceStore.shared.allDataStores where Self.bool(store, "_networkProcessExists") {
+            add(Self.processID(of: store, "_networkProcessIdentifier"))
+        }
         for entry in entries {
             let share = entry.pid > 0 ? footprint(entry.pid) / UInt64(max(1, sharing[entry.pid] ?? 1)) : 0
             usage.tabs.append(TabUsage(id: entry.tab.id, title: entry.tab.displayTitle, bytes: share,
@@ -555,11 +560,18 @@ final class PerformanceCenter: ObservableObject {
         return usage
     }
 
-    private static func processID(of webView: WKWebView, _ name: String) -> pid_t {
+    private static func processID(of object: NSObject, _ name: String) -> pid_t {
         let selector = NSSelectorFromString(name)
-        guard webView.responds(to: selector) else { return 0 }
+        guard object.responds(to: selector) else { return 0 }
         typealias Getter = @convention(c) (AnyObject, Selector) -> pid_t
-        return unsafeBitCast(webView.method(for: selector), to: Getter.self)(webView, selector)
+        return unsafeBitCast(object.method(for: selector), to: Getter.self)(object, selector)
+    }
+
+    private static func bool(_ object: NSObject, _ name: String) -> Bool {
+        let selector = NSSelectorFromString(name)
+        guard object.responds(to: selector) else { return false }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
+        return unsafeBitCast(object.method(for: selector), to: Getter.self)(object, selector)
     }
 
     private static func footprint(of pid: pid_t) -> UInt64? {
