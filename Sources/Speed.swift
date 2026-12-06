@@ -570,6 +570,8 @@ enum Preloader {
         init(url: URL, tabID: UUID, view: WKWebView) { self.url = url; self.tabID = tabID; self.view = view }
     }
     private static var current: Entry?
+    /// The page being loaded ahead, if there is one (counted in Ufolio's memory use).
+    static var view: WKWebView? { current?.view }
     private static var pending: DispatchWorkItem?
     private static let delegate = Delegate()
 

@@ -537,6 +537,15 @@ final class PerformanceCenter: ObservableObject {
                 entries.append((tab, pid, model.selectedTab === tab))
             }
         }
+        // Pages that aren't tabs still count: the link preview open over a page, and the page
+        // being loaded ahead. They weren't counted, so Ufolio could go past its limit with them.
+        for model in BrowserModel.all.allObjects {
+            if let preview = model.preview, !preview.isAsleep {
+                add(Self.processID(of: preview.webView, "_webProcessIdentifier"))
+                add(Self.processID(of: preview.webView, "_gpuProcessIdentifier"))
+            }
+        }
+        if let ahead = Preloader.view { add(Self.processID(of: ahead, "_webProcessIdentifier")) }
         for entry in entries {
             let share = entry.pid > 0 ? footprint(entry.pid) / UInt64(max(1, sharing[entry.pid] ?? 1)) : 0
             usage.tabs.append(TabUsage(id: entry.tab.id, title: entry.tab.displayTitle, bytes: share,
