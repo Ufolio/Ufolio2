@@ -27,6 +27,9 @@ struct HushApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
+        // Shown at every launch: SwiftUI otherwise often didn't (the windows aren't restorable),
+        // and the window waited for the fallback below.
+        .defaultLaunchBehavior(.presented)
         .commands { HushCommands() }
 
         // Private Browsing windows (⇧⌘N): as many as you like, each forgetting everything when closed.
@@ -112,8 +115,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ["dockedSites", "dock.wide", "appsRail", "sync.kind.apps"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
         defer { LaunchTimer.mark("did finish launching done") }
         // If Hush last quit with its window closed, show it again. With a single-window
-        // scene this can only ever show the one window, never a second.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        // scene this can only ever show the one window, never a second, so it needn't wait
+        // for SwiftUI (it waited a full second, and every launch with it).
+        DispatchQueue.main.async {
             if !BrowserModel.hasVisibleWindow { WindowOpener.ensureWindow() }
         }
         Lookalike.refreshKnown()   // ready before the first page loads
@@ -393,6 +397,7 @@ enum QuitHelper {
 enum WindowOpener {
     /// Shows the browser window, bringing it back if it was closed. There is only ever one.
     static func ensureWindow() {
+        LaunchTimer.mark("ensure window")
         if BrowserModel.hasVisibleWindow {
             BrowserModel.frontmost?.window?.makeKeyAndOrderFront(nil)
             return
