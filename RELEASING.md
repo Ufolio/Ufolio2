@@ -24,6 +24,7 @@ Read through everything that changed, plus anything it touches, looking for:
 - Page scripts are throttled and skip background tabs.
 - Saves are batched (history, sessions, statistics).
 - Check memory with several tabs open and closed.
+- Run `./scripts/speed-guard.sh` (about 15 minutes). It compares page loads and Head Start against v0.61.0-beta.7, the known-fast build; don't release if it says SLOWER.
 
 ## 3. Test
 
