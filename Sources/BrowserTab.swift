@@ -246,6 +246,14 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         config.userContentController = WKUserContentController()
         config.applicationNameForUserAgent = "Version/26.1 Safari/605.1.15"   // current Safari: some sites turn older versions away
         config.preferences.isElementFullscreenEnabled = true
+        // Pages get the Mac's own fonts, not ones you installed, as in Safari: your installed
+        // fonts are a fingerprint, and handing each new page process access to them happened on
+        // the main thread (seconds, at times, when a new tab loaded: the window froze).
+        let noUserFonts = NSSelectorFromString("_setShouldAllowUserInstalledFonts:")
+        if let method = class_getInstanceMethod(type(of: config.preferences), noUserFonts) {
+            typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(method_getImplementation(method), to: Setter.self)(config.preferences, noUserFonts, false)
+        }
         config.preferences.isFraudulentWebsiteWarningEnabled = Prefs.bool(Prefs.fraudWarning)
         config.preferences.javaScriptCanOpenWindowsAutomatically = !Prefs.bool(Prefs.blockPopups)
         config.defaultWebpagePreferences.preferredContentMode = .desktop

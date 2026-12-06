@@ -952,6 +952,39 @@ enum BackgroundPlayTest {
     }
 }
 
+/// Testing only (UFOLIO_PRESSURE_TEST=<tabs>): opens that many tabs (all loaded), then for two
+/// minutes prints every few seconds how many are awake, asleep and holding kept pages, and the
+/// app's memory, so a low-memory warning (memory_pressure -S -l warn|critical) can be watched
+/// being handled; at the end it checks the tab in front still loads.
+enum PressureTest {
+    @MainActor static func startIfAsked(in model: BrowserModel) {
+        guard let n = ProcessInfo.processInfo.environment["UFOLIO_PRESSURE_TEST"].flatMap(Int.init) else { return }
+        let sites = ["https://en.wikipedia.org/wiki/Mars", "https://www.bbc.co.uk/news", "https://example.com/",
+                     "https://github.com/apple", "https://news.ycombinator.com/", "https://www.theverge.com/",
+                     "https://developer.apple.com/documentation", "https://en.wikipedia.org/wiki/Jupiter"].compactMap(URL.init(string:))
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            for i in 0..<n { model.newTab(url: sites[i % sites.count], select: true); try? await Task.sleep(nanoseconds: 700_000_000) }
+            for t in model.tabs { t.lastActive = Date().addingTimeInterval(-600) }   // as if left a while ago
+            model.selectedTab?.lastActive = Date()
+            let start = Date()
+            while Date().timeIntervalSince(start) < 120 {
+                let awake = model.tabs.filter { !$0.isAsleep && $0.hasPageView }.count
+                let asleep = model.tabs.filter(\.isAsleep).count
+                var info = task_vm_info_data_t(); var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+                _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+                FileHandle.standardError.write("pressure: t \(Int(Date().timeIntervalSince(start))) s tabs \(model.tabs.count) awake \(awake) asleep \(asleep) footprint \(info.phys_footprint / 1_048_576) MB\n".data(using: .utf8)!)
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+            }
+            guard let tab = model.selectedTab else { NSApp.terminate(nil); return }
+            tab.load(URL(string: "https://example.com/?after-pressure")!)
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            FileHandle.standardError.write("pressure: front tab after: \(tab.url?.absoluteString ?? "-") loading \(tab.isLoading) crashed \(tab.crashed)\n".data(using: .utf8)!)
+            NSApp.terminate(nil)
+        }
+    }
+}
+
 /// Testing only (UFOLIO_WINDOW_TEST=<rounds>): opens a Stealth window from the File menu, loads a
 /// page in it, closes it, again and again; then prints how many windows, tabs and page views are
 /// still alive (closed windows should leave nothing behind).
@@ -1159,6 +1192,7 @@ enum ShieldSnapshot { static func startIfAsked(in model: BrowserModel) {} }
 enum BackgroundPlayTest { static func startIfAsked(in model: BrowserModel) {} }
 enum SwitchTest { static func startIfAsked(in model: BrowserModel) {} }
 enum WindowTest { @MainActor static func startIfAsked() {} }
+enum PressureTest { @MainActor static func startIfAsked(in model: BrowserModel) {} }
 enum ChaosTest {
     static let on = false
     static let everyTab = NSHashTable<BrowserTab>.weakObjects()

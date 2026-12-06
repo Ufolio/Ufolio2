@@ -119,22 +119,57 @@ final class PerformanceCenter: ObservableObject {
 
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         source.setEventHandler { [weak self, weak source] in
-            // Pictures kept in memory can always be fetched again, and so can cached page processes.
-            Task { await FaviconCache.shared.purgeMemory(); await RemoteImages.shared.purgeMemory() }
-            Speed.releaseCachedProcesses()
-            Preloader.discard()
-            for model in BrowserModel.all.allObjects {
-                model.tabs.forEach { $0.dropParkedPages(); if $0 !== model.selectedTab { $0.releaseDecodedPictures() } }
-            }
-            MainActor.assumeIsolated {
-                CacheWarmer.stop()                   // no pages loaded ahead while memory is short
-                SettingsWindow.releaseNow()          // rebuilt next time you open Settings
-            }
-            guard Prefs.bool(Prefs.freeMemoryAutomatically), let event = source?.data else { return }
-            self?.sleepBackgroundTabs(idleFor: event.contains(.critical) ? 0 : 120)
+            self?.relieveMemory(critical: source?.data.contains(.critical) == true, from: "event")
         }
         source.resume()
         pressureSource = source
+        // macOS tells only a few apps, its own choice, when memory runs short, so the event above
+        // can't be counted on: the system's pressure level is also read every 10 seconds.
+        pressureTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            self?.checkSystemPressure()
+        }
+        pressureTimer?.tolerance = 3
+    }
+
+    private var pressureTimer: Timer?
+    private var lastRelief = Date.distantPast
+    private var lastPressureLevel: Int32 = 1
+
+    /// 1 normal, 2 warning, 4 critical: readable without special rights.
+    private static func systemPressureLevel() -> Int32 {
+        var level: Int32 = 1
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 ? level : 1
+    }
+
+    /// Acts when the level rises, and again every 2 minutes while it stays high.
+    private func checkSystemPressure() {
+        let level = Self.systemPressureLevel()
+        defer { lastPressureLevel = level }
+        guard level >= 2 else { return }
+        if level > lastPressureLevel || Date().timeIntervalSince(lastRelief) > 120 {
+            relieveMemory(critical: level >= 4, from: "level \(level)")
+        }
+    }
+
+    private func relieveMemory(critical: Bool, from trigger: String) {
+        lastRelief = Date()
+        // Pictures kept in memory can always be fetched again, and so can cached page processes.
+        Task { await FaviconCache.shared.purgeMemory(); await RemoteImages.shared.purgeMemory() }
+        Speed.releaseCachedProcesses()
+        Preloader.discard()
+        for model in BrowserModel.all.allObjects {
+            model.tabs.forEach { $0.dropParkedPages(); if $0 !== model.selectedTab { $0.releaseDecodedPictures() } }
+        }
+        MainActor.assumeIsolated {
+            CacheWarmer.stop()                   // no pages loaded ahead while memory is short
+            SettingsWindow.releaseNow()          // rebuilt next time you open Settings
+        }
+        #if UFOLIO_TESTS
+        FileHandle.standardError.write("pressure: \(trigger) \(critical ? "critical" : "warning"), auto-free \(Prefs.bool(Prefs.freeMemoryAutomatically))\n".data(using: .utf8)!)
+        #endif
+        guard Prefs.bool(Prefs.freeMemoryAutomatically) else { return }
+        sleepBackgroundTabs(idleFor: critical ? 0 : 120, keepRecent: 3)   // short on memory: only your last few stay awake
     }
 
     private func refresh() {
@@ -174,9 +209,9 @@ final class PerformanceCenter: ObservableObject {
     }
 
     /// Puts background tabs to sleep, skipping ones playing media or using the camera or microphone.
-    func sleepBackgroundTabs(idleFor seconds: TimeInterval) {
+    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = 10) {
         for model in BrowserModel.all.allObjects {
-            model.sleepBackgroundTabs(idleFor: seconds)
+            model.sleepBackgroundTabs(idleFor: seconds, keepRecent: keepRecent)
         }
     }
 
