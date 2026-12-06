@@ -139,24 +139,31 @@ final class PageTranslator: ObservableObject {
     /// Called by the translation session with permission to translate (after any language
     /// download the system asks you about).
     func run(_ session: TranslationSession) async {
-        guard let first = pendingTab, first.translation == .translating else { return }
+        // No strong local for the tab: one would hold it for the whole wait below.
+        guard let box = pendingTab.flatMap({ $0.translation == .translating ? TabBox($0) : nil }) else { return }
         pendingTab = nil
         // The first pass holds the tab; the watching that follows only remembers which tab it was
         // (a closed, translated tab used to be kept alive by it, page and all, for good).
-        guard let watch = await translatePage(first, session) else { return }
+        guard let watch = await translatePage(box, session) else { return }
         await keepTranslating(watch, session)
     }
 
     /// The whole page, in batches from the top. Returns what to keep watching, or nil.
-    private func translatePage(_ tab: BrowserTab, _ session: TranslationSession) async -> (id: UUID, model: WeakModel, page: URL?)? {
+    /// The tab being translated, held weakly: macOS may ask about downloading languages first, and
+    /// a tab closed while that question waited stayed in memory, page and all.
+    final class TabBox { weak var tab: BrowserTab?; init(_ tab: BrowserTab) { self.tab = tab } }
+
+    private func translatePage(_ box: TabBox, _ session: TranslationSession) async -> (id: UUID, model: WeakModel, page: URL?)? {
         do {
-            guard let texts = try await tab.webView.callAsyncJavaScript(Self.collectScript, arguments: ["limit": 4000],
-                                                                         in: nil, contentWorld: .defaultClient) as? [String],
+            guard let webView = box.tab?.webView else { return nil }
+            guard let texts = try await webView.callAsyncJavaScript(Self.collectScript, arguments: ["limit": 4000],
+                                                                     in: nil, contentWorld: .defaultClient) as? [String],
                   !texts.isEmpty else {
-                tab.setTranslation(.failed("There’s no text to translate on this page."), language: tab.pageLanguage)
+                box.tab?.setTranslation(.failed("There’s no text to translate on this page."), language: box.tab?.pageLanguage)
                 return nil
             }
             try await session.prepareTranslation()
+            guard let tab = box.tab else { return nil }   // closed while macOS asked about languages
             // In batches from the top of the page, so what you're looking at changes first.
             var start = 0
             while start < texts.count {
@@ -170,7 +177,7 @@ final class PageTranslator: ObservableObject {
         } catch is CancellationError {
             return nil   // another page's translation took over the session
         } catch {
-            tab.setTranslation(.failed("Ufolio couldn’t translate this page."), language: tab.pageLanguage)
+            box.tab?.setTranslation(.failed("Ufolio couldn’t translate this page."), language: box.tab?.pageLanguage)
             return nil
         }
     }
@@ -306,11 +313,13 @@ struct TranslateButton: View {
             Menu {
                 switch tab.translation {
                 case .translated:
-                    Button("Show Original (\(from))") { PageTranslator.shared.showOriginal(tab) }
+                    // Weakly: macOS keeps the last menu built after the button goes, and it held a
+                    // closed tab (page and all) until the menu was next rebuilt.
+                    Button("Show Original (\(from))") { [weak tab] in if let tab { PageTranslator.shared.showOriginal(tab) } }
                 case .translating:
                     Text("Translating from \(from)…")
                 default:
-                    Button("Translate to \(to)") { PageTranslator.shared.translate(tab) }
+                    Button("Translate to \(to)") { [weak tab] in if let tab { PageTranslator.shared.translate(tab) } }
                 }
                 if case .failed(let message) = tab.translation {
                     Divider()
@@ -343,7 +352,8 @@ struct TranslateButton: View {
                 }
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle())
-            } primaryAction: {
+            } primaryAction: { [weak tab] in
+                guard let tab else { return }
                 switch tab.translation {
                 case .translated: PageTranslator.shared.showOriginal(tab)
                 case .translating: break
