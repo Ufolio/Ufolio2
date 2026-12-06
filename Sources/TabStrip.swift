@@ -401,6 +401,7 @@ private struct NewTabButton: View {
                     .fill(Color.primary.opacity(hovering ? 0.08 : 0)))
                 .contentShape(Rectangle())
         }
+        .accessibilityLabel("New Tab")
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help("New Tab (⌘T)")

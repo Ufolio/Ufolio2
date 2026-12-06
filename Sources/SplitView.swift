@@ -131,6 +131,7 @@ private struct PaneButton: View {
                 .background(Circle().fill(active ? Color.accentColor.opacity(0.15) : Color.primary.opacity(hovering ? 0.1 : 0)))
                 .contentShape(Circle())
         }
+        .accessibilityLabel(help)
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityLabel(help)

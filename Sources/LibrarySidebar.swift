@@ -298,6 +298,7 @@ private struct BookmarksList: View {
                     .frame(width: 26, height: 24)
                     .background(Capsule().fill(Color.primary.opacity(0.07)))
             }
+            .accessibilityLabel("More Bookmark Actions")
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("New folder, import and export")
         }

@@ -59,6 +59,8 @@ struct AddressBar: View {
                 .frame(width: 14)
                 .help(leadingSymbol == "lock.open" ? "Parts of this page aren’t sent securely"
                       : leadingSymbol == "lock.fill" ? "Secure connection" : "")
+                .accessibilityLabel(leadingSymbol == "lock.open" ? "Not fully secure" : leadingSymbol == "lock.fill" ? "Secure connection" : "")
+                .accessibilityHidden(!leadingSymbol.hasPrefix("lock"))
 
             AddressTextField(
                 register: { [weak model] field in model?.addressField = field },
@@ -108,6 +110,7 @@ struct AddressBar: View {
                 }
                 .buttonStyle(.plain)
                 .help(isBookmarked ? "Remove Bookmark (⌘D)" : "Bookmark This Page (⌘D)")
+                .accessibilityLabel(isBookmarked ? "Remove Bookmark" : "Bookmark This Page")
                 .opacity(hovering || isBookmarked ? 1 : 0)
                 // Force Field for this site: what it stopped, and its switch (click for the panel).
                 if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
