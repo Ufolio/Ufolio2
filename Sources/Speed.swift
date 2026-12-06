@@ -923,7 +923,7 @@ enum SwitchTest {
 }
 
 /// Testing only (UFOLIO_CHAOS=<seconds>): random rapid actions (open, close, switch, sleep,
-/// wake, previews, Split View, Back/Forward, reload, pointing at tabs) to shake out crashes,
+/// wake, previews, Split View, Back/Forward, reload, pointing at tabs, pinning) to shake out crashes,
 /// hangs and leaks. Prints what it did, the window's longest stalls and what's left alive.
 enum ChaosTest {
     static let on = ProcessInfo.processInfo.environment["UFOLIO_CHAOS"] != nil
@@ -945,7 +945,7 @@ enum ChaosTest {
             while Date() < end {
                 let tabs = model.tabs
                 let any = tabs.randomElement(using: &rng)
-                var action = Int.random(in: 0..<14, using: &rng)
+                var action = Int.random(in: 0..<15, using: &rng)
                 // UFOLIO_CHAOS_SKIP=preview,split,sleep,point: leave those actions out (to narrow a problem down).
                 let skip = ProcessInfo.processInfo.environment["UFOLIO_CHAOS_SKIP"] ?? ""
                 if (skip.contains("preview") && (action == 7 || action == 8)) || (skip.contains("split") && action == 9)
@@ -962,6 +962,7 @@ enum ChaosTest {
                 case 10: model.selectedTab?.goBack(); counts["back", default: 0] += 1
                 case 11: model.selectedTab?.goForward(); counts["forward", default: 0] += 1
                 case 12: model.selectedTab?.reload(); counts["reload", default: 0] += 1
+                case 14: if let t = any { model.togglePin(t) }; counts["pin", default: 0] += 1
                 default: model.selectedTab?.load(sites.randomElement(using: &rng)!); counts["navigate", default: 0] += 1
                 }
                 try? await Task.sleep(nanoseconds: UInt64.random(in: 20_000_000...350_000_000, using: &rng))

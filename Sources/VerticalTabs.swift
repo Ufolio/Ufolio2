@@ -152,7 +152,8 @@ private struct SideTabList: View {
             // stack stays quick with lots of tabs.
             VStack(spacing: 2) {
                 if !pinned.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 44 : 50), spacing: 6)], spacing: 6) {
+                    // Not a lazy grid, for the same reason as the list below: it kept closed tabs.
+                    TileGrid(minimum: compact ? 44 : 50, spacing: 6) {
                         ForEach(pinned) { tab in
                             PinnedTile(model: model, tab: tab, selected: tab.id == model.selectedTab?.id)
                         }
@@ -302,6 +303,47 @@ private struct SideTabRow: View {
             }
         }
         .frame(width: 16, height: 16)
+    }
+}
+
+/// Tiles in as many equal columns as fit (each at least `minimum` wide), row after row: what an
+/// adaptive LazyVGrid does, without the lazy grid holding on to tiles that are gone.
+private struct TileGrid: Layout {
+    let minimum: CGFloat
+    let spacing: CGFloat
+
+    private func columns(_ width: CGFloat) -> Int { max(1, Int((width + spacing) / (minimum + spacing))) }
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> (tile: CGFloat, heights: [CGFloat]) {
+        let count = columns(width)
+        let tile = max(0, (width - spacing * CGFloat(count - 1)) / CGFloat(count))
+        var heights: [CGFloat] = []
+        for start in stride(from: 0, to: subviews.count, by: count) {
+            let row = subviews[start..<min(start + count, subviews.count)]
+            heights.append(row.map { $0.sizeThatFits(ProposedViewSize(width: tile, height: nil)).height }.max() ?? 0)
+        }
+        return (tile, heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? (minimum * 4 + spacing * 3)
+        let heights = rows(subviews, width: width).heights
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let count = columns(bounds.width)
+        let (tile, heights) = rows(subviews, width: bounds.width)
+        var y = bounds.minY
+        for (row, height) in heights.enumerated() {
+            for column in 0..<count {
+                let index = row * count + column
+                guard index < subviews.count else { break }
+                let x = bounds.minX + CGFloat(column) * (tile + spacing)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: tile, height: height))
+            }
+            y += height + spacing
+        }
     }
 }
 
