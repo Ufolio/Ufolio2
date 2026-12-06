@@ -34,6 +34,8 @@ struct WindowTabBar: View {
     /// The Orbit switcher and "+" in the row itself. The Liquid Glass toolbar has its own (beside the
     /// sidebar button, and in the tools), so its tab row leaves them out.
     var showsSpaceAndNewTab = true
+    /// Where the address bar's middle is (in the window), to centre the tabs under it.
+    var centreX: CGFloat?
     @State private var hoveredID: UUID?
     static let pinnedWidth: CGFloat = 46
     private var spaceWidth: CGFloat { model.isPrivate || !showsSpaceAndNewTab ? 0 : 34 }
@@ -46,6 +48,8 @@ struct WindowTabBar: View {
     /// the next tab's close button is right under it (as in Safari), and settle once it leaves.
     @State private var pointerInRow = false
     @State private var heldSizes: (selected: CGFloat, other: CGFloat)?
+    /// The tabs' own width (with the Orbit and "+" buttons), to centre them.
+    @State private var rowWidth: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -60,8 +64,12 @@ struct WindowTabBar: View {
             let tabs = layout.shown
             let sizes = layout.hidden.isEmpty ? (heldSizes ?? layout.sizes) : layout.sizes
             let width = sizes.other
-            HStack(alignment: .center, spacing: 2) {
-                Color.clear.frame(width: leadingInset, height: 1)
+            HStack(alignment: .center, spacing: 0) {
+                // Centred under the address bar (or in the window), never under the window
+                // buttons or past the edge: with many tabs the row fills from the left as before.
+                let centre = centreX.map { $0 - geo.frame(in: .named("window")).minX } ?? geo.size.width / 2
+                Color.clear.frame(width: max(leadingInset + 2, min(centre - rowWidth / 2, geo.size.width - rowWidth)), height: 1)
+                HStack(alignment: .center, spacing: 2) {
                 if !model.isPrivate && showsSpaceAndNewTab {
                     SpaceButton(model: model)
                         .padding(.trailing, 4)
@@ -91,6 +99,8 @@ struct WindowTabBar: View {
                     NewTabButton { model.newTab(focus: true) }
                         .padding(.leading, 6)
                 }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
                 Spacer(minLength: 0)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)

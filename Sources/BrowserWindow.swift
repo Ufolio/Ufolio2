@@ -278,7 +278,8 @@ struct BrowserWindow: View {
             toolbarRow
             VStack(spacing: 0) {
                     if model.visibleTabs.count > 1 {
-                        WindowTabBar(model: model, toolbarColor: tint?.toolbar ?? Chrome.toolbar, leadingInset: 10, showsSpaceAndNewTab: false)
+                        WindowTabBar(model: model, toolbarColor: tint?.toolbar ?? Chrome.toolbar, leadingInset: 10, showsSpaceAndNewTab: false,
+                                      centreX: addressFrame.width > 0 ? addressFrame.midX : nil)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     if showBookmarkBar {
