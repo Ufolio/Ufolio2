@@ -139,7 +139,7 @@ enum FluidTest {
             if only == nil || only == "switch" { await measure("switch tab", times: times, { model.selectAdjacentTab(1) }) }
             // Popovers (More, Sync, Burner Email): pressed like a click, timed until the popover
             // is on screen, with late frames counted while it glides in.
-            for (key, label) in [("more", "More"), ("sync", "Ufolio Sync"), ("burner", "Burner Email"), ("shield", "Force Field")] where only == key || only == nil || only == "popovers" {
+            for (key, label) in [("more", "More"), ("sync", "Ufolio Sync"), ("burner", "Cloak"), ("shield", "Force Field")] where only == key || only == nil || only == "popovers" {
                 var opens: [Int] = [], lates = 0, worst = 0.0, found = true
                 for _ in 0..<times {
                     _ = label

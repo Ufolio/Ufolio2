@@ -86,7 +86,7 @@ final class BurnerMail: ObservableObject {
         do {
             let domains: DomainList = try await request("domains")
             guard let domain = domains.members.first(where: { $0.isActive && !$0.isPrivate })?.domain else {
-                throw BurnerError("The burner email service has no addresses to give out right now.")
+                throw BurnerError("The Cloak email service has no addresses to give out right now.")
             }
             // mail.tm turns some names down (taken, or on its own block list): try a few.
             let password = Self.randomPassword()
@@ -111,7 +111,7 @@ final class BurnerMail: ObservableObject {
             watchUntil = Date().addingTimeInterval(30 * 60)
             startPolling()
         } catch {
-            phase = .failed((error as? BurnerError)?.message ?? "Couldn't reach the burner email service. Check your connection and try again.")
+            phase = .failed((error as? BurnerError)?.message ?? "Couldn't reach the Cloak email service. Check your connection and try again.")
         }
     }
 
@@ -253,9 +253,9 @@ final class BurnerMail: ObservableObject {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 { throw BurnerError("401") }
         if status == 404 { throw BurnerError("gone", gone: true) }
-        if status == 422 || status == 400 { throw BurnerError("The burner email service turned that request down.", refused: true) }
-        if status == 429 { throw BurnerError("The burner email service is busy. Try again in a few seconds.") }
-        guard (200..<300).contains(status) else { throw BurnerError("The burner email service didn't answer properly (\(status)).") }
+        if status == 422 || status == 400 { throw BurnerError("The Cloak email service turned that request down.", refused: true) }
+        if status == 429 { throw BurnerError("The Cloak email service is busy. Try again in a few seconds.") }
+        guard (200..<300).contains(status) else { throw BurnerError("The Cloak email service didn't answer properly (\(status)).") }
         return data
     }
 
@@ -396,7 +396,7 @@ extension BurnerMail {
 #endif
 
 private enum Keychain {
-    private static let service = "Ufolio Burner Email"
+    private static let service = "Ufolio Cloak"
 
     static func save(_ password: String, for account: String) {
         delete(for: account)

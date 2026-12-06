@@ -19,9 +19,9 @@ struct BurnerMailButton: View {
                 .onHover { hovering = $0 }
         }
         .buttonStyle(.plain)
-        .help(mail.account == nil ? "Burner Email: a throwaway address for sign-ups"
-              : mail.unread > 0 ? "Burner Email: \(mail.unread) new" : "Burner Email: \(mail.account!.address)")
-        .accessibilityLabel(mail.unread > 0 ? "Burner Email, \(mail.unread) new" : "Burner Email")
+        .help(mail.account == nil ? "Cloak: a throwaway address for sign-ups"
+              : mail.unread > 0 ? "Cloak: \(mail.unread) new" : "Cloak: \(mail.account!.address)")
+        .accessibilityLabel(mail.unread > 0 ? "Cloak, \(mail.unread) new" : "Cloak")
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             BurnerMailPanel(model: model)
         }
@@ -90,7 +90,7 @@ struct BurnerMailPanel: View {
             .frame(width: 36, height: 36)
             .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Burner Email").font(.system(size: 15, weight: .semibold))
+                Text("Cloak").font(.system(size: 15, weight: .semibold))
                 Text("A throwaway address for sign-ups. Free.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
@@ -102,7 +102,7 @@ struct BurnerMailPanel: View {
 
     private var start: some View {
         VStack(spacing: 14) {
-            Text("Keep your real inbox private. Use a burner address to sign up, collect the confirmation email here, then burn it.")
+            Text("Keep your real inbox private. Use a Cloak address to sign up, collect the confirmation email here, then burn it.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -113,7 +113,7 @@ struct BurnerMailPanel: View {
                 HStack(spacing: 7) {
                     if mail.phase == .working { ProgressView().controlSize(.small) }
                     else { Image(systemName: "sparkles") }
-                    Text(mail.phase == .working ? "Creating…" : "Create Burner Address")
+                    Text(mail.phase == .working ? "Creating…" : "Create Cloak Address")
                 }
                 .font(.system(size: 13, weight: .semibold))
                 .frame(maxWidth: .infinity)
