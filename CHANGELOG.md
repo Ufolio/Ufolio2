@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.61.0-beta.5
+
+- Bug fixes and performance improvements
+- Cloak: Burner Email has a new name
+- Tabs: centred under the address bar
+
 ## 0.61.0-beta.4
 
 - Bug fixes and performance improvements
