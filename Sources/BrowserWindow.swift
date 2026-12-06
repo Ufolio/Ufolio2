@@ -853,18 +853,29 @@ enum ToolbarIcon {
     static let color = Color.primary.opacity(0.72)
     static let activeColor = Color.primary.opacity(0.92)
     static let disabledColor = Color.primary.opacity(0.25)
-    /// Every toolbar button is this circle: the full height of its glass (`Chrome.controlHeight`),
-    /// so the hover highlight fills it edge to edge (a smaller one left a ring of gap round it).
+    /// Every toolbar button's slot: the full height of its glass (`Chrome.controlHeight`).
     static let button = CGSize(width: Chrome.controlHeight, height: Chrome.controlHeight)
-    static let hover = 0.08, pressed = 0.13
+    static let hoverGlow = 0.75, pressedGlow = 1.0
+    #if UFOLIO_TESTS
+    /// UFOLIO_GLOW_TEST: every toolbar button lit, as if hovered (to look at it).
+    static let lightAll = ProcessInfo.processInfo.environment["UFOLIO_GLOW_TEST"] != nil
+    #else
+    static let lightAll = false
+    #endif
 }
 
 extension View {
-    /// A toolbar button's shape: the standard circle, lit softly on hover and more when pressed
-    /// (or while its panel is open). The whole circle is clickable.
+    /// A toolbar button: the standard size, its icon glowing softly on hover and more when
+    /// pressed (or while its panel is open). No shape behind it: a lit circle filling the bar
+    /// looked as if it ran into the buttons beside it. The whole circle is still clickable.
     func toolbarButtonShape(hovering: Bool, pressed: Bool = false, enabled: Bool = true) -> some View {
-        frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
-            .background(Circle().fill(Color.primary.opacity(!enabled ? 0 : pressed ? ToolbarIcon.pressed : hovering ? ToolbarIcon.hover : 0)))
+        let hovering = hovering || ToolbarIcon.lightAll
+        let glow = !enabled ? 0 : pressed ? ToolbarIcon.pressedGlow : hovering ? ToolbarIcon.hoverGlow : 0
+        return frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
+            .shadow(color: Color.accentColor.opacity(glow), radius: 5)
+            .shadow(color: Color.accentColor.opacity(glow * 0.6), radius: 10)
+            .scaleEffect(enabled && (hovering || pressed) ? 1.08 : 1)
+            .animation(.easeOut(duration: 0.15), value: glow)
             .contentShape(Circle())
     }
 }

@@ -7,7 +7,7 @@ struct GlassCluster<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        // Buttons edge to edge, each the glass's full height: flush in it, hover highlight and all.
+        // Buttons edge to edge, each the glass's full height.
         HStack(spacing: 0) { content }
             .frame(height: Chrome.controlHeight)
             .ufolioGlass(in: Capsule(), edge: 0.12)
