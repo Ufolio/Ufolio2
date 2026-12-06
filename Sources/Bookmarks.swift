@@ -380,12 +380,22 @@ struct BookmarkBar: View {
     /// The bookmarks of this window's current Orbit's profile.
     @ObservedObject private var store: BookmarkStore
 
-    init(model: BrowserModel) {
+    init(model: BrowserModel, centreX: CGFloat? = nil) {
         self.model = model
+        self.centreX = centreX
         _store = ObservedObject(wrappedValue: model.bookmarks)
     }
 
+    /// Where the address bar's middle is (in the window): the bookmarks centre under it (with
+    /// tabs down the side, where there's none given, they start at the left).
+    let centreX: CGFloat?
+    @State private var rowWidth: CGFloat = 0
+
     var body: some View {
+        GeometryReader { geo in
+        // Centred under the address bar; when they don't all fit, they start at the left and
+        // scroll, as before.
+        let lead = centreX.map { max(0, min($0 - geo.frame(in: .named("window")).minX - rowWidth / 2, geo.size.width - rowWidth)) } ?? 0
         ScrollView(.horizontal, showsIndicators: false) {
             // Lazy: only the chips in view are built (and fetch their icons), however many you have.
             LazyHStack(spacing: 2) {
@@ -403,6 +413,9 @@ struct BookmarkBar: View {
                 }
             }
             .padding(.horizontal, 10)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+            .padding(.leading, lead)
+        }
         }
         .frame(height: 28)
     }
