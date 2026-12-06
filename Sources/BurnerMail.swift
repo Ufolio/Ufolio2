@@ -68,7 +68,7 @@ final class BurnerMail: ObservableObject {
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: Self.accountKey),
-           let saved = try? JSONDecoder().decode(Account.self, from: data), Keychain.password(for: saved.address) != nil {
+           let saved = try? JSONDecoder().decode(Account.self, from: data), Keychain.has(saved.address) {
             account = saved
             phase = .ready
             watchUntil = Date().addingTimeInterval(30 * 60)
@@ -222,7 +222,10 @@ final class BurnerMail: ObservableObject {
     }
 
     private func signIn() async throws {
-        guard let account, let password = Keychain.password(for: account.address) else { throw BurnerError("No address", gone: true) }
+        // Read away from the main thread: if macOS asks whether Ufolio may use the Keychain (after
+        // an update, say), the window kept working while it waits.
+        let address = account?.address
+        guard let account, let address, let password = await Task.detached(operation: { Keychain.password(for: address) }).value else { throw BurnerError("No address", gone: true) }
         do {
             let reply: TokenReply = try await request("token", method: "POST", body: ["address": account.address, "password": password])
             token = reply.token
@@ -404,6 +407,16 @@ private enum Keychain {
                                    kSecAttrAccount as String: account, kSecValueData as String: Data(password.utf8),
                                    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
         SecItemAdd(item as CFDictionary, nil)
+    }
+
+    /// Only whether it's there (the password itself isn't read, so this never waits on a Keychain
+    /// prompt): checked when Ufolio starts, as the Cloak button is first drawn.
+    static func has(_ account: String) -> Bool {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account, kSecReturnAttributes as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: AnyObject?
+        return SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess
     }
 
     static func password(for account: String) -> String? {

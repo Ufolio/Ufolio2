@@ -505,7 +505,8 @@ enum LagMonitor {
         let w = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         w.schedule(deadline: .now() + .milliseconds(200), repeating: .milliseconds(200))
         w.setEventHandler {
-            let stuck = Double(DispatchTime.now().uptimeNanoseconds - lastTick.withLock { $0 }) / 1_000_000
+            let last = lastTick.withLock { $0 }   // read first: the main thread may tick in between
+            let stuck = Double(Int64(DispatchTime.now().uptimeNanoseconds) - Int64(last)) / 1_000_000
             guard stuck > 1000, !sampling, count < 5 else { return }
             sampling = true; count += 1
             let task = Process()
