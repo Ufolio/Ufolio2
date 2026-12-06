@@ -332,13 +332,13 @@ final class BrowserModel: NSObject, ObservableObject {
 
     /// Sleeps background tabs idle for at least `seconds`, unless they're playing media
     /// or using the camera or microphone.
-    func sleepBackgroundTabs(idleFor seconds: TimeInterval, only: Set<UUID>? = nil) {
+    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = 6, only: Set<UUID>? = nil) {
         // The other side of Split View is on screen too: never put it to sleep.
         let visible = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
         let selected = selectedTab, now = Date()   // looked up once, not once per tab
         // Your recently used tabs stay awake (except when memory is critically low, idle 0):
         // flicking between a few tabs kept waking ones that had just been put to sleep.
-        let recent = seconds > 0 ? recentTabIDs : []
+        let recent = seconds > 0 ? recentTabIDs(keepRecent) : []
         for tab in tabs where tab !== selected && !(visible?.contains(tab.id) ?? false) && !tab.isAsleep && !tab.isLoading
             && !recent.contains(tab.id)
             && (only?.contains(tab.id) ?? true)
@@ -408,8 +408,10 @@ final class BrowserModel: NSObject, ObservableObject {
 
     /// The tabs you used most recently (the one in front and the five before it): never put to
     /// sleep or light sleep, by the timer or by Memory Saver, so switching between them is instant.
-    var recentTabIDs: Set<UUID> {
-        Set(tabs.sorted { $0.lastActive > $1.lastActive }.prefix(6).map(\.id)).union(selectedTab.map { [$0.id] } ?? [])
+    var recentTabIDs: Set<UUID> { recentTabIDs(6) }
+
+    func recentTabIDs(_ count: Int) -> Set<UUID> {
+        Set(tabs.sorted { $0.lastActive > $1.lastActive }.prefix(count).map(\.id)).union(selectedTab.map { [$0.id] } ?? [])
     }
 
 
@@ -568,7 +570,7 @@ final class BrowserModel: NSObject, ObservableObject {
         }
         if !isPrivate, !Self.didRestoreSession { SpeedBenchmark.startIfAsked(in: self); LeakTest.startIfAsked(in: self); AutofillTest.startIfAsked(in: self); ShieldSnapshot.startIfAsked(in: self); BackgroundPlayTest.startIfAsked(in: self); EvalTest.startIfAsked(in: self) }
         if !isPrivate { EvalTest.startIfAsked(in: self); SwitchTest.startIfAsked(in: self); SpeedBenchmark.prefetchTestIfAsked(in: self)
-        SpeedBenchmark.warmupTestIfAsked(in: self); ChaosTest.startIfAsked(in: self); MainActor.assumeIsolated { WindowTest.startIfAsked(); FluidTest.startIfAsked(); FluidTest.browserIfAsked(in: self) } }   // (testing only; also after restoring tabs)
+        SpeedBenchmark.warmupTestIfAsked(in: self); ChaosTest.startIfAsked(in: self); MainActor.assumeIsolated { WindowTest.startIfAsked(); PressureTest.startIfAsked(in: self); FluidTest.startIfAsked(); FluidTest.browserIfAsked(in: self) } }   // (testing only; also after restoring tabs)
         if !isPrivate { Self.didRestoreSession = true }
         if visibleTabs.allSatisfy(\.isPinned) {
             // A new window opens the homepage if Settings › General says so.
