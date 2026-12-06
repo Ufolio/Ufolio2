@@ -7,10 +7,8 @@ struct GlassCluster<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        // Buttons edge to edge, with the same 2-point margin at the ends as above and below
-        // (Chrome.controlHeight 34 round ToolbarIcon.button's 30), so they sit flush in the glass.
+        // Buttons edge to edge, each the glass's full height: flush in it, hover highlight and all.
         HStack(spacing: 0) { content }
-            .padding(.horizontal, (Chrome.controlHeight - ToolbarIcon.button.height) / 2)
             .frame(height: Chrome.controlHeight)
             .ufolioGlass(in: Capsule(), edge: 0.12)
     }
