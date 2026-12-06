@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.61.0-beta.6
+
+- Bug fixes and performance improvements
+- History: a new History center, filtered by date and site
+- Bookmarks: centred under the address bar
+
 ## 0.61.0-beta.5
 
 - Bug fixes and performance improvements
