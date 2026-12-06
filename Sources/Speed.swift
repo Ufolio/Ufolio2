@@ -1056,7 +1056,7 @@ enum SwitchTest {
 /// wake, previews, Split View, Back/Forward, reload, pointing at tabs, pinning) to shake out crashes,
 /// hangs and leaks. Prints what it did, the window's longest stalls and what's left alive.
 enum ChaosTest {
-    static let on = ProcessInfo.processInfo.environment["UFOLIO_CHAOS"] != nil
+    static let on = ProcessInfo.processInfo.environment["UFOLIO_CHAOS"] != nil || ProcessInfo.processInfo.environment["UFOLIO_FEATURE_TEST"] != nil
     /// Every tab made during the test (weakly), to describe any that outlive being closed.
     static let everyTab = NSHashTable<BrowserTab>.weakObjects()
     static let previewTabs = NSHashTable<BrowserTab>.weakObjects()

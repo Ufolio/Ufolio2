@@ -78,6 +78,18 @@ enum FeatureTest {
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             let t = model.selectedTab
             log("front tab after: \(t?.webView.url?.absoluteString ?? "-") loading \(t?.isLoading ?? true) title \(t?.title ?? "-")")
+            // Closed tabs still alive: used the window a little first, so SwiftUI lets go of old views.
+            let extra = model.newTab(select: true)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            model.close(extra, remember: false)
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            for t in ChaosTest.everyTab.allObjects where !BrowserModel.all.allObjects.contains(where: { $0.tabs.contains { $0 === t } }) {
+                log("survivor \(t.url?.absoluteString ?? "-") asleep \(t.isAsleep) pageView \(t.hasPageView) model \(t.model != nil) wasPreview \(ChaosTest.previewTabs.contains(t)) at \(Unmanaged.passUnretained(t).toOpaque())")
+            }
+            log("live \(ChaosTest.everyTab.allObjects.count) in windows \(BrowserModel.all.allObjects.reduce(0) { $0 + $1.tabs.count })")
+            if let hold = ProcessInfo.processInfo.environment["UFOLIO_CHAOS_HOLD"].flatMap(Double.init) {
+                try? await Task.sleep(nanoseconds: UInt64(hold * 1_000_000_000))
+            }
             log("done")
         }
     }
