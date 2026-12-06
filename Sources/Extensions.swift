@@ -474,6 +474,9 @@ final class ExtensionManager: NSObject, ObservableObject, WKWebExtensionControll
         #if SNAPSHOT
         if ProcessInfo.processInfo.environment["SNAP_MODE"] != nil { return true } // automated tests only
         #endif
+        #if UFOLIO_TESTS
+        if ProcessInfo.processInfo.environment["UFOLIO_EXTENSION_TEST"] != nil { return true } // testing only
+        #endif
         var lines: [String] = []
         let patterns = ext.allRequestedMatchPatterns.map { $0.string }
         if patterns.contains(where: { $0 == "<all_urls>" || $0.hasPrefix("*://*/") || $0.hasPrefix("http://*/") || $0.hasPrefix("https://*/") }) {

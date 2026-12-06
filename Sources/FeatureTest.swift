@@ -185,7 +185,60 @@ enum RecoveryTest {
         }
     }
 }
+
+/// UFOLIO_EXTENSION_TEST=<folder> (testing only): one pass with an extension: added, works on a
+/// page, switched off and on, tabs opened and closed, removed; then whether closed tabs went.
+enum ExtensionTest {
+    @MainActor static func startIfAsked(in model: BrowserModel) {
+        guard let folder = ProcessInfo.processInfo.environment["UFOLIO_EXTENSION_TEST"] else { return }
+        func log(_ s: String) { FileHandle.standardError.write("extension: \(s)\n".data(using: .utf8)!) }
+        func sleep(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        func marked(_ tab: BrowserTab?) async -> String {
+            (try? await tab?.webView.evaluateJavaScript("document.documentElement.getAttribute('data-ufolio-test-ext') || 'no'") as? String) ?? "-"
+        }
+        Task { @MainActor in
+            await sleep(4)
+            let store = ExtensionStore.shared
+            let before = store.installed.count
+            await store.install(fromFolder: URL(fileURLWithPath: folder))
+            await sleep(3)
+            guard let ext = store.installed.first(where: { $0.name == "Ufolio Test Marker" }) else {
+                log("not added: \(store.status ?? "-") (had \(before))"); log("done"); return
+            }
+            log("added \(ext.name) enabled \(ext.enabled)")
+            let tab = model.newTab(url: URL(string: "https://example.com/?ext1")!, select: true)
+            await sleep(5)
+            log("on: page marked \(await marked(tab))")
+            store.setEnabled(ext, false)
+            await sleep(2)
+            tab.load(URL(string: "https://example.com/?ext2")!)
+            await sleep(5)
+            log("off: page marked \(await marked(tab))")
+            if let now = store.installed.first(where: { $0.id == ext.id }) { store.setEnabled(now, true) }
+            await sleep(2)
+            tab.load(URL(string: "https://example.com/?ext3")!)
+            await sleep(5)
+            log("on again: page marked \(await marked(tab))")
+            for i in 0..<5 {
+                let t = model.newTab(url: URL(string: "https://example.com/?t\(i)")!, select: i % 2 == 0)
+                await sleep(1.5)
+                model.close(t, remember: false)
+            }
+            if let now = store.installed.first(where: { $0.id == ext.id }) { store.remove(now) }
+            await sleep(2)
+            log("removed: still listed \(store.installed.contains { $0.id == ext.id })")
+            tab.load(URL(string: "https://example.com/?ext4")!)
+            await sleep(5)
+            log("after removing: page marked \(await marked(tab))")
+            await sleep(8)
+            let live = ChaosTest.everyTab.allObjects.filter { t in !BrowserModel.all.allObjects.contains { $0.tabs.contains { $0 === t } } }
+            log("closed tabs still in memory \(live.count)")
+            log("done")
+        }
+    }
+}
 #else
 enum FeatureTest { @MainActor static func startIfAsked(in model: BrowserModel) {} }
 enum RecoveryTest { @MainActor static func startIfAsked(in model: BrowserModel) {} }
+enum ExtensionTest { @MainActor static func startIfAsked(in model: BrowserModel) {} }
 #endif
