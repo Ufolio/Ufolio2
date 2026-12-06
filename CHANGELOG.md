@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.61.0-beta.7
+
+- Bug fixes and performance improvements
+- History: remove a whole site or everything shown
+
 ## 0.61.0-beta.6
 
 - Bug fixes and performance improvements
