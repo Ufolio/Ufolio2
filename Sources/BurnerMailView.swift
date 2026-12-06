@@ -45,6 +45,7 @@ struct BurnerMailPanel: View {
         _expanded = State(initialValue: startExpanded)
     }
     @State private var fillFailed = false
+    @State private var wantedName = ""
     @State private var confirmBurn = false
 
     var body: some View {
@@ -107,8 +108,13 @@ struct BurnerMailPanel: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            TextField("Name (optional)", text: $wantedName)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { Task { await mail.create(name: wantedName) } }
+                .help("Start the address with a name you choose, like shopping or newsletters")
+                .accessibilityLabel("Address name, optional")
             Button {
-                Task { await mail.create() }
+                Task { await mail.create(name: wantedName) }
             } label: {
                 HStack(spacing: 7) {
                     if mail.phase == .working { ProgressView().controlSize(.small) }
@@ -151,16 +157,16 @@ struct BurnerMailPanel: View {
             HStack(spacing: 6) {
                 pill(fillFailed ? "No email field" : "Fill on Page", symbol: fillFailed ? "exclamationmark.circle" : "text.cursor") {
                     Task {
+                        copy(account.address)   // also ready to paste elsewhere
                         let filled = await mail.fill(in: model.selectedTab)
                         if !filled {
-                            copy(account.address)
                             fillFailed = true
                             try? await Task.sleep(nanoseconds: 1_800_000_000)
                             fillFailed = false
                         }
                     }
                 }
-                .help("Put the address in the email field on this page")
+                .help("Put the address in the email field on this page (and copy it)")
                 pill("New Address", symbol: "arrow.clockwise") { Task { await mail.create() } }
                     .help("Burn this address and make a new one")
                     .disabled(mail.phase == .working)

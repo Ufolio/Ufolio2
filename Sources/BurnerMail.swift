@@ -81,7 +81,8 @@ final class BurnerMail: ObservableObject {
     // MARK: - What the panel asks for
 
     /// A new address (burning the current one first, if there is one).
-    func create() async {
+    /// `name`: a name you chose for the address (a few numbers are added so it isn't taken).
+    func create(name: String = "") async {
         guard phase != .working else { return }
         phase = .working
         if account != nil { await deleteRemote() }
@@ -95,7 +96,8 @@ final class BurnerMail: ObservableObject {
             var made: AccountReply?
             for attempt in 0..<4 {
                 do {
-                    made = try await request("accounts", method: "POST", body: ["address": Self.randomName() + "@" + domain, "password": password])
+                    let local = Self.cleanName(name).map { $0 + String(Int.random(in: 100...999)) } ?? Self.randomName()
+                    made = try await request("accounts", method: "POST", body: ["address": local + "@" + domain, "password": password])
                     break
                 } catch let error as BurnerError where error.refused && attempt < 3 {
                     continue
@@ -305,6 +307,13 @@ final class BurnerMail: ObservableObject {
         let second = ["aurora", "orbit", "saucer", "nebula", "meteor", "quasar", "pulsar", "rocket", "galaxy", "beam", "star", "moon"]
         let letter = "abcdefghjkmnpqrstuvwxyz".randomElement()!
         return "\(first.randomElement()!)\(second.randomElement()!)\(Int.random(in: 100...9999))\(letter)"
+    }
+
+    /// A name you typed, as an address can take it: lower-case letters and numbers, at most 20
+    /// (no dots: mail.tm drops them). Nil when nothing usable is left.
+    static func cleanName(_ name: String) -> String? {
+        let kept = String(name.lowercased().unicodeScalars.filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) }.map(Character.init).prefix(20))
+        return kept.count >= 3 ? kept : nil
     }
 
     static func randomPassword() -> String {
