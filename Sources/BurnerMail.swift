@@ -43,6 +43,8 @@ final class BurnerMail: ObservableObject {
     @Published private(set) var messages: [Message] = []
     @Published private(set) var bodies: [String: Body] = [:]
     @Published private(set) var phase: Phase = .idle
+    /// Whether the inbox has been read once since Ufolio started (mail already there isn't new).
+    private var checkedOnce = false
     /// Emails not opened yet (shown on the toolbar button).
     var unread: Int { messages.filter { !$0.seen }.count }
 
@@ -164,6 +166,12 @@ final class BurnerMail: ObservableObject {
                 Message(id: m.id, fromName: m.from.name ?? "", fromAddress: m.from.address, subject: m.subject?.nilIfEmpty ?? "(No subject)",
                         intro: m.intro ?? "", date: Self.date(m.createdAt), seen: m.seen || (messages.first { $0.id == m.id }?.seen ?? false))
             }.sorted { $0.date > $1.date }
+            // Mail that's arrived since the last check (not what was there when Ufolio started):
+            // a notice in the window you're using, so you needn't keep the inbox open.
+            if checkedOnce, let newest = fresh.first(where: { m in !m.seen && !messages.contains { $0.id == m.id } }) {
+                BrowserModel.frontmostNormal?.notices.cloakMail(from: newest.sender, subject: newest.subject)
+            }
+            checkedOnce = true
             if fresh != messages { messages = fresh }
             if case .failed = phase { phase = .ready }
         } catch let error as BurnerError where error.gone {

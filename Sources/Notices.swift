@@ -47,6 +47,14 @@ final class NoticeCenter: ObservableObject {
                     long: true))
     }
 
+    /// New mail in Cloak (the confirmation you're waiting for, usually): always shown, as it's
+    /// what you're waiting on, unless notices are switched off.
+    func cloakMail(from sender: String, subject: String) {
+        guard Prefs.bool(Prefs.showNotices) else { return }
+        post(Notice(symbol: "envelope.fill", colors: Self.blue, title: "New in Cloak from \(sender)",
+                    detail: "\(subject) — open Cloak in the toolbar to read it"))
+    }
+
     /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes).
     func instant() {
         guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > 600 else { return }
