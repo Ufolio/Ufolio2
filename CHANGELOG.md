@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.61.0-beta.8
+
+- Bug fixes and performance improvements
+- Toolbar: buttons glow when you point at them
+- Cloak: a notice when new mail arrives
+
 ## 0.61.0-beta.7
 
 - Bug fixes and performance improvements
