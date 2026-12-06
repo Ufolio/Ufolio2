@@ -1,7 +1,7 @@
 import SwiftUI
 import Combine
 
-/// History (⌘Y): everything you've visited, newest first, grouped by day, with search. Each
+/// The History center (⌘Y): everything you've visited, by day, filtered by when and by site, with search. Each
 /// profile has its own history: it opens on the profile of the window you're using, and you can
 /// switch at the top when you have more than one.
 struct HistoryWindowView: View {
@@ -37,93 +37,323 @@ struct HistoryWindowView: View {
     }
 }
 
+/// What the History center shows: a stretch of time, a site, a search, an order.
+private struct HistoryFilter: Equatable, Sendable {
+    enum Period: String, CaseIterable, Identifiable, Sendable {
+        case all, today, yesterday, week, month, older, custom
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: return "All History"
+            case .today: return "Today"
+            case .yesterday: return "Yesterday"
+            case .week: return "Last 7 Days"
+            case .month: return "Last 30 Days"
+            case .older: return "Older"
+            case .custom: return "Choose Dates…"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .all: return "clock"
+            case .today: return "sun.max"
+            case .yesterday: return "moon"
+            case .week: return "calendar"
+            case .month: return "calendar.badge.clock"
+            case .older: return "archivebox"
+            case .custom: return "calendar.day.timeline.left"
+            }
+        }
+    }
+    enum Order: String, Sendable { case newest, mostVisited }
+
+    var query = ""
+    var period = Period.all
+    var from = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
+    var to = Date()
+    var site: String?
+    var order = Order.newest
+
+    /// The times the period covers: from (inclusive) up to (not including).
+    func range(now: Date = Date()) -> (from: Date, to: Date) {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        let day: TimeInterval = 86_400
+        switch period {
+        case .all: return (.distantPast, .distantFuture)
+        case .today: return (today, .distantFuture)
+        case .yesterday: return (cal.date(byAdding: .day, value: -1, to: today) ?? today - day, today)
+        case .week: return (now - 7 * day, .distantFuture)
+        case .month: return (now - 30 * day, .distantFuture)
+        case .older: return (.distantPast, now - 30 * day)
+        case .custom:
+            let a = cal.startOfDay(for: min(from, to)), b = cal.startOfDay(for: max(from, to))
+            return (a, cal.date(byAdding: .day, value: 1, to: b) ?? b + day)
+        }
+    }
+}
+
+private struct HistoryResult: Sendable {
+    var days: [(day: Date, entries: [HistoryEntry])] = []
+    var flat: [HistoryEntry] = []
+    var pages = 0
+    var sites: [(site: String, visits: Int)] = []
+}
+
+/// The History center: when on the left (and your most visited sites in that time), the pages
+/// on the right, searchable, newest first or most visited.
 private struct HistoryWindowContent: View {
     /// Not observed: the list is worked out again (throttled, away from the main thread) when
     /// history changes; watching it redrew the whole window for every page visited meanwhile.
     let history: HistoryStore
-    @State private var query = ""
-    /// The pages shown, grouped by day: worked out away from the main thread after a pause in
-    /// typing, and again (at most twice a second) when history changes. It used to sort all of
-    /// history on the main thread for every keystroke, and every page you visited meanwhile.
-    @State private var days: [(day: Date, entries: [HistoryEntry])] = []
+    @State private var filter = HistoryFilter()
+    @State private var result = HistoryResult()
     @State private var ready = false
     @State private var revision = 0
+    @State private var selection = Set<String>()
 
-    nonisolated private static func group(_ all: [HistoryEntry], query: String) -> [(day: Date, entries: [HistoryEntry])] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let matching = (q.isEmpty ? all : all.filter { $0.title.lowercased().contains(q) || $0.url.absoluteString.lowercased().contains(q) })
-            .sorted { $0.lastVisit > $1.lastVisit }
-            .prefix(2000)
-        let calendar = Calendar.current
-        var groups: [Date: [HistoryEntry]] = [:]
-        for entry in matching { groups[calendar.startOfDay(for: entry.lastVisit), default: []].append(entry) }
-        return groups.keys.sorted(by: >).map { ($0, groups[$0] ?? []) }
+    nonisolated private static func work(_ all: [HistoryEntry], _ filter: HistoryFilter) -> HistoryResult {
+        let q = filter.query.trimmingCharacters(in: .whitespaces).lowercased()
+        let (from, to) = filter.range()
+        let inTime = all.filter { e in
+            e.lastVisit >= from && e.lastVisit < to
+                && (q.isEmpty || e.title.lowercased().contains(q) || e.url.absoluteString.lowercased().contains(q))
+        }
+        var bySite: [String: Int] = [:]
+        for e in inTime { bySite[Domains.site(e.url.host ?? ""), default: 0] += e.visits }
+        bySite[""] = nil
+        var r = HistoryResult()
+        r.sites = bySite.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.prefix(12).map { ($0.key, $0.value) }
+        let shown = filter.site.map { site in inTime.filter { Domains.site($0.url.host ?? "") == site } } ?? inTime
+        r.pages = shown.count
+        switch filter.order {
+        case .mostVisited:
+            r.flat = Array(shown.sorted { $0.visits > $1.visits || ($0.visits == $1.visits && $0.lastVisit > $1.lastVisit) }.prefix(3000))
+        case .newest:
+            let cal = Calendar.current
+            var groups: [Date: [HistoryEntry]] = [:]
+            for e in shown.sorted(by: { $0.lastVisit > $1.lastVisit }).prefix(3000) {
+                groups[cal.startOfDay(for: e.lastVisit), default: []].append(e)
+            }
+            r.days = groups.keys.sorted(by: >).map { ($0, groups[$0] ?? []) }
+        }
+        return r
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search history", text: $query).textFieldStyle(.plain)
-                        .onExitCommand { query = "" }   // Esc clears the search
-                    // A way to clear the search (the sidebar's search had one; this didn't).
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Clear Search")
-                    }
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
-                Button("Clear History…") { HushDialogs.clearHistory(in: .history) }
-            }
-            .padding(14)
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 220)
             Divider()
-            let groups = days
-            if !ready {
-                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if groups.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 34, weight: .light)).foregroundStyle(.tertiary)
-                    Text(query.isEmpty ? "No history yet" : "Nothing matches “\(query)”").foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List {
-                    ForEach(groups, id: \.day) { group in
-                        Section(header: Text(HistoryWindowView.dayTitle(group.day)).font(.system(size: 12, weight: .semibold))) {
-                            ForEach(group.entries) { entry in
-                                HistoryRow(entry: entry, history: history)
-                            }
-                        }
-                    }
-                }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
+            VStack(spacing: 0) {
+                header
+                Divider()
+                list
             }
         }
         .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
-        .frame(minWidth: 520, minHeight: 420)
+        .frame(minWidth: 780, minHeight: 480)
         .hushDialogs(DialogHost.history)
-        .task(id: "\(revision)|\(query)") {
+        .task(id: "\(revision)|\(filter.query)|\(filter.period)|\(filter.from)|\(filter.to)|\(filter.site ?? "")|\(filter.order)") {
             if ready { try? await Task.sleep(nanoseconds: 150_000_000) }   // a pause in typing
             guard !Task.isCancelled else { return }
-            let all = Array(history.entries.values), q = query
-            let result = await Task.detached(priority: .userInitiated) { Self.group(all, query: q) }.value
+            let all = Array(history.entries.values), f = filter
+            let worked = await Task.detached(priority: .userInitiated) { Self.work(all, f) }.value
             guard !Task.isCancelled else { return }
-            days = result
+            result = worked
             ready = true
         }
         .onReceive(history.$entries.dropFirst().throttle(for: .seconds(0.5), scheduler: RunLoop.main, latest: true)) { _ in revision += 1 }
     }
 
+    // MARK: Left: when, and which site
+
+    private var sidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                SectionLabel("When")
+                ForEach(HistoryFilter.Period.allCases) { period in
+                    SideRow(symbol: period.symbol, title: period.title, selected: filter.period == period) {
+                        filter.period = period
+                    }
+                    if period == .custom && filter.period == .custom {
+                        VStack(alignment: .leading, spacing: 6) {
+                            DatePicker("From", selection: $filter.from, in: ...Date(), displayedComponents: .date)
+                            DatePicker("To", selection: $filter.to, in: ...Date(), displayedComponents: .date)
+                        }
+                        .datePickerStyle(.field)
+                        .font(.system(size: 12))
+                        .padding(.leading, 30).padding(.trailing, 8).padding(.vertical, 4)
+                    }
+                }
+                if !result.sites.isEmpty {
+                    SectionLabel("Most Visited Sites").padding(.top, 14)
+                    ForEach(result.sites, id: \.site) { item in
+                        SideRow(url: URL(string: "https://\(item.site)"), title: item.site, count: item.visits,
+                                selected: filter.site == item.site) {
+                            filter.site = filter.site == item.site ? nil : item.site
+                        }
+                    }
+                }
+            }
+            .padding(10)
+        }
+    }
+
+    // MARK: Right: search, totals, order, then the pages
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search history", text: $filter.query).textFieldStyle(.plain)
+                    .onExitCommand { filter.query = "" }   // Esc clears the search
+                if !filter.query.isEmpty {
+                    Button { filter.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear Search")
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .frame(maxWidth: 360)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+            if let site = filter.site {
+                Button { filter.site = nil } label: {
+                    Label(site, systemImage: "xmark").labelStyle(.titleAndIcon).font(.system(size: 11.5))
+                }
+                .buttonStyle(.bordered).controlSize(.small)
+                .help("Show every site")
+            }
+            Spacer(minLength: 8)
+            if ready {
+                Text("\(result.pages) page\(result.pages == 1 ? "" : "s")")
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Picker("Order", selection: $filter.order) {
+                Text("Newest").tag(HistoryFilter.Order.newest)
+                Text("Most Visited").tag(HistoryFilter.Order.mostVisited)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Button("Clear History…") { HushDialogs.clearHistory(in: .history) }
+        }
+        .padding(14)
+    }
+
+    @ViewBuilder private var list: some View {
+        if !ready {
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if result.pages == 0 {
+            VStack(spacing: 10) {
+                Image(systemName: "clock.arrow.circlepath").font(.system(size: 34, weight: .light)).foregroundStyle(.tertiary)
+                Text(filter.query.isEmpty ? (filter.period == .all && filter.site == nil ? "No history yet" : "Nothing from this time")
+                     : "Nothing matches “\(filter.query)”").foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List(selection: $selection) {
+                if filter.order == .newest {
+                    ForEach(result.days, id: \.day) { group in
+                        Section(header: Text(HistoryWindowView.dayTitle(group.day)).font(.system(size: 12, weight: .semibold))) {
+                            ForEach(group.entries) { entry in HistoryRow(entry: entry, history: history, showsDate: false) }
+                        }
+                    }
+                } else {
+                    ForEach(result.flat) { entry in HistoryRow(entry: entry, history: history, showsDate: true) }
+                }
+            }
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            // Select pages (⌘-click, ⇧-click) and press Delete to remove them all.
+            .onDeleteCommand { removeSelected() }
+            .contextMenu(forSelectionType: String.self) { ids in
+                if ids.count == 1, let entry = entries(ids).first {
+                    Button { HistoryRow.open([entry.url], newTab: false) } label: { Label("Open", systemImage: "arrow.up.forward.square") }
+                    Button { HistoryRow.open([entry.url], newTab: true) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
+                    Button("Copy Address") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(entry.url.absoluteString, forType: .string)
+                    }
+                    Button { filter.site = Domains.site(entry.url.host ?? "") } label: { Label("Show Only This Site", systemImage: "line.3.horizontal.decrease.circle") }
+                    Divider()
+                    Button { remove(ids) } label: { Label("Remove from History", systemImage: "trash") }
+                } else if ids.count > 1 {
+                    Button { open(ids) } label: { Label("Open \(ids.count) Pages in New Tabs", systemImage: "plus.square.on.square") }
+                    Divider()
+                    Button { remove(ids) } label: { Label("Remove \(ids.count) Pages", systemImage: "trash") }
+                }
+            } primaryAction: { ids in
+                if ids.count == 1 { open(ids) }
+            }
+        }
+    }
+
+    private func entries(_ ids: Set<String>) -> [HistoryEntry] { ids.compactMap { history.entries[$0] } }
+
+    private func remove(_ ids: Set<String>) {
+        for entry in entries(ids) { history.remove(entry) }
+        selection.subtract(ids)
+    }
+
+    private func removeSelected() { remove(selection) }
+
+    private func open(_ ids: Set<String>) {
+        let urls = entries(ids).sorted { $0.lastVisit > $1.lastVisit }.map(\.url)
+        HistoryRow.open(urls, newTab: ids.count > 1)
+    }
+}
+
+private struct SectionLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            .padding(.horizontal, 8).padding(.bottom, 4)
+    }
+}
+
+private struct SideRow: View {
+    var symbol: String?
+    var url: URL?
+    let title: String
+    var count: Int?
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    init(symbol: String? = nil, url: URL? = nil, title: String, count: Int? = nil, selected: Bool, action: @escaping () -> Void) {
+        self.symbol = symbol; self.url = url; self.title = title; self.count = count; self.selected = selected; self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let symbol {
+                    Image(systemName: symbol).frame(width: 18).foregroundStyle(selected ? Color.accentColor : .secondary)
+                } else if let url {
+                    Favicon(url: url, size: 16).frame(width: 18)
+                }
+                Text(title).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                if let count { Text("\(count)").font(.system(size: 11)).foregroundStyle(.tertiary).monospacedDigit() }
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.16) : hovering ? Color.primary.opacity(0.06) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
 }
 
 private struct HistoryRow: View {
     let entry: HistoryEntry
     let history: HistoryStore
+    /// Most Visited lists pages from any day: each shows its date as well as its time.
+    var showsDate = false
     @State private var hovering = false
 
     var body: some View {
@@ -136,8 +366,12 @@ private struct HistoryRow: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Text(entry.lastVisit.formatted(date: .omitted, time: .shortened))
+            if entry.visits > 1 {
+                Text("\(entry.visits) visits").font(.system(size: 11)).foregroundStyle(.tertiary).monospacedDigit()
+            }
+            Text(entry.lastVisit.formatted(date: showsDate ? .abbreviated : .omitted, time: .shortened))
                 .font(.system(size: 11)).foregroundStyle(.tertiary)
+                .frame(minWidth: showsDate ? 120 : 60, alignment: .trailing)
             Button { history.remove(entry) } label: { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
@@ -147,27 +381,16 @@ private struct HistoryRow: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture(count: 2) { open(newTab: false) }
-        .contextMenu {
-            Button { open(newTab: false) } label: { Label("Open", systemImage: "arrow.up.forward.square") }
-            Button { open(newTab: true) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
-            Button("Copy Address") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(entry.url.absoluteString, forType: .string)
-            }
-            Divider()
-            Button { history.remove(entry) } label: { Label("Remove from History", systemImage: "trash") }
-        }
     }
 
-    private func open(newTab: Bool) {
+    /// Opens pages in the browser window (several go in new tabs).
+    static func open(_ urls: [URL], newTab: Bool) {
         WindowOpener.ensureWindow()
         // If the browser window was closed it takes a moment to come back: wait for it, rather
         // than opening the page in a window that isn't there yet (which did nothing).
-        let url = entry.url
         func attempt(_ tries: Int) {
             if let model = BrowserModel.frontmostNormal, model.window != nil {
-                model.open(url, inNewTab: newTab)
+                for (i, url) in urls.enumerated() { model.open(url, inNewTab: newTab || i > 0) }
                 model.window?.makeKeyAndOrderFront(nil)
             } else if tries < 20 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { attempt(tries + 1) }

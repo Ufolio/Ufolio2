@@ -283,7 +283,7 @@ struct BrowserWindow: View {
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     if showBookmarkBar {
-                        BookmarkBar(model: model)
+                        BookmarkBar(model: model, centreX: addressFrame.width > 0 ? addressFrame.midX : nil)
                     }
                     if showDefaultBanner {
                         Hairline()
@@ -853,9 +853,9 @@ enum ToolbarIcon {
     static let color = Color.primary.opacity(0.72)
     static let activeColor = Color.primary.opacity(0.92)
     static let disabledColor = Color.primary.opacity(0.25)
-    /// Every toolbar button is this circle: in a glass capsule (`Chrome.controlHeight`) it leaves
-    /// the same 2-point margin all round, so the buttons sit flush, edge to edge.
-    static let button = CGSize(width: 30, height: 30)
+    /// Every toolbar button is this circle: the full height of its glass (`Chrome.controlHeight`),
+    /// so the hover highlight fills it edge to edge (a smaller one left a ring of gap round it).
+    static let button = CGSize(width: Chrome.controlHeight, height: Chrome.controlHeight)
     static let hover = 0.08, pressed = 0.13
 }
 
@@ -2014,15 +2014,32 @@ private struct SidebarSlot: View {
             }
         }
         .onChange(of: sidebar.open) { _, isOpen in isOpen ? open() : close() }
+        .onDisappear { if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }; clickMonitor = nil }
     }
 
     private func open() {
         built = true
         slotOpen = true                          // frosted glass on, and clickable
         DispatchQueue.main.async { slidIn = true }   // then it glides in over the page
+        watchClicks()
+    }
+
+    /// While it's out, a click into the page puts it away (the click still reaches the page).
+    @State private var clickMonitor: Any?
+    private func watchClicks() {
+        guard clickMonitor == nil else { return }
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak model] event in
+            guard let model, model.sidebarOpen, let window = model.window, event.window === window,
+                  var view = window.contentView?.hitTest(event.locationInWindow) else { return event }
+            while !(view is WKWebView), let parent = view.superview { view = parent }
+            if view is WKWebView { model.sidebarOpen = false }
+            return event
+        }
     }
 
     private func close() {
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
         slidIn = false                           // the sidebar glides out first
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
             if !model.sidebarOpen { slotOpen = false }   // then its frosted glass switches off

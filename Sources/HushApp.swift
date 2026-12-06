@@ -44,7 +44,7 @@ struct HushApp: App {
         Window("History", id: "history") {
             HistoryWindowView()
         }
-        .defaultSize(width: 640, height: 640)
+        .defaultSize(width: 1000, height: 700)
 
         // Settings is Hush's own window (SettingsWindow), which opens much faster than SwiftUI's.
 
