@@ -336,7 +336,8 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
 
         switch type {
         case "focus":
-            guard let kind = body["kind"] as? String,
+            // Picking a suggestion hands focus back to the page, which asks again: not offered then.
+            guard Date() > quietUntil, let kind = body["kind"] as? String,
                   let rect = body["rect"] as? [Double], rect.count == 4 else { return }
             offer(kind: kind, rect: rect, host: host, secure: secure, tab: tab)
         case "signInCheck":
@@ -408,6 +409,8 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
             }
         }
     }
+
+    private var quietUntil = Date.distantPast
 
     private func offer(kind: String, rect: [Double], host: String, secure: Bool, tab: BrowserTab) {
         var options: [Option] = []
@@ -487,6 +490,7 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
                 }
             },
             onPick: { [weak self, weak tab] id in
+                self?.quietUntil = Date().addingTimeInterval(1.5)
                 self?.popover?.close()
                 guard let tab, let option = options.first(where: { $0.id == id }) else { return }
                 self?.fill(option, host: host, tab: tab)
@@ -716,9 +720,15 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
         }, 1000);
       }
 
+      // The same field focused again (the suggestions closing hands focus back to it) once it's
+      // filled in: not offered again (it came back over and over).
+      var lastOffered = null, filling = false;
       document.addEventListener('focusin', function (e) {
+        if (filling) return;
         var k = kindOf(e.target);
         if (!k) return;
+        if (e.target === lastOffered && e.target.value) return;
+        lastOffered = e.target;
         var r = e.target.getBoundingClientRect();
         post({ type: 'focus', kind: k, rect: [r.left, r.top, r.width, r.height] });
       }, true);
@@ -809,7 +819,9 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
           }
           return false;
         }
-        el.focus();
+        filling = true;   // focusing it to fill it isn't you clicking into it: no suggestions
+        try { el.focus(); } finally { filling = false; }
+        lastOffered = el;
         setter.call(el, String(values[0]));
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
