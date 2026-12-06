@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.60.2
+
+- Bug fixes and performance improvements
+
 ## 0.60.1
 
 - Bug fixes and performance improvements
