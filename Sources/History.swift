@@ -220,9 +220,12 @@ final class HistoryStore: ObservableObject {
     private(set) var removals: [String: Date] {
         get { (UserDefaults.standard.dictionary(forKey: hiddenKey + ".syncRemovals") as? [String: Date]) ?? [:] }
         set {
-            // Only noted while sync is on (otherwise there's nobody to tell), and never too many.
+            // Only noted while sync is on (otherwise there's nobody to tell), and never more than
+            // history itself holds: removing everything the History center shows can be thousands
+            // at once, and pages past the old limit of 5,000 came back from your other Macs.
             let keep = UfolioSync.shared.isOn && hiddenKey == "hiddenFrequentHosts" ? newValue : [:]   // (only the default profile syncs)
-            let trimmed = keep.count > 5_000 ? Dictionary(uniqueKeysWithValues: keep.sorted { $0.value > $1.value }.prefix(5_000).map { ($0.key, $0.value) }) : keep
+            let limit = HistoryStore.maxEntries
+            let trimmed = keep.count > limit ? Dictionary(uniqueKeysWithValues: keep.sorted { $0.value > $1.value }.prefix(limit).map { ($0.key, $0.value) }) : keep
             UserDefaults.standard.set(trimmed.isEmpty ? nil : trimmed, forKey: hiddenKey + ".syncRemovals")
         }
     }
