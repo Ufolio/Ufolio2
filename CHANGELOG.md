@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.61.0-beta.10
+## 0.61.0-beta.11
 
 - Bug fixes and performance improvements
 - Updates: a notice when an update is ready, installed for you after a week

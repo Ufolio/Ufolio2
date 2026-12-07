@@ -977,6 +977,8 @@ struct ToolbarTile: View {
 
 /// Force Field's green: the AD BLOCKING badge while it's protecting the page.
 enum ForceFieldColor {
+    /// The website's bright green, for lights on the night sky.
+    static let lit = Color(red: 0x4c / 255.0, green: 0xc9 / 255.0, blue: 0x4a / 255.0)
     static let on = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(red: 0.36, green: 0.85, blue: 0.48, alpha: 1)
@@ -1055,6 +1057,13 @@ struct ShieldsButton: View {
         }
         .buttonStyle(.plain)
         .help(shieldsUp ? "Force Field: blocking ads and trackers on this site" : "Force Field is off for this site")
+        #if UFOLIO_TESTS
+        // UFOLIO_SHOW_GUARD: the panel opens by itself after a few seconds (to look at it).
+        .onAppear {
+            guard ProcessInfo.processInfo.environment["UFOLIO_SHOW_GUARD"] != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 7) { showing = true }
+        }
+        #endif
         // A tiny "hush" pulse when something is blocked (at most once a second).
         .onChange(of: tab.blockedOnPage) { _, count in
             guard count > 0, !reduceMotion, Date().timeIntervalSince(lastPulse) > 1 else { return }
@@ -1102,6 +1111,9 @@ struct ShieldsPanel: View {
         }
         .padding(14)
         .frame(width: 372)
+        // Its own frosting over the popover's glass, which on its own let the page behind show
+        // through the readings and the chart (a busy site made them hard to read).
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.8))
         .animation(.smooth(duration: 0.26), value: shieldsUp)
         // The chart moved on to this hour (it only moved when something was blocked, so after a
         // quiet spell its bars sat in the wrong hours).
@@ -1111,46 +1123,43 @@ struct ShieldsPanel: View {
     // MARK: The animation and the count
 
     private var heroTile: some View {
+        // A night-sky card, as on the website, the same in light and dark mode: the animation
+        // (ads rising into view from below its edge), then the status line, white on the night.
+        // (It used to float on the panel over a fading haze, which in light mode left the white
+        // status line on pale grey, and the ads appeared in a pile at the bottom.)
         VStack(spacing: 0) {
-            // No box: the animation floats on the frosted panel, over a soft night glow that's
-            // deepest behind the saucer and fades to nothing well before the edges.
             GuardIllustration(on: shieldsUp, blocked: tab.blockedOnPage)
-                .frame(height: 170)
-                .padding(.vertical, 6)
-                .background {
-                    ZStack {
-                        // Night: a deep haze. Day: a soft dusk violet, so the panel stays light.
-                        let haze = scheme == .dark ? GuardPalette.night : Color(red: 0.42, green: 0.38, blue: 0.70)
-                        let depth = scheme == .dark ? (0.92, 0.6) : (0.62, 0.30)
-                        EllipticalGradient(stops: [.init(color: haze.opacity(depth.0), location: 0),
-                                                   .init(color: haze.opacity(depth.1), location: 0.45),
-                                                   .init(color: haze.opacity(0), location: 1)],
-                                           center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
-                        EllipticalGradient(colors: [GuardPalette.violet.opacity(shieldsUp ? 0.22 : 0.06), .clear],
-                                           center: .init(x: 0.5, y: 0.38), startRadiusFraction: 0, endRadiusFraction: 0.42)
-                    }
-                    .padding(.horizontal, -20)
-                    .padding(.vertical, -26)
-                    .allowsHitTesting(false)
-                }
+                .frame(height: 168)
+                .clipped()
             VStack(spacing: 3) {
                 HStack(spacing: 6) {
-                    Circle().fill(shieldsUp ? Color.green : Color.orange).frame(width: 6, height: 6)
+                    Circle().fill(shieldsUp ? ForceFieldColor.lit : Color.orange).frame(width: 6, height: 6)
                     Text(shieldsUp ? "Force Field Active" : (blockingMode == .off ? "Force Field Off Everywhere" : "Force Field Off for This Site"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
                 }
                 // The count itself is in the "This page" tile below (it used to be shown twice).
                 if !shieldsUp {
                     Text("Ads and trackers load on this site")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.68))
                 }
             }
-            .padding(.top, 10)
-            .padding(.bottom, 4)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity)
+        .background {
+            ZStack {
+                LinearGradient(colors: [GuardPalette.skyTop, GuardPalette.skyBottom], startPoint: .top, endPoint: .bottom)
+                // A soft violet glow round the saucer, brighter while Force Field is on.
+                EllipticalGradient(colors: [GuardPalette.violet.opacity(shieldsUp ? 0.30 : 0.10), .clear],
+                                   center: .init(x: 0.5, y: 0.3), startRadiusFraction: 0, endRadiusFraction: 0.55)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.07)))
+        .environment(\.colorScheme, .dark)
     }
 
     // MARK: Readings
@@ -1174,7 +1183,6 @@ struct ShieldsPanel: View {
         let hours = stats.hourly
         let peak = max(1, hours.max() ?? 1)
         let total = hours.reduce(0, +)
-        let start = Calendar.current.date(byAdding: .hour, value: -23, to: Date()) ?? Date()
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Last 24 hours").font(.system(size: 12.5, weight: .semibold))
@@ -1187,12 +1195,13 @@ struct ShieldsPanel: View {
                         .fill(i >= 21 ? ForceFieldColor.on : Color.primary.opacity(0.18))
                         .frame(height: max(3, 54 * CGFloat(hours[i]) / CGFloat(peak)))
                         .frame(maxWidth: .infinity)
-                        .help("\(hours[i]) blocked")
+                        // (No tooltip: the panel can close under the pointer, which crashed tooltips.)
+                        .accessibilityLabel("\(hours[i]) blocked")
                 }
             }
             .frame(height: 54, alignment: .bottom)
             HStack {
-                Text(start.formatted(.dateTime.weekday(.abbreviated).hour()))
+                Text("24 hours ago")   // ("Sun, 09" read like a date)
                 Spacer()
                 Text("Now")
             }
@@ -1222,7 +1231,7 @@ struct ShieldsPanel: View {
                 Image(systemName: "gearshape").font(.system(size: 13))
             }
             .buttonStyle(.plain).foregroundStyle(.secondary)
-            .help("Force Field settings")
+            .accessibilityLabel("Force Field settings")   // (no tooltip in a panel that can close under it)
         }
         .padding(.horizontal, 2)
     }
@@ -1517,6 +1526,9 @@ enum GuardPalette {
     static let violet = Color(red: 0.55, green: 0.42, blue: 1.0)
     /// The animation's tile: a flat, deep night blue in Day and Night alike.
     static let night = Color(red: 0.07, green: 0.07, blue: 0.13)
+    /// The website's night sky, top to bottom.
+    static let skyTop = Color(red: 0.10, green: 0.08, blue: 0.22)
+    static let skyBottom = Color(red: 0.05, green: 0.04, blue: 0.12)
 
     static func tint(for symbol: String) -> Color {
         switch symbol {
@@ -1739,12 +1751,13 @@ private struct GuardScene: View {
     }
 
     private func drawAds(_ ctx: GraphicsContext, w: CGFloat, h: CGFloat) {
-        let startY = h - 14
+        // Just below the edge: they rise into view (the card clips them) rather than appearing.
+        let startY = h + 16
         guard on else {
             // Force Field off: a few ads just loiter at the bottom.
             for (i, ad) in Self.ads.prefix(3).enumerated() {
                 let x = w / 2 + (ad.x - 200) * scale * 2.2
-                let y = startY + CGFloat(sin(t * 1.2 + Double(i) * 2)) * 2.5
+                let y = h - 18 + CGFloat(sin(t * 1.2 + Double(i) * 2)) * 2.5
                 drawAd(ctx, ad, at: CGPoint(x: x, y: y), angle: ad.r * 0.5, size: 1, alpha: 0.55)
             }
             return
@@ -1755,9 +1768,11 @@ private struct GuardScene: View {
             var phase = ((t - Double(i) * 0.72) / 7.2).truncatingRemainder(dividingBy: 1)
             if phase < 0 { phase += 1 }
             let k = CGFloat(Self.ease(phase))
-            let start = CGPoint(x: w / 2 + (ad.x - 200) * scale, y: startY)
+            // Spread a little wider than the website's, so two never start on top of each other.
+            let start = CGPoint(x: w / 2 + (ad.x - 200) * scale * 1.6, y: startY)
             let p = CGPoint(x: start.x + (end.x - start.x) * k, y: start.y + (end.y - start.y) * k)
-            let alpha = phase < 0.12 ? phase / 0.12 : phase < 0.8 ? 1 : (1 - phase) / 0.2
+            // Solid almost at once (fading in slowly, they looked muddy over the dark sky).
+            let alpha = phase < 0.04 ? phase / 0.04 : phase < 0.8 ? 1 : (1 - phase) / 0.2
             drawAd(ctx, ad, at: p, angle: ad.r * (1 - 3 * Double(k)), size: 1 - 0.8 * k, alpha: alpha)
         }
     }
