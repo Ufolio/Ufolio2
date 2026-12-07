@@ -550,9 +550,10 @@ final class BrowserModel: NSObject, ObservableObject {
         sleepTimer?.tolerance = 15
         // The first window after launch can bring back last time's tabs.
         if !isPrivate, !Self.didRestoreSession,
-           LaunchBehavior(rawValue: Prefs.string(Prefs.launchBehavior)) == .restore || CrashLog.crashedLastTime,
+           LaunchBehavior(rawValue: Prefs.string(Prefs.launchBehavior)) == .restore || CrashLog.shouldRestoreAfterCrash(),
            let saved = UserDefaults.standard.stringArray(forKey: "lastSession"), !saved.isEmpty {
             Self.didRestoreSession = true
+            CrashLog.tabsCameBack = true
             let savedSpaces = UserDefaults.standard.stringArray(forKey: "lastSessionSpaces") ?? []
             let savedTitles = UserDefaults.standard.stringArray(forKey: "lastSessionTitles") ?? []
             if let last = UserDefaults.standard.string(forKey: "lastSpace").flatMap(UUID.init(uuidString:)),

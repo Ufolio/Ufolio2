@@ -25,6 +25,16 @@ enum CrashLog {
     private static var unexpected: String?
     /// Ufolio didn't quit cleanly last time: its tabs come back whatever the launch setting.
     private(set) static var crashedLastTime = false
+    private static let restoredKey = "restoredTabsAfterCrash"
+    /// Last time's tabs came back at this launch (for the crash notice's wording).
+    static var tabsCameBack = false
+    /// Whether to bring back last time's tabs after a crash: once in a row only, so a page that
+    /// brings Ufolio down can't do it again at every launch.
+    static func shouldRestoreAfterCrash() -> Bool {
+        guard crashedLastTime, !UserDefaults.standard.bool(forKey: restoredKey) else { return false }
+        UserDefaults.standard.set(true, forKey: restoredKey)
+        return true
+    }
 
     /// At launch: collects the record of a crash last time (if any), then gets ready for the next.
     static func install() {
@@ -74,6 +84,7 @@ enum CrashLog {
 
     /// A clean quit: nothing to report next time.
     static func quittingNormally() {
+        UserDefaults.standard.removeObject(forKey: restoredKey)
         guard crashFD >= 0 else { return }
         ftruncate(crashFD, 0)
     }
@@ -86,7 +97,7 @@ enum CrashLog {
             DialogHost.show(HushDialog(
                 art: .symbol("exclamationmark.triangle.fill"), theme: .caution, motion: .pulse,
                 title: "Ufolio quit unexpectedly last time",
-                message: "Sorry about that. A note of what happened was kept on your Mac (it’s never sent anywhere). Your tabs from last time are back, just as you left them.",
+                message: "Sorry about that. A note of what happened was kept on your Mac (it’s never sent anywhere). " + (tabsCameBack ? "Your tabs from last time are back, just as you left them." : "Your tabs from last time weren’t reopened, in case one of them caused it. They’re in History."),
                 choices: [.init(title: "View Details"), .init(title: "OK", role: .primary)],
                 completion: { choice, _ in if choice == 0 { NSWorkspace.shared.open(logFile) } }), in: nil)
         }
