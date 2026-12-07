@@ -629,6 +629,6 @@ struct TorrentGuardBar: View {
         var parts: [String] = []
         if stopped > 0 { parts.append("stopped \(stopped) pop-up\(stopped == 1 ? "" : "s") and redirect\(stopped == 1 ? "" : "s")") }
         if marked > 0 { parts.append("marked \(marked) fake download button\(marked == 1 ? "" : "s") and trap\(marked == 1 ? "" : "s")") }
-        return "Torrent site mode " + parts.joined(separator: ", ") + "." + (marked > 0 ? " Green outlines are the real links." : "")
+        return "Torrent site mode " + parts.joined(separator: ", ") + "." + (marked > 0 ? " " + Live.text("bar.torrent.realLinks", "Green outlines are the real links.") : "")
     }
 }

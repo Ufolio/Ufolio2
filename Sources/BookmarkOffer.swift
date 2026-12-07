@@ -145,25 +145,25 @@ struct BookmarkOfferBar: View {
                     IconTile(symbol: "star.fill",
                              colors: [Color(red: 1.0, green: 0.78, blue: 0.25), Color(red: 0.96, green: 0.55, blue: 0.12)], size: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("You visit \(site) a lot")
+                        Text(Live.text("bar.favourite.title", "You visit \(site) a lot", ["site": site]))
                             .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1)
-                        Text("Add it to your Favourites so it’s always one click away.")
+                        Text(Live.text("bar.favourite.detail", "Add it to your Favourites so it’s always one click away."))
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 12)
-                    Menu("Not Now") {
-                        Button("Ask Me Again Next Week") { withAnimation { offer.notNow() } }
-                        Button("Never for This Site") { withAnimation { offer.never() } }
+                    Menu(Live.text("bar.favourite.notNow", "Not Now")) {
+                        Button(Live.text("bar.favourite.nextWeek", "Ask Me Again Next Week")) { withAnimation { offer.notNow() } }
+                        Button(Live.text("bar.favourite.never", "Never for This Site")) { withAnimation { offer.never() } }
                     } primaryAction: {
                         withAnimation { offer.notNow() }
                     }
                     .fixedSize()
                     // No Return shortcut: this bar sits over web pages, and pressing Return in any
                     // site's form would have added the favourite.
-                    Button("Add to Favourites") { withAnimation { offer.add(from: tab) } }
+                    Button(Live.text("bar.favourite.add", "Add to Favourites")) { withAnimation { offer.add(from: tab) } }
                         .buttonStyle(.borderedProminent)
                 }
                 .padding(.horizontal, 16)

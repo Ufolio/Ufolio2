@@ -24,6 +24,41 @@ within about 4 hours (or a couple of minutes after they next open).
 | `notice.headStart.title` | | Head Start |
 | `notice.headStart.frequent` | `{site}` | We preloaded {site} because you visit it often. Preloading makes your favourite sites open faster. |
 | `notice.headStart.link` | | This page was preloaded before you clicked, so it opened faster. |
+| `update.readyTitle` | | Update Ready |
+| `update.availableTitle` | | Update Available |
+| `update.ready` | | Restart to install it. It takes a moment and your tabs come back. |
+| `update.readyBy` | `{date}` | Restart to install it. It takes a moment and your tabs come back. Installs itself on restart after {date}. |
+| `update.overdue` | | Restart to install it now. Otherwise it installs itself when Ufolio next restarts. |
+| `update.available` | | A new version is out. Install it now: your tabs come back. |
+| `update.downloading` | | Downloading… |
+| `update.restartButton` | | Restart Now |
+| `update.installButton` | | Install |
+| `update.laterButton` | | Later |
+| `banner.default.title` |  | Make Ufolio your default browser? |
+| `banner.default.detail` |  | Ufolio blocks ads and trackers, keeps your history on this Mac, and is light on battery. |
+| `banner.default.button` |  | Make Ufolio Default |
+| `updateGate.title` |  | This version of Ufolio needs updating |
+| `updateGate.button` |  | Update Now |
+| `updateGate.blockedTitle` |  | Time to update Ufolio |
+| `updateGate.blockedDetail` |  | This version is too old to keep using safely. Update to carry on: it only takes a moment, and your tabs come back. |
+| `bar.heavy.paused` |  | This page is paused, so it isn’t using any energy. |
+| `bar.heavy.resume` |  | Resume |
+| `bar.heavy.detail` |  | This page is using a lot of energy. |
+| `bar.heavy.pause` |  | Pause Page |
+| `bar.heavy.sleep` |  | Put to Sleep |
+| `bar.webStore.add` |  | Add to Ufolio |
+| `bar.webStore.installedDetail` |  | It works on tabs you open from now on. |
+| `bar.webStore.detail` |  | Ufolio can run most Chrome extensions. You’ll see what it can access first. |
+| `bar.favourite.detail` |  | Add it to your Favourites so it’s always one click away. |
+| `bar.favourite.notNow` |  | Not Now |
+| `bar.favourite.nextWeek` |  | Ask Me Again Next Week |
+| `bar.favourite.never` |  | Never for This Site |
+| `bar.favourite.add` |  | Add to Favourites |
+| `updateGate.detail` | `{date}` | Update by {date} to keep using Ufolio. It takes a moment, and your tabs come back. |
+| `bar.webStore.installedTitle` | `{name}` | {name} is in Ufolio |
+| `bar.webStore.title` | `{name}` | Add {name} to Ufolio |
+| `bar.favourite.title` | `{site}` | You visit {site} a lot |
+| `bar.torrent.realLinks` |  | Green outlines are the real links. |
 
 ## Switches
 

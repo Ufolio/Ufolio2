@@ -841,7 +841,7 @@ struct WebStoreBar: View {
                     IconTile(symbol: "puzzlepiece.extension.fill",
                              colors: [Color(red: 1.0, green: 0.62, blue: 0.25), Color(red: 0.95, green: 0.42, blue: 0.18)], size: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(installed ? "\(name) is in Ufolio" : "Add \(name) to Ufolio")
+                        Text(installed ? Live.text("bar.webStore.installedTitle", "\(name) is in Ufolio", ["name": name]) : Live.text("bar.webStore.title", "Add \(name) to Ufolio", ["name": name]))
                             .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1)
                         Text(statusLine(installed: installed))
@@ -859,7 +859,7 @@ struct WebStoreBar: View {
                             .foregroundStyle(Color.green)
                         Button("Manage…") { SettingsOpener.open(tab: .extensions) }
                     } else {
-                        Button("Add to Ufolio") {
+                        Button(Live.text("bar.webStore.add", "Add to Ufolio")) {
                             adding = true
                             let link = tab.url?.absoluteString ?? id
                             Task { @MainActor in await store.install(fromWebStore: link) }
@@ -879,7 +879,7 @@ struct WebStoreBar: View {
 
     private func statusLine(installed: Bool) -> String {
         if adding, let status = store.status { return status }
-        if installed { return "It works on tabs you open from now on." }
-        return "Ufolio can run most Chrome extensions. You’ll see what it can access first."
+        if installed { return Live.text("bar.webStore.installedDetail", "It works on tabs you open from now on.") }
+        return Live.text("bar.webStore.detail", "Ufolio can run most Chrome extensions. You’ll see what it can access first.")
     }
 }

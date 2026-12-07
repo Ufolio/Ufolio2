@@ -38,12 +38,13 @@ struct UpdateNoticeHost: View {
     }
 
     private var detail: String {
-        if !ready { return working ? "Downloading…" : "A new version is out. Install it now: your tabs come back." }
-        if updater.pastDeadline { return "Restart to install it now. Otherwise it installs itself when Ufolio next restarts." }
+        if !ready { return working ? Live.text("update.downloading", "Downloading…") : Live.text("update.available", "A new version is out. Install it now: your tabs come back.") }
+        if updater.pastDeadline { return Live.text("update.overdue", "Restart to install it now. Otherwise it installs itself when Ufolio next restarts.") }
         if let due = updater.installDeadline {
-            return "Restart to install it. It takes a moment and your tabs come back. Installs itself on restart after \(due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))."
+            let date = due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+            return Live.text("update.readyBy", "Restart to install it. It takes a moment and your tabs come back. Installs itself on restart after \(date).", ["date": date])
         }
-        return "Restart to install it. It takes a moment and your tabs come back."
+        return Live.text("update.ready", "Restart to install it. It takes a moment and your tabs come back.")
     }
 
     private func card(_ version: String) -> some View {
@@ -53,7 +54,7 @@ struct UpdateNoticeHost: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(ready ? "Update Ready" : "Update Available").font(.system(size: 13, weight: .semibold))
+                    Text(ready ? Live.text("update.readyTitle", "Update Ready") : Live.text("update.availableTitle", "Update Available")).font(.system(size: 13, weight: .semibold))
                     Text("Ufolio \(version)").font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 Text(detail)
@@ -63,11 +64,11 @@ struct UpdateNoticeHost: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(spacing: 6) {
-                Button(ready ? "Restart Now" : "Install") { install() }
+                Button(ready ? Live.text("update.restartButton", "Restart Now") : Live.text("update.installButton", "Install")) { install() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .disabled(working && !ready)
-                Button("Later") { updater.noticeDismissed = version }
+                Button(Live.text("update.laterButton", "Later")) { updater.noticeDismissed = version }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             }
