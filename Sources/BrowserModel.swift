@@ -229,11 +229,16 @@ final class BrowserModel: NSObject, ObservableObject {
     /// sidebar and address bar), which made it open late and stutter.
     final class PaletteState: ObservableObject {
         @Published var open = false
+        /// Opened as Search Tabs (⇧⌘A): only open tabs, from every window.
+        var tabsOnly = false
     }
     let palette = PaletteState()
     var paletteOpen: Bool {
         get { palette.open }
-        set { if palette.open != newValue { palette.open = newValue } }
+        set {
+            if !newValue { palette.tabsOnly = false }
+            if palette.open != newValue { palette.open = newValue }
+        }
     }
     /// Bumped to ask the address bar to take keyboard focus.
     @Published var addressFocusToken = 0

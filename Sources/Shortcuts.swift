@@ -10,8 +10,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     case print, savePage, copyCleanLink
     case zoomIn, zoomOut, actualSize
     case splitView, reader, pictureInPicture, translate, muteTab, compactMode
-    case bookmark, bookmarksBar, history, sidebar
-    case commandPalette, nextSpace, previousSpace
+    case bookmark, bookmarksBar, history, sidebar, readingList
+    case commandPalette, searchTabs, nextSpace, previousSpace
 
     var id: String { rawValue }
 
@@ -48,6 +48,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .history: return "Show All History"
         case .sidebar: return "Show Bookmarks & History Sidebar"
         case .commandPalette: return "Command Palette"
+        case .searchTabs: return "Search Tabs"
+        case .readingList: return "Add to Reading List"
         case .nextSpace: return "Next Orbit"
         case .previousSpace: return "Previous Orbit"
         }
@@ -61,8 +63,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .print, .savePage, .copyCleanLink: return "Pages"
         case .zoomIn, .zoomOut, .actualSize: return "Zoom"
         case .splitView, .reader, .pictureInPicture, .translate, .muteTab, .compactMode: return "Views and media"
-        case .bookmark, .bookmarksBar, .history, .sidebar: return "Bookmarks and history"
-        case .commandPalette, .nextSpace, .previousSpace: return "Command Palette and Orbits"
+        case .bookmark, .bookmarksBar, .history, .sidebar, .readingList: return "Bookmarks and history"
+        case .commandPalette, .searchTabs, .nextSpace, .previousSpace: return "Command Palette and Orbits"
         }
     }
 
@@ -99,6 +101,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .history: return KeyCombo("y")
         case .sidebar: return KeyCombo("l", [.command, .shift])
         case .commandPalette: return KeyCombo("k")
+        case .searchTabs: return KeyCombo("a", [.command, .shift])
+        case .readingList: return KeyCombo("d", [.command, .shift])
         case .nextSpace: return KeyCombo("]", [.command, .control])
         case .previousSpace: return KeyCombo("[", [.command, .control])
         }

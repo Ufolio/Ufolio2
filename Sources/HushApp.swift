@@ -197,6 +197,14 @@ struct HushCommands: Commands {
                 browser?.paletteOpen.toggle()
             }
             .keyboardShortcut(Shortcuts.get(.commandPalette))
+            Button("Search Tabs…") {
+                WindowOpener.ensureWindow()
+                guard let browser else { return }
+                browser.palette.tabsOnly = true
+                if browser.paletteOpen { browser.paletteOpen = false; DispatchQueue.main.async { browser.palette.tabsOnly = true; browser.paletteOpen = true } }
+                else { browser.paletteOpen = true }
+            }
+            .keyboardShortcut(Shortcuts.get(.searchTabs))
         }
 
         Group {

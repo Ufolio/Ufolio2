@@ -192,6 +192,13 @@ struct AddressTextField: NSViewRepresentable {
         field.placeholderString = placeholder
         field.delegate = context.coordinator
         register(field)
+        field.onPasteAndGo = { [weak field, weak coordinator = context.coordinator] text in
+            guard let field, let coordinator else { return }
+            field.stringValue = text
+            coordinator.parent.text = text
+            coordinator.parent.onSubmit()
+            field.window?.makeFirstResponder(nil)
+        }
         field.onFocus = { [weak field, weak coordinator = context.coordinator] in
             guard let field, let coordinator else { return }
             coordinator.beginEditing(field)
@@ -266,6 +273,46 @@ struct AddressTextField: NSViewRepresentable {
 
 final class FocusTextField: NSTextField {
     var onFocus: (() -> Void)?
+    /// Paste and Go: opens what's on the clipboard straight away.
+    var onPasteAndGo: ((String) -> Void)?
+
+    /// What's on the clipboard, as one line (nil: nothing to paste).
+    private var clipboardText: String? {
+        let text = NSPasteboard.general.string(forType: .string)?
+            .components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return text?.isEmpty == false ? text : nil
+    }
+
+    /// "Paste and Go" for an address, "Paste and Search" for anything else (as in Safari).
+    private func pasteAndGoItem() -> NSMenuItem? {
+        guard let text = clipboardText else { return nil }
+        let item = NSMenuItem(title: URLResolver.looksLikeAddress(text) ? "Paste and Go" : "Paste and Search",
+                              action: #selector(pasteAndGo(_:)), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func pasteAndGo(_ sender: Any?) {
+        guard let text = clipboardText else { return }
+        onPasteAndGo?(text)
+    }
+
+    // Right-click while typing: the usual menu, with Paste and Go under Paste.
+    func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
+        guard let item = pasteAndGoItem() else { return menu }
+        let paste = menu.items.firstIndex { $0.action == #selector(NSText.paste(_:)) }
+        menu.insertItem(item, at: paste.map { $0 + 1 } ?? 0)
+        return menu
+    }
+
+    // Right-click on the address bar when it isn't being typed in.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard currentEditor() == nil else { return super.menu(for: event) }
+        let menu = NSMenu()
+        if let item = pasteAndGoItem() { menu.addItem(item) }
+        return menu.items.isEmpty ? super.menu(for: event) : menu
+    }
     /// While true, the whole address stays selected, whatever else redraws or updates the
     /// field. It ends when you type, press a key or click inside the field again.
     var keepAllSelected = false

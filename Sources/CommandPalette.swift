@@ -121,6 +121,38 @@ final class PaletteModel: ObservableObject {
         DispatchQueue.main.async { withExtendedLifetime(self) { item.run() } }
     }
 
+    /// Search Tabs (⇧⌘A): every open tab, in every window and Orbit (a Stealth window: its own),
+    /// best match first; with nothing typed, all of them, this window's first.
+    private func tabSearch(_ q: String, in browser: BrowserModel) -> [PaletteItem] {
+        let models = browser.isPrivate ? [browser]
+            : [browser] + BrowserModel.all.allObjects.filter { $0 !== browser && !$0.isPrivate && !$0.windowClosed && $0.window != nil }
+        let spaces = SpaceStore.shared
+        var found: [(score: Int, order: Int, item: PaletteItem)] = []
+        var order = 0
+        for model in models {
+            for tab in model.tabs {
+                order += 1
+                let s = max(PaletteSearch.score(q, tab.displayTitle), PaletteSearch.score(q, tab.url?.host ?? ""),
+                            q.count >= 3 && (tab.url?.absoluteString.lowercased().contains(q.lowercased()) ?? false) ? 40 : 0)
+                guard s > 0 else { continue }
+                var where_: [String] = []
+                if let host = tab.url?.host?.strippingWWW { where_.append(host) }
+                if model !== browser { where_.append("other window") }
+                if spaces.spaces.count > 1, !model.isPrivate, let name = spaces.space(tab.spaceID)?.name { where_.append(name) }
+                if tab === model.selectedTab && model === browser { where_.append("this tab") }
+                found.append((s, order, PaletteItem(id: "tab-\(tab.id)", kind: .tab, title: tab.displayTitle,
+                                                    subtitle: where_.joined(separator: " · "),
+                                                    symbol: "square.on.square", siteURL: tab.url) { [weak model, weak tab] in
+                    guard let model, let tab else { return }
+                    if let space = tab.spaceID, space != model.spaceID { model.switchSpace(to: space) }
+                    model.selectedID = tab.id
+                    model.window?.makeKeyAndOrderFront(nil)
+                }))
+            }
+        }
+        return found.sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }.prefix(60).map(\.item)
+    }
+
     private func refresh() {
         guard let browser else { items = []; return }
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -136,6 +168,8 @@ final class PaletteModel: ObservableObject {
                 browser?.open(url)
             }))
         }
+
+        if browser.palette.tabsOnly { items = tabSearch(q, in: browser); selection = 0; return }
 
         // Open tabs, in every Space.
         let spaces = SpaceStore.shared
@@ -444,7 +478,7 @@ private struct CommandPalette: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(.secondary)
-                TextField("Search tabs, commands, bookmarks and history", text: $palette.query)
+                TextField(model.palette.tabsOnly ? "Search open tabs" : "Search tabs, commands, bookmarks and history", text: $palette.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 17))
                     .focused($focused)
