@@ -1581,7 +1581,7 @@ private extension View {
     }
 }
 
-/// The Force Field animation: the saucer and its pilot zapping ads, drawn 60 times a second while
+/// The Force Field animation: the saucer beaming ads up, as on the website, drawn 60 times a second while
 /// the panel is open (still with Reduce Motion).
 struct GuardIllustration: View {
     let on: Bool
@@ -1601,22 +1601,37 @@ struct GuardIllustration: View {
     }
 }
 
-/// The Force Field scene, drawn in one pass: deep-space stars, the saucer with its alien pilot
-/// inside a Force Field bubble, and ads drifting in below to be zapped. With the shield down,
-/// the bubble is gone, the saucer greys and the ads just float.
+/// The Force Field scene, the same as on ufoliobrowser.com: the saucer and its pilot hovering,
+/// a teal tractor beam, and ads drifting up the beam into the saucer, spinning and shrinking as
+/// they go. With Force Field off the beam is out, the saucer greys and the ads just float.
+/// Drawn in the website's own coordinates (its 400-wide picture), scaled to the panel.
 private struct GuardScene: View {
     let on: Bool
     let blocked: Int
     let t: Double
     let size: CGSize
 
-    // Colours.
-    private static let laser = Color(red: 0.55, green: 1.0, blue: 0.55)
-    private static let alienTop = Color(red: 0.62, green: 1.0, blue: 0.55)
-    private static let alienBottom = Color(red: 0.20, green: 0.70, blue: 0.40)
-    private static let adColors = [Color(red: 1.0, green: 0.42, blue: 0.36), Color(red: 1.0, green: 0.62, blue: 0.25), Color(red: 0.95, green: 0.35, blue: 0.6)]
-    private static let lightColors = [Color(red: 1.0, green: 0.45, blue: 0.55), Color(red: 1.0, green: 0.85, blue: 0.35),
-                                      Color(red: 0.45, green: 1.0, blue: 0.7), Color(red: 0.45, green: 0.8, blue: 1.0)]
+    private static func hex(_ v: UInt32) -> Color {
+        Color(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+    private static let teal = hex(0x36b3a8)
+    private static let lightOn = (r: 0x4c / 255.0, g: 0xc9 / 255.0, b: 0x4a / 255.0)
+    private static let lightBright = (r: 0xea / 255.0, g: 0xff / 255.0, b: 0xf0 / 255.0)
+
+    /// The website's ten ads: colour, text colour, word, size, where they start (x) and their tilt.
+    private struct Ad { let fill: UInt32; let ink: UInt32; let word: String; let w: CGFloat; let h: CGFloat; let x: CGFloat; let r: Double }
+    private static let ads: [Ad] = [
+        Ad(fill: 0xff5a5f, ink: 0xffffff, word: "AD", w: 44, h: 28, x: 170, r: -14),
+        Ad(fill: 0xffb340, ink: 0x2a1a00, word: "PROMO", w: 58, h: 24, x: 232, r: 10),
+        Ad(fill: 0x0a84ff, ink: 0xffffff, word: "AD", w: 36, h: 24, x: 196, r: 18),
+        Ad(fill: 0xff375f, ink: 0xffffff, word: "ADS", w: 44, h: 26, x: 216, r: -8),
+        Ad(fill: 0xff9f0a, ink: 0x2a1a00, word: "AD", w: 32, h: 22, x: 150, r: 22),
+        Ad(fill: 0x9b78ff, ink: 0xffffff, word: "PROMO", w: 54, h: 22, x: 246, r: -16),
+        Ad(fill: 0xe85ad8, ink: 0xffffff, word: "AD", w: 40, h: 26, x: 184, r: 6),
+        Ad(fill: 0xff5a5f, ink: 0xffffff, word: "ADS", w: 40, h: 24, x: 224, r: -20),
+        Ad(fill: 0x0a84ff, ink: 0xffffff, word: "AD", w: 30, h: 20, x: 206, r: 12),
+        Ad(fill: 0xffb340, ink: 0x2a1a00, word: "AD", w: 38, h: 24, x: 162, r: -6),
+    ]
 
     // Stars: a far layer drifting slowly and a nearer, brighter one.
     private static let far: [(x: Double, y: Double, r: Double, s: Double)] = (0..<24).map { i in
@@ -1630,28 +1645,31 @@ private struct GuardScene: View {
                 1.0 + (d * 0.37).truncatingRemainder(dividingBy: 0.9), 0.008 + (d * 0.0013).truncatingRemainder(dividingBy: 0.006))
     }
 
+    /// The website picture's scale in the panel.
+    private let scale: CGFloat = 0.62
+    private let top: CGFloat = 8
+
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
-            let bob = CGFloat(sin(t * 1.6)) * 2.6
-            let tilt = sin(t * 0.8) * 1.6   // degrees
-            let c = CGPoint(x: w * 0.5, y: h * 0.38 + bob)
-            let hullW: CGFloat = 132, hullH: CGFloat = 30
-
             drawStars(ctx, w: w, h: h)
-            if on { drawShield(ctx, c: c, hullW: hullW, back: true) }
-            drawAdsAndBeams(ctx, w: w, h: h, emitter: CGPoint(x: c.x, y: c.y + hullH * 0.62))
-
-            var saucer = ctx
-            saucer.translateBy(x: c.x, y: c.y)
-            saucer.rotate(by: .degrees(tilt))
-            drawSaucer(saucer, hullW: hullW, hullH: hullH)
-            if on { drawShield(ctx, c: c, hullW: hullW, back: false) }
+            if on { drawBeam(ctx, w: w, h: h) }
+            drawAds(ctx, w: w, h: h)
+            // The saucer bobs gently (the website's 6-second hover, 8 points up and back).
+            let bob = -8 * scale * CGFloat((1 - cos(2 * .pi * t / 6)) / 2)
+            drawCraft(ctx, w: w, bob: bob)
         }
         .allowsHitTesting(false)
     }
 
-    // MARK: Stars
+    /// A point in the website's picture, in the panel.
+    private func point(_ x: CGFloat, _ y: CGFloat, w: CGFloat, bob: CGFloat = 0) -> CGPoint {
+        CGPoint(x: w / 2 + (x - 200) * scale, y: top + (y - 28) * scale + bob)
+    }
+
+    private func ellipse(_ c: CGPoint, _ rx: CGFloat, _ ry: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: c.x - rx * scale, y: c.y - ry * scale, width: rx * 2 * scale, height: ry * 2 * scale))
+    }
 
     private func drawStars(_ ctx: GraphicsContext, w: CGFloat, h: CGFloat) {
         let tint = on ? Color(red: 0.74, green: 0.66, blue: 1.0) : Color.white
@@ -1684,236 +1702,112 @@ private struct GuardScene: View {
         }
     }
 
-    // MARK: The Force Field bubble
+    // MARK: The beam
 
-    private func drawShield(_ ctx: GraphicsContext, c: CGPoint, hullW: CGFloat, back: Bool) {
-        let rx = hullW * 0.66, ry: CGFloat = 54
-        let rect = CGRect(x: c.x - rx, y: c.y - ry - 6, width: rx * 2, height: ry * 2)
-        let pulse = 0.5 + 0.5 * sin(t * 2.2)
-        if back {
-            // The shell: a soft violet glow, brighter towards its edge.
-            ctx.fill(Path(ellipseIn: rect), with: .radialGradient(
-                Gradient(stops: [.init(color: Color(red: 0.55, green: 0.42, blue: 1.0).opacity(0.02), location: 0),
-                                 .init(color: Color(red: 0.55, green: 0.42, blue: 1.0).opacity(0.10 + 0.04 * pulse), location: 0.82),
-                                 .init(color: Color(red: 0.70, green: 0.62, blue: 1.0).opacity(0.22), location: 1)]),
-                center: CGPoint(x: rect.midX, y: rect.midY), startRadius: 0, endRadius: rx))
+    /// The tractor beam: teal, fading out towards the bottom, its strength breathing slowly.
+    private func drawBeam(_ ctx: GraphicsContext, w: CGFloat, h: CGFloat) {
+        let a = point(168, 96, w: w), b = point(232, 96, w: w)
+        let spread = 140 * scale
+        var beam = Path()
+        beam.move(to: a); beam.addLine(to: b)
+        beam.addLine(to: CGPoint(x: w / 2 + spread, y: h)); beam.addLine(to: CGPoint(x: w / 2 - spread, y: h))
+        beam.closeSubpath()
+        // The website's 0.16 to 0.26, a little stronger at this small size.
+        let strength = 1.5 * (0.16 + 0.10 * (1 - cos(2 * .pi * t / 6)) / 2)
+        ctx.fill(beam, with: .linearGradient(
+            Gradient(stops: [.init(color: Self.teal.opacity(strength), location: 0),
+                             .init(color: Self.teal.opacity(strength * 0.55), location: 0.55),
+                             .init(color: Self.teal.opacity(0), location: 1)]),
+            startPoint: CGPoint(x: w / 2, y: a.y), endPoint: CGPoint(x: w / 2, y: h)))
+    }
+
+    // MARK: The ads
+
+    /// CSS's cubic-bezier(.45, 0, .55, 1), the website's easing for the ads' rise.
+    private static func ease(_ x: Double) -> Double {
+        let (x1, y1, x2, y2) = (0.45, 0.0, 0.55, 1.0)
+        func bez(_ u: Double, _ p1: Double, _ p2: Double) -> Double {
+            let v = 1 - u
+            return 3 * v * v * u * p1 + 3 * v * u * u * p2 + u * u * u
+        }
+        var lo = 0.0, hi = 1.0, u = x
+        for _ in 0..<20 {
+            u = (lo + hi) / 2
+            if bez(u, x1, x2) < x { lo = u } else { hi = u }
+        }
+        return bez(u, y1, y2)
+    }
+
+    private func drawAds(_ ctx: GraphicsContext, w: CGFloat, h: CGFloat) {
+        let startY = h - 14
+        guard on else {
+            // Force Field off: a few ads just loiter at the bottom.
+            for (i, ad) in Self.ads.prefix(3).enumerated() {
+                let x = w / 2 + (ad.x - 200) * scale * 2.2
+                let y = startY + CGFloat(sin(t * 1.2 + Double(i) * 2)) * 2.5
+                drawAd(ctx, ad, at: CGPoint(x: x, y: y), angle: ad.r * 0.5, size: 1, alpha: 0.55)
+            }
             return
         }
-        // The rim, and a bright arc sweeping round it.
-        ctx.stroke(Path(ellipseIn: rect), with: .color(Color(red: 0.78, green: 0.72, blue: 1.0).opacity(0.28 + 0.12 * pulse)), lineWidth: 1)
-        let start = t * 0.9
-        var arc = Path()
-        for k in 0...28 {
-            let a = start + Double(k) / 28 * 0.9
-            let p = CGPoint(x: rect.midX + CGFloat(cos(a)) * rx, y: rect.midY + CGFloat(sin(a)) * ry)
-            if k == 0 { arc.move(to: p) } else { arc.addLine(to: p) }
+        let end = point(200, 104, w: w)
+        for (i, ad) in Self.ads.enumerated() {
+            // Each rises over 7.2 seconds, one every 0.72 seconds, as on the website.
+            var phase = ((t - Double(i) * 0.72) / 7.2).truncatingRemainder(dividingBy: 1)
+            if phase < 0 { phase += 1 }
+            let k = CGFloat(Self.ease(phase))
+            let start = CGPoint(x: w / 2 + (ad.x - 200) * scale, y: startY)
+            let p = CGPoint(x: start.x + (end.x - start.x) * k, y: start.y + (end.y - start.y) * k)
+            let alpha = phase < 0.12 ? phase / 0.12 : phase < 0.8 ? 1 : (1 - phase) / 0.2
+            drawAd(ctx, ad, at: p, angle: ad.r * (1 - 3 * Double(k)), size: 1 - 0.8 * k, alpha: alpha)
         }
-        ctx.stroke(arc, with: .color(Color(red: 0.60, green: 1.0, blue: 0.85).opacity(0.18)), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-        ctx.stroke(arc, with: .color(.white.opacity(0.75)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+    }
+
+    /// One ad: a rounded tag with its word.
+    private func drawAd(_ ctx: GraphicsContext, _ ad: Ad, at p: CGPoint, angle: Double, size: CGFloat, alpha: Double) {
+        guard alpha > 0.01, size > 0.01 else { return }
+        var c = ctx
+        c.opacity = alpha
+        c.translateBy(x: p.x, y: p.y)
+        c.rotate(by: .degrees(angle))
+        c.scaleBy(x: size * scale, y: size * scale)
+        let rect = CGRect(x: -ad.w / 2, y: -ad.h / 2, width: ad.w, height: ad.h)
+        c.fill(Path(roundedRect: rect, cornerRadius: 6, style: .continuous), with: .color(Self.hex(ad.fill)))
+        c.draw(Text(ad.word).font(.system(size: 11, weight: .heavy)).tracking(0.44).foregroundStyle(Self.hex(ad.ink)),
+               at: CGPoint(x: 0, y: 0.5))
     }
 
     // MARK: The saucer and its pilot
 
-    private func drawSaucer(_ ctx: GraphicsContext, hullW: CGFloat, hullH: CGFloat) {
-        let metalTop = on ? [Color(red: 0.95, green: 0.94, blue: 1.0), Color(red: 0.66, green: 0.62, blue: 0.86)]
-                          : [Color(white: 0.88), Color(white: 0.58)]
-        let metalBottom = on ? [Color(red: 0.42, green: 0.38, blue: 0.62), Color(red: 0.20, green: 0.17, blue: 0.36)]
-                             : [Color(white: 0.45), Color(white: 0.25)]
-
-        // Glow underneath.
-        let glowRect = CGRect(x: -hullW * 0.42, y: hullH * 0.2, width: hullW * 0.84, height: hullH * 1.1)
-        ctx.fill(Path(ellipseIn: glowRect), with: .radialGradient(
-            Gradient(colors: [(on ? Color(red: 0.45, green: 0.85, blue: 1.0) : Color.white).opacity(on ? 0.35 : 0.08), .clear]),
-            center: CGPoint(x: 0, y: hullH * 0.75), startRadius: 0, endRadius: hullW * 0.42))
-
-        // Underside and engine ring.
-        let under = CGRect(x: -hullW * 0.32, y: hullH * 0.05, width: hullW * 0.64, height: hullH * 0.62)
-        ctx.fill(Path(ellipseIn: under), with: .linearGradient(Gradient(colors: metalBottom),
-                                                              startPoint: CGPoint(x: 0, y: under.minY), endPoint: CGPoint(x: 0, y: under.maxY)))
-        let ring = under.insetBy(dx: hullW * 0.08, dy: hullH * 0.12).offsetBy(dx: 0, dy: hullH * 0.06)
-        let engine = 0.6 + 0.4 * sin(t * 3.1)
-        ctx.stroke(Path(ellipseIn: ring), with: .color((on ? Color(red: 0.45, green: 0.95, blue: 1.0) : Color(white: 0.6)).opacity(on ? 0.25 * engine : 0.2)), lineWidth: 4)
-        ctx.stroke(Path(ellipseIn: ring), with: .color((on ? Color(red: 0.75, green: 1.0, blue: 1.0) : Color(white: 0.7)).opacity(on ? 0.9 * engine : 0.4)), lineWidth: 1.2)
-        ctx.fill(Path(ellipseIn: CGRect(x: -4, y: under.maxY - 6, width: 8, height: 4)), with: .color((on ? Self.laser : Color(white: 0.6)).opacity(on ? 0.9 : 0.4)))
-
-        // The canopy: glass over the pilot.
-        let domeW: CGFloat = 54, domeH: CGFloat = 44
-        let dome = CGRect(x: -domeW / 2, y: -hullH * 0.35 - domeH * 0.78, width: domeW, height: domeH)
-        let domePath = Path(ellipseIn: dome)
-        ctx.fill(domePath, with: .linearGradient(Gradient(colors: [Color(red: 0.55, green: 0.85, blue: 1.0).opacity(0.22), Color(red: 0.25, green: 0.30, blue: 0.70).opacity(0.35)]),
-                                                 startPoint: CGPoint(x: 0, y: dome.minY), endPoint: CGPoint(x: 0, y: dome.maxY)))
-        var inside = ctx
-        inside.clip(to: domePath)
-        drawAlien(inside, base: CGPoint(x: 0, y: -hullH * 0.28))
-        // Glass highlights.
-        ctx.stroke(domePath, with: .color(.white.opacity(0.45)), lineWidth: 0.9)
-        var shine = Path()
-        shine.addArc(center: CGPoint(x: dome.midX, y: dome.midY + 4), radius: domeW * 0.40, startAngle: .degrees(200), endAngle: .degrees(245), clockwise: false)
-        ctx.stroke(shine, with: .color(.white.opacity(0.75)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-        ctx.fill(Path(ellipseIn: CGRect(x: dome.midX + domeW * 0.18, y: dome.minY + domeH * 0.18, width: 4, height: 3)), with: .color(.white.opacity(0.6)))
-
-        // The hull: brushed metal with a lit top edge and panel seams.
-        let hull = CGRect(x: -hullW / 2, y: -hullH * 0.5, width: hullW, height: hullH)
-        let hullPath = Path(ellipseIn: hull)
-        ctx.fill(hullPath, with: .linearGradient(Gradient(colors: metalTop + [metalBottom[0]]),
-                                                 startPoint: CGPoint(x: 0, y: hull.minY), endPoint: CGPoint(x: 0, y: hull.maxY)))
-        ctx.stroke(hullPath, with: .color(.white.opacity(on ? 0.55 : 0.35)), lineWidth: 0.8)
-        var seams = Path()
-        for k in [-0.30, -0.12, 0.12, 0.30] {
-            let x = hullW * CGFloat(k)
-            seams.move(to: CGPoint(x: x * 0.92, y: hull.minY + hullH * 0.18))
-            seams.addQuadCurve(to: CGPoint(x: x * 1.08, y: hull.maxY - hullH * 0.22), control: CGPoint(x: x * 1.04, y: 0))
+    private func drawCraft(_ ctx: GraphicsContext, w: CGFloat, bob: CGFloat) {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { point(x, y, w: w, bob: bob) }
+        // The glass dome, with the pilot inside.
+        ctx.fill(ellipse(at(200, 62), 40, 34), with: .color(on ? Self.hex(0x9ff0e2).opacity(0.35) : Color.white.opacity(0.18)))
+        ctx.fill(ellipse(at(200, 58), 13, 15), with: .color(on ? Self.hex(0x4cc94a) : Color(white: 0.62)))
+        for (x, tilt) in [(CGFloat(194), -18.0), (206, 18)] {
+            var eye = ctx
+            let c = at(x, 56)
+            eye.translateBy(x: c.x, y: c.y)
+            eye.rotate(by: .degrees(tilt))
+            eye.fill(Path(ellipseIn: CGRect(x: -4 * scale, y: -5.5 * scale, width: 8 * scale, height: 11 * scale)),
+                     with: .color(Self.hex(0x0b0820)))
         }
-        ctx.stroke(seams, with: .color(.black.opacity(0.12)), lineWidth: 0.7)
-        // A rim band, with running lights chasing round.
-        let band = hull.insetBy(dx: 3, dy: hullH * 0.26).offsetBy(dx: 0, dy: hullH * 0.08)
-        ctx.stroke(Path(ellipseIn: band), with: .color(.black.opacity(0.18)), lineWidth: 1.2)
-        let lit = Int(t * 7) % 9
-        for k in 0..<9 {
-            let a = Double.pi * (0.10 + 0.80 * Double(k) / 8)   // along the front half
-            let p = CGPoint(x: band.midX + CGFloat(cos(a)) * band.width / 2 * -1, y: band.midY + CGFloat(sin(a)) * band.height / 2)
-            let base = on ? Self.lightColors[k % Self.lightColors.count] : Color(white: 0.7)
-            let bright = on && k == lit
-            if bright {
-                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10)),
-                         with: .radialGradient(Gradient(colors: [base.opacity(0.8), .clear]), center: p, startRadius: 0, endRadius: 5))
+        // The hull.
+        ctx.fill(ellipse(at(200, 88), 104, 22), with: .color(on ? Self.hex(0x5b5390) : Color(white: 0.36)))
+        ctx.fill(ellipse(at(200, 80), 104, 20), with: .color(on ? Self.hex(0xd9d4f2) : Color(white: 0.78)))
+        ctx.fill(ellipse(at(200, 84), 92, 9), with: .color(on ? Self.hex(0xa49cd0) : Color(white: 0.58)))
+        // Five lights blinking in turn.
+        let lights: [(CGFloat, CGFloat)] = [(132, 85), (166, 88), (200, 89), (234, 88), (268, 85)]
+        for (i, light) in lights.enumerated() {
+            let color: Color
+            if on {
+                let k = (1 - cos(2 * .pi * (t - Double(i) * 0.3) / 1.8)) / 2
+                let (a, b) = (Self.lightOn, Self.lightBright)
+                color = Color(red: a.r + (b.r - a.r) * k, green: a.g + (b.g - a.g) * k, blue: a.b + (b.b - a.b) * k)
+            } else {
+                color = Color(white: 0.5)
             }
-            ctx.fill(Path(ellipseIn: CGRect(x: p.x - 1.9, y: p.y - 1.9, width: 3.8, height: 3.8)),
-                     with: .color(bright ? .white : base.opacity(on ? 0.9 : 0.5)))
+            ctx.fill(ellipse(at(light.0, light.1), 4, 4), with: .color(color))
         }
-    }
-
-    /// The pilot: a little green alien with big almond eyes, sitting in the canopy.
-    private func drawAlien(_ ctx: GraphicsContext, base: CGPoint) {
-        let sway = CGFloat(sin(t * 0.9)) * 1.4
-        let blink = t.truncatingRemainder(dividingBy: 4.3) < 0.12
-        var a = ctx
-        a.translateBy(x: base.x + sway, y: base.y)
-        let skin = on ? [Self.alienTop, Self.alienBottom] : [Color(white: 0.80), Color(white: 0.55)]
-        // Shoulders, then the head.
-        a.fill(Path(ellipseIn: CGRect(x: -15, y: -10, width: 30, height: 18)),
-               with: .linearGradient(Gradient(colors: [skin[1], skin[1].opacity(0.8)]), startPoint: CGPoint(x: 0, y: -10), endPoint: CGPoint(x: 0, y: 8)))
-        let head = CGRect(x: -11, y: -33, width: 22, height: 26)
-        a.fill(Path(ellipseIn: head), with: .linearGradient(Gradient(colors: skin), startPoint: CGPoint(x: 0, y: head.minY), endPoint: CGPoint(x: 0, y: head.maxY)))
-        // Antennae with glowing tips.
-        for side: CGFloat in [-1, 1] {
-            var stalk = Path()
-            stalk.move(to: CGPoint(x: side * 4, y: head.minY + 3))
-            stalk.addQuadCurve(to: CGPoint(x: side * 9, y: head.minY - 9), control: CGPoint(x: side * 5, y: head.minY - 6))
-            a.stroke(stalk, with: .color(skin[1]), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-            let tip = CGPoint(x: side * 9, y: head.minY - 9)
-            let glow = 0.6 + 0.4 * sin(t * 4 + Double(side))
-            a.fill(Path(ellipseIn: CGRect(x: tip.x - 4, y: tip.y - 4, width: 8, height: 8)),
-                   with: .radialGradient(Gradient(colors: [(on ? Self.laser : Color.white).opacity(0.7 * glow), .clear]), center: tip, startRadius: 0, endRadius: 4))
-            a.fill(Path(ellipseIn: CGRect(x: tip.x - 1.6, y: tip.y - 1.6, width: 3.2, height: 3.2)), with: .color(on ? Color(red: 0.85, green: 1.0, blue: 0.8) : .white))
-        }
-        // Big almond eyes, with a glint each.
-        for side: CGFloat in [-1, 1] {
-            var eye = a
-            eye.translateBy(x: side * 5, y: head.minY + 13)
-            eye.rotate(by: .degrees(Double(side) * 28))
-            let h: CGFloat = blink ? 0.8 : 7
-            eye.fill(Path(ellipseIn: CGRect(x: -4.2, y: -h / 2, width: 8.4, height: h)), with: .color(Color(red: 0.04, green: 0.06, blue: 0.08)))
-            if !blink {
-                eye.fill(Path(ellipseIn: CGRect(x: -2.2, y: -2.6, width: 2.2, height: 1.8)), with: .color(.white.opacity(0.9)))
-            }
-        }
-        // A small smile.
-        var mouth = Path()
-        mouth.addArc(center: CGPoint(x: 0, y: head.minY + 19), radius: 2.4, startAngle: .degrees(20), endAngle: .degrees(160), clockwise: false)
-        a.stroke(mouth, with: .color(.black.opacity(0.35)), lineWidth: 0.8)
-    }
-
-    // MARK: Ads, beams and bursts
-
-    private func drawAdsAndBeams(_ ctx: GraphicsContext, w: CGFloat, h: CGFloat, emitter: CGPoint) {
-        let lanes: [CGFloat] = [0.18, 0.5, 0.82]
-        let groundY = h * 0.86
-        for (i, lane) in lanes.enumerated() {
-            let phase = ((t / 3.0) + Double(i) / 3).truncatingRemainder(dividingBy: 1)
-            let x = w * lane + CGFloat(sin(t * 0.9 + Double(i) * 2)) * 6
-            let y = groundY + CGFloat(sin(t * 1.3 + Double(i))) * 3
-            let ad = CGRect(x: x - 14, y: y - 8.5, width: 28, height: 17)
-            let color = Self.adColors[i % Self.adColors.count]
-            guard on else { drawAd(ctx, ad, color: color, alpha: 0.7); continue }
-            switch phase {
-            case ..<0.40:
-                drawAd(ctx, ad.offsetBy(dx: 0, dy: CGFloat((0.4 - phase) * 18)), color: color, alpha: min(1, phase * 4))
-            case ..<0.52:
-                drawAd(ctx, ad, color: color, alpha: 1)
-                let k = (phase - 0.40) / 0.12
-                let head = CGPoint(x: emitter.x + (x - emitter.x) * k, y: emitter.y + (y - emitter.y) * k)
-                drawBeam(ctx, from: emitter, to: head)
-            case ..<0.82:
-                let k = (phase - 0.52) / 0.30
-                drawBurst(ctx, at: CGPoint(x: x, y: y), k: k, color: color, seed: i)
-            default:
-                break
-            }
-        }
-    }
-
-    /// A tapered beam: wide glow, green body and a white-hot core.
-    private func drawBeam(_ ctx: GraphicsContext, from a: CGPoint, to b: CGPoint) {
-        let dx = b.x - a.x, dy = b.y - a.y, len = max(1, sqrt(dx * dx + dy * dy))
-        let nx = -dy / len, ny = dx / len
-        func taper(_ startW: CGFloat, _ endW: CGFloat) -> Path {
-            var p = Path()
-            p.move(to: CGPoint(x: a.x + nx * startW, y: a.y + ny * startW))
-            p.addLine(to: CGPoint(x: b.x + nx * endW, y: b.y + ny * endW))
-            p.addLine(to: CGPoint(x: b.x - nx * endW, y: b.y - ny * endW))
-            p.addLine(to: CGPoint(x: a.x - nx * startW, y: a.y - ny * startW))
-            p.closeSubpath()
-            return p
-        }
-        ctx.fill(taper(3, 9), with: .color(Self.laser.opacity(0.16)))
-        ctx.fill(taper(1.6, 4), with: .linearGradient(Gradient(colors: [Self.laser.opacity(0.9), Self.laser.opacity(0.5)]), startPoint: a, endPoint: b))
-        ctx.fill(taper(0.6, 1.4), with: .color(.white.opacity(0.95)))
-        ctx.fill(Path(ellipseIn: CGRect(x: a.x - 5, y: a.y - 3.5, width: 10, height: 7)),
-                 with: .radialGradient(Gradient(colors: [.white, Self.laser.opacity(0)]), center: a, startRadius: 0, endRadius: 5))
-    }
-
-    /// An ad bursting: a flash, a shock ring, sparks and tumbling fragments.
-    private func drawBurst(_ ctx: GraphicsContext, at p: CGPoint, k: Double, color: Color, seed: Int) {
-        let fade = 1 - k
-        let flash = 10 + 30 * CGFloat(k)
-        ctx.fill(Path(ellipseIn: CGRect(x: p.x - flash / 2, y: p.y - flash / 2, width: flash, height: flash)),
-                 with: .radialGradient(Gradient(colors: [.white.opacity(0.9 * fade), Self.laser.opacity(0.5 * fade), .clear]),
-                                       center: p, startRadius: 0, endRadius: flash / 2))
-        let ring = 6 + 34 * CGFloat(k)
-        ctx.stroke(Path(ellipseIn: CGRect(x: p.x - ring / 2, y: p.y - ring / 4, width: ring, height: ring / 2)),
-                   with: .color(Self.laser.opacity(0.6 * fade)), lineWidth: 1.2)
-        for f in 0..<8 {
-            let angle = Double(f) / 8 * 2 * .pi + Double(seed)
-            let reach = CGFloat(5 + 24 * k)
-            // Sparks: short streaks flying out.
-            let s0 = CGPoint(x: p.x + CGFloat(cos(angle)) * reach * 0.6, y: p.y + CGFloat(sin(angle)) * reach * 0.6)
-            let s1 = CGPoint(x: p.x + CGFloat(cos(angle)) * reach, y: p.y + CGFloat(sin(angle)) * reach)
-            var spark = Path(); spark.move(to: s0); spark.addLine(to: s1)
-            ctx.stroke(spark, with: .color(.white.opacity(0.8 * fade)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
-            // Fragments of the ad, falling as they go.
-            if f % 2 == 0 {
-                let fp = CGPoint(x: p.x + CGFloat(cos(angle + 0.4)) * reach * 0.8, y: p.y + CGFloat(sin(angle + 0.4)) * reach * 0.8 + CGFloat(k * k * 12))
-                var frag = ctx
-                frag.translateBy(x: fp.x, y: fp.y)
-                frag.rotate(by: .radians(angle + k * 6))
-                let side = 4.5 * CGFloat(1 - k * 0.5)
-                frag.fill(Path(roundedRect: CGRect(x: -side / 2, y: -side / 2, width: side, height: side * 0.7), cornerRadius: 1), with: .color(color.opacity(fade)))
-            }
-        }
-    }
-
-    /// A glossy "AD" tag.
-    private func drawAd(_ ctx: GraphicsContext, _ rect: CGRect, color: Color, alpha: Double) {
-        let path = Path(roundedRect: rect, cornerRadius: 5)
-        ctx.fill(path, with: .linearGradient(Gradient(colors: [color.opacity(alpha), color.opacity(alpha * 0.75)]),
-                                             startPoint: CGPoint(x: rect.midX, y: rect.minY), endPoint: CGPoint(x: rect.midX, y: rect.maxY)))
-        ctx.stroke(path, with: .color(.white.opacity(0.35 * alpha)), lineWidth: 0.8)
-        var shine = Path()
-        shine.move(to: CGPoint(x: rect.minX + 4, y: rect.minY + 2.5)); shine.addLine(to: CGPoint(x: rect.maxX - 4, y: rect.minY + 2.5))
-        ctx.stroke(shine, with: .color(.white.opacity(0.35 * alpha)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
-        ctx.draw(Text("AD").font(.system(size: 8.5, weight: .heavy, design: .rounded)).foregroundStyle(.white.opacity(alpha)),
-                 at: CGPoint(x: rect.midX, y: rect.midY + 0.5))
     }
 }
 
