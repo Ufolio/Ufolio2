@@ -12,6 +12,7 @@ enum CleanLinks {
         "hsctatracking", "mkt_tok", "vero_id", "vero_conv", "oly_anon_id", "oly_enc_id", "rb_clickid",
         "s_cid", "sc_cid", "wickedid", "_openstat", "epik", "ref_src", "ref_url", "srsltid", "_kx",
         "gad_source", "gad_campaignid", "irclickid", "cmpid", "zanpid", "spm", "scm",
+        "_gl", "ef_id", "s_kwcid", "mibextid", "rdt_cid", "_branch_match_id", "_branch_referrer",
     ]
     /// Prefixes removed everywhere (utm_source, utm_medium, …; pk_campaign…).
     private static let prefixes = ["utm_", "pk_", "piwik_", "mtm_", "hsa_", "ga_"]
@@ -22,7 +23,11 @@ enum CleanLinks {
         "instagram.com": ["igshid", "igsh"], "amazon.co.uk": ["ref", "ref_", "pf_rd_r", "pf_rd_p", "pd_rd_r", "pd_rd_w", "pd_rd_wg", "content-id"],
         "amazon.com": ["ref", "ref_", "pf_rd_r", "pf_rd_p", "pd_rd_r", "pd_rd_w", "pd_rd_wg", "content-id"],
         "linkedin.com": ["trk", "trkinfo", "lipi", "trackingid"],
+        "tiktok.com": ["_r", "_t", "is_from_webapp", "sender_device", "sender_web_id", "share_app_id"],
+        "reddit.com": ["share_id", "rdt"],
     ]
+    /// Amazon's tags on every Amazon store (amazon.de, amazon.fr, amazon.co.jp…), not just two.
+    private static let amazon: Set<String> = ["ref", "ref_", "pf_rd_r", "pf_rd_p", "pd_rd_r", "pd_rd_w", "pd_rd_wg", "content-id"]
 
     static var isEnabled: Bool { Prefs.bool(Prefs.cleanLinks) }
 
@@ -32,7 +37,8 @@ enum CleanLinks {
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let query = components.percentEncodedQuery, !query.isEmpty else { return nil }
         let host = url.host?.lowercased().strippingWWW ?? ""
-        let siteRules = perSite.first { host == $0.key || host.hasSuffix("." + $0.key) }?.value ?? []
+        let siteRules = perSite.first { host == $0.key || host.hasSuffix("." + $0.key) }?.value
+            ?? (host.hasPrefix("amazon.") || host.contains(".amazon.") ? amazon : [])
         // Work on the raw, still-encoded pieces, so everything kept stays exactly as it was.
         let pieces = query.split(separator: "&", omittingEmptySubsequences: false)
         let kept = pieces.filter { piece in
