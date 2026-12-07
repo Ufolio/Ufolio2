@@ -155,7 +155,9 @@ final class PerformanceCenter: ObservableObject {
     private func relieveMemory(critical: Bool, from trigger: String) {
         lastRelief = Date()
         // Pictures kept in memory can always be fetched again, and so can cached page processes.
-        Task { await FaviconCache.shared.purgeMemory(); await RemoteImages.shared.purgeMemory() }
+        // Site icons only when critical: they're small (24 MB at most), and clearing them at every
+        // warning brought back letter tiles flashing in place of icons.
+        Task { if critical { await FaviconCache.shared.purgeMemory() }; await RemoteImages.shared.purgeMemory() }
         Speed.releaseCachedProcesses()
         Preloader.discard()
         for model in BrowserModel.all.allObjects {
