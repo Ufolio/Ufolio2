@@ -724,6 +724,8 @@ private struct TabPage: View {
     @ObservedObject var tab: BrowserTab
     @Environment(\.pageCornerRadius) private var radius
     private var corners: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+    /// The page's picture covers it until it has drawn (see below).
+    @State private var covered = false
 
     var body: some View {
         ZStack {
@@ -740,6 +742,20 @@ private struct TabPage: View {
             } else {
                 // A woken tab has a new web view, so key the host on it.
                 WebViewHost(webView: tab.webView).id(ObjectIdentifier(tab.webView))
+                // Until the page has drawn again after the switch: its own colour and last
+                // picture, as Safari does, instead of a grey gap and tiles filling in.
+                if covered {
+                    ZStack {
+                        Color(nsColor: tab.webView.underPageBackgroundColor ?? .windowBackgroundColor)
+                        if let picture = tab.previewImage {
+                            Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        }
+                    }
+                    .clipShape(corners)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.animation(.easeOut(duration: 0.12)))
+                }
             }
             if tab.crashed {
                 CrashedPage { tab.recoverFromCrash() }
@@ -769,6 +785,16 @@ private struct TabPage: View {
                 .clipShape(corners)
                 .transition(.opacity)
             }
+        }
+        .onAppear {
+            // Switched to a page that's already loaded: cover it until it has drawn in its new place.
+            guard !tab.isBlank, !tab.isAsleep, !tab.isLoading, tab.hasPageView, tab.webView.window == nil else { return }
+            covered = true
+            let webView = tab.webView
+            var done = false
+            func uncover() { guard !done else { return }; done = true; withAnimation(.easeOut(duration: 0.12)) { covered = false } }
+            DispatchQueue.main.async { WebKitExtras.afterNextFrame(webView) { DispatchQueue.main.async { uncover() } } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { uncover() }   // never longer than this
         }
     }
 }

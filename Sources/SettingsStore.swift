@@ -175,7 +175,7 @@ enum Prefs {
         autoRejectCookies: true,
         cleanLinks: true,
         lookalikeWarning: true,
-        tabSleepMinutes: 60,
+        tabSleepMinutes: 0,   // never, unless you choose a time
         autoCheckUpdates: true,
         autoInstallUpdates: true,
         betaUpdates: false,
@@ -191,7 +191,7 @@ enum Prefs {
         locationPolicy: PermissionPolicy.ask.rawValue,
         offerBookmarks: true,
         powerMode: PowerMode.automatic.rawValue,
-        memorySaver: true,
+        memorySaver: true,    // only with lots of tabs: your 10 most recent always stay ready
         autoPowerMode: true,
         blockAnnoyances: true,
         blockChatWidgets: false,

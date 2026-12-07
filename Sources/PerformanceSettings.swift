@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings › Performance: power modes, energy, memory and your footprint.
 struct PerformanceSettings: View {
     @AppStorage(Prefs.powerMode) private var mode = PowerMode.automatic.rawValue
-    @AppStorage(Prefs.tabSleepMinutes) private var tabSleep = 60.0
+    @AppStorage(Prefs.tabSleepMinutes) private var tabSleep = 0.0
     @AppStorage(Prefs.freeMemoryAutomatically) private var freeMemory = true
     @AppStorage(Prefs.memorySaver) private var memorySaver = true
     @AppStorage(Prefs.autoPowerMode) private var autoPowerMode = true
@@ -77,12 +77,12 @@ struct PerformanceSettings: View {
                     }
                 }
                 SettingsSwitch(title: "Memory Saver",
-                               detail: "Keeps Ufolio under its memory limit by putting the tabs you used least recently to sleep.",
+                               detail: "With lots of tabs open, keeps Ufolio under its memory limit by putting the tabs you haven’t used for a while to sleep. Your 10 most recent tabs always stay ready, so switching to them is instant.",
                                symbol: "memorychip", colors: PowerMode.eco.colors, isOn: $memorySaver)
                 if memorySaver {
                     LabeledContent("Memory limit") {
                         FluidPicker(selection: $memoryLimitGB, options:
-                            [(0.0, "Automatic (\(PerformanceCenter.format(max(1_073_741_824, PerformanceCenter.installedMemory / 4))))")]
+                            [(0.0, "Automatic (\(PerformanceCenter.format(PerformanceCenter.baseAutomaticLimit)))")]
                             + [1.0, 2.0, 3.0, 4.0, 6.0, 8.0].map { ($0, "\(Int($0)) GB") })
                     }
                 }
@@ -171,9 +171,6 @@ struct PerformanceSettings: View {
 
     private var memoryFootnote: String {
         var text = "Sleeping tabs free their memory and wake instantly with the page as you left it. Tabs playing sound or video never sleep."
-        if center.isPowerSaving && tabSleep > 15 {
-            text += " In \(center.effectiveMode.label), tabs sleep after 15 minutes."
-        }
         return text
     }
 

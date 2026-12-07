@@ -168,8 +168,10 @@ final class PerformanceCenter: ObservableObject {
         #if UFOLIO_TESTS
         FileHandle.standardError.write("pressure: \(trigger) \(critical ? "critical" : "warning"), auto-free \(Prefs.bool(Prefs.freeMemoryAutomatically))\n".data(using: .utf8)!)
         #endif
-        guard Prefs.bool(Prefs.freeMemoryAutomatically) else { return }
-        sleepBackgroundTabs(idleFor: critical ? 0 : 120, keepRecent: 3)   // short on memory: only your last few stay awake
+        // Tabs sleep only when the Mac is critically short (or Memory Saver is on): putting them to
+        // sleep at the first warning meant switching back to one showed a grey page reloading.
+        guard Prefs.bool(Prefs.freeMemoryAutomatically), critical else { return }
+        sleepBackgroundTabs(idleFor: 300, keepRecent: 6)   // the Mac itself critically short: still your last 6 stay
     }
 
     private func refresh() {
@@ -201,12 +203,9 @@ final class PerformanceCenter: ObservableObject {
 
     // MARK: Tab Sleep
 
-    /// Minutes before an inactive tab sleeps (0 = never). Battery Saver and Eco sleep tabs sooner.
-    var sleepMinutes: Double {
-        let chosen = Prefs.double(Prefs.tabSleepMinutes)
-        guard chosen > 0 else { return 0 }
-        return isPowerSaving ? min(chosen, 15) : chosen
-    }
+    /// Minutes before an inactive tab sleeps (0 = never). Your choice holds in every power mode:
+    /// tabs being there, ready, matters more than the little a sleeping tab saves.
+    var sleepMinutes: Double { max(0, Prefs.double(Prefs.tabSleepMinutes)) }
 
     /// Puts background tabs to sleep, skipping ones playing media or using the camera or microphone.
     func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = 10) {
@@ -285,8 +284,11 @@ final class PerformanceCenter: ObservableObject {
     static var baseMemoryLimit: UInt64 {
         let chosen = Prefs.double(Prefs.memoryLimitGB)
         if chosen > 0 { return UInt64(chosen * 1_073_741_824) }
-        return max(1_073_741_824, PerformanceCenter.installedMemory / 4)
+        // Plenty: tabs ready and quick matter more than a small memory figure (2 GB at least,
+        // 40% of the Mac's memory: about 6.4 GB on a 16 GB Mac).
+        return baseAutomaticLimit
     }
+    static var baseAutomaticLimit: UInt64 { max(2 * 1_073_741_824, PerformanceCenter.installedMemory * 2 / 5) }
 
     /// The limit right now: higher while Power Mode is on.
     static var memoryLimit: UInt64 { shared.powerBoost?.limit ?? baseMemoryLimit }

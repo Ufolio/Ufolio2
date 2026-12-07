@@ -324,10 +324,14 @@ final class BrowserModel: NSObject, ObservableObject {
     /// tab playing sound, using the camera, or in Picture in Picture), or that's still loading.
     /// Testing only. Read once: asking for the environment builds the whole table each time, and
     /// this was asked every minute in every window.
+    private static let lightSleepEnabled = false
     private static let lightSleepOff = ProcessInfo.processInfo.environment["UFOLIO_LIGHTSLEEP_OFF"] != nil
 
     private func lightSleepIdleTabs() {
-        guard Prefs.bool(Prefs.freeMemoryAutomatically), !Self.lightSleepOff else { return }
+        // Off: telling a page's process to give back memory threw away its drawn tiles, so pages
+        // (and any on screen sharing that process) flashed in big squares as they redrew, and a
+        // tab you went back to showed grey first. Smooth and steady comes first.
+        guard Self.lightSleepEnabled, Prefs.bool(Prefs.freeMemoryAutomatically), !Self.lightSleepOff else { return }
         let onScreen = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
         let selected = selectedTab, now = Date()
         let recent = recentTabIDs
@@ -337,7 +341,15 @@ final class BrowserModel: NSObject, ObservableObject {
                 || WebKitExtras.isPictureInPictureActive(tab.webView)
         }
         let awake = tabs.filter { !$0.isAsleep && $0.hasPageView }
-        let busyProcesses = Set(awake.filter(busy).map { WebKitExtras.processID($0.webView) })
+        // Processes showing a page anywhere (any window's tab in front, or its Split View
+        // partner) are left alone too: a tab here sharing one with a page on screen in another
+        // window had that page's drawn tiles thrown away, so it flashed in big squares as it redrew.
+        var busyProcesses = Set(awake.filter(busy).map { WebKitExtras.processID($0.webView) })
+        for model in BrowserModel.all.allObjects where model !== self {
+            for tab in model.tabs where tab.hasPageView && (tab === model.selectedTab || model.splitPair?.contains(tab.id) == true) {
+                busyProcesses.insert(WebKitExtras.processID(tab.webView))
+            }
+        }
         for tab in awake where !tab.memoryReleased && !busy(tab) && now.timeIntervalSince(tab.lastActive) > 1800 {
             let pid = WebKitExtras.processID(tab.webView)
             guard pid > 0, !busyProcesses.contains(pid) else { continue }

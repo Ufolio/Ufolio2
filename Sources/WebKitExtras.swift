@@ -28,6 +28,16 @@ enum WebKitExtras {
         unsafeBitCast(webView.method(for: selector), to: Setter.self)(webView, selector, muted ? 1 : 0)  // 1 = audio muted
     }
 
+    /// Runs `done` once the page has drawn its next frame on screen (straight away if WebKit
+    /// can't say). Used to keep a picture of the page up until the real one is ready.
+    static func afterNextFrame(_ webView: WKWebView, _ done: @escaping () -> Void) {
+        let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
+        guard webView.responds(to: selector) else { done(); return }
+        typealias WithBlock = @convention(c) (AnyObject, Selector, Any) -> Void
+        let block: @convention(block) () -> Void = { done() }
+        unsafeBitCast(webView.method(for: selector), to: WithBlock.self)(webView, selector, block)
+    }
+
     static func canPictureInPicture(_ webView: WKWebView) -> Bool { bool(webView, "_canTogglePictureInPicture") }
     static func togglePictureInPicture(_ webView: WKWebView) { call(webView, "_togglePictureInPicture") }
     static func isPictureInPictureActive(_ webView: WKWebView) -> Bool { bool(webView, "_isPictureInPictureActive") }
