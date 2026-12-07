@@ -486,10 +486,20 @@ final class ContentBlocker: ObservableObject {
         guard Prefs.bool(Prefs.autoUpdateLists) else { return }
         let stale = lists.filter { $0.enabled && $0.sourceURL != nil && Date().timeIntervalSince($0.updatedAt) > 7 * 86_400 }
         for (i, list) in stale.prefix(10).enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 45) { [weak self] in
-                guard let self, Prefs.bool(Prefs.autoUpdateLists), !self.isWorking else { return }
-                self.update(list)
+            updateWhenFree(list, after: Double(i) * 45)
+        }
+    }
+
+    /// Busy with another list (or the user's own import): tries again a little later rather than
+    /// leaving this one a day out of date. Gives up after a few goes.
+    private func updateWhenFree(_ list: FilterList, after delay: Double, tries: Int = 0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, Prefs.bool(Prefs.autoUpdateLists) else { return }
+            guard !self.isWorking else {
+                if tries < 5 { self.updateWhenFree(list, after: 60, tries: tries + 1) }
+                return
             }
+            self.update(list)
         }
     }
 
