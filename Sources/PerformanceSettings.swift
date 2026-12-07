@@ -283,7 +283,7 @@ private struct MemoryRow: View {
 }
 
 /// A leaf in the toolbar while Battery Saver or Eco is on (chosen, or Automatic on battery):
-/// tabs sleep sooner, background pages are slowed and nothing loads ahead. Click for Performance.
+/// background pages are slowed and nothing loads ahead. Click for Performance.
 struct PowerSaverToolbarButton: View {
     @ObservedObject private var center = PerformanceCenter.shared
     @State private var hovering = false
@@ -299,8 +299,10 @@ struct PowerSaverToolbarButton: View {
                     .onHover { hovering = $0 }
             }
             .buttonStyle(.plain)
-            .help("\(title): tabs sleep sooner and pages in the background are slowed to save power. Click to change.")
+            // No tooltip: the leaf goes when power saving ends, and a tooltip due on a view that's
+            // gone can bring Ufolio down (see TabStrip).
             .accessibilityLabel(title)
+            .accessibilityHint("Pages in the background are slowed to save power. Opens Performance settings.")
             .transition(.scale.combined(with: .opacity))
         }
     }

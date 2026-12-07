@@ -983,7 +983,7 @@ extension BrowserTab: WKNavigationDelegate {
         // as a middle-click, so the page went to yet another background tab and you were left on
         // a blank one.
         if action.navigationType == .linkActivated, action.modifierFlags.contains(.command) || action.buttonNumber == 2,
-           action.sourceFrame.webView === webView, webView.backForwardList.currentItem != nil,
+           (action.sourceFrame as WKFrameInfo?)?.webView === webView, webView.backForwardList.currentItem != nil,
            let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
             model?.newTab(url: url, select: false)
             decisionHandler(.cancel, preferences)
