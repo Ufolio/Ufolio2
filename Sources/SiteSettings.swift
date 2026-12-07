@@ -61,5 +61,6 @@ struct SiteSettingsPanel: View {
         }
         .padding(16)
         .frame(width: 330)
+        .environment(\.isPrivateWindow, privately)   // (a popover may not pass it on: no icon saved from Stealth)
     }
 }

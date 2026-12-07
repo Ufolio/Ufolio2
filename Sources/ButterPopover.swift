@@ -34,14 +34,18 @@ private struct ButterPopoverAnchor<Content: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         context.coordinator.anchor = view
-        context.coordinator.build = { AnyView(content()) }
+        // Its own hosting view starts a fresh environment: Stealth is passed on, or icons shown in
+        // a Stealth window's panels were saved to disk.
+        let privately = context.environment.isPrivateWindow
+        context.coordinator.build = { AnyView(content().environment(\.isPrivateWindow, privately)) }
         context.coordinator.prewarmSoon()
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
         let coordinator = context.coordinator
-        coordinator.build = { AnyView(content()) }
+        let privately = context.environment.isPrivateWindow
+        coordinator.build = { AnyView(content().environment(\.isPrivateWindow, privately)) }
         coordinator.closed = { if isPresented { isPresented = false } }
         if shown { coordinator.show() } else { coordinator.close() }
     }
