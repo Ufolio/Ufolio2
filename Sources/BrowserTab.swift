@@ -242,7 +242,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     func updateSiteColor() {
         var color: NSColor?
-        if let url, url.scheme?.hasPrefix("http") == true, !isAsleep {
+        if let url, url.scheme?.hasPrefix("http") == true, !isAsleep, hasPageView {   // (never makes a page view)
             color = (webView.themeColor ?? webView.underPageBackgroundColor)?.usingColorSpace(.sRGB)
             if let c = color, c.alphaComponent < 0.5 { color = nil }
         }
@@ -383,6 +383,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
             }
             tab.model?.scheduleSessionSave()
             ExtensionEvents.changed(tab)
+            tab.updateSiteColor()   // leaving a site for a blank page or another site: its colour goes
         }
         bind(\.isLoading) { tab, value in if tab.isLoading != value { tab.isLoading = value } }
         // The page's colour for the toolbar (as Safari does): its theme colour, else its background.

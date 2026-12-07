@@ -107,6 +107,10 @@ struct AddressBar: View {
                 onEndEditing: {
                     text = displayText
                     suggestions.dismiss()
+                },
+                onPasteAndGo: { pasted in
+                    suggestions.dismiss()
+                    onGo(pasted)
                 }
             )
 
@@ -197,6 +201,8 @@ struct AddressTextField: NSViewRepresentable {
     /// Return true to leave the field (give focus back to the page).
     let onCancel: () -> Bool
     let onEndEditing: () -> Void
+    /// Paste and Go: straight to what was pasted (never a suggestion that happened to be selected).
+    var onPasteAndGo: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -216,7 +222,7 @@ struct AddressTextField: NSViewRepresentable {
             guard let field, let coordinator else { return }
             field.stringValue = text
             coordinator.parent.text = text
-            coordinator.parent.onSubmit()
+            if let go = coordinator.parent.onPasteAndGo { go(text) } else { coordinator.parent.onSubmit() }
             field.window?.makeFirstResponder(nil)
         }
         field.onFocus = { [weak field, weak coordinator = context.coordinator] in
@@ -319,7 +325,7 @@ final class FocusTextField: NSTextField {
     }
 
     // Right-click while typing: the usual menu, with Paste and Go under Paste.
-    func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
+    @objc func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
         guard let item = pasteAndGoItem() else { return menu }
         let paste = menu.items.firstIndex { $0.action == #selector(NSText.paste(_:)) }
         menu.insertItem(item, at: paste.map { $0 + 1 } ?? 0)
