@@ -38,7 +38,7 @@ enum OriginWarmup {
     /// Opens the connections a page on this site is about to need, through this web view (its
     /// profile, or a Stealth window's own). Stealth windows use only the built-in list.
     static func warm(_ url: URL?, in webView: WKWebView?, privately: Bool = false) {
-        guard enabled, let host = url?.host, let webView else { return }
+        guard enabled, Live.isOn("headStart"), let host = url?.host, let webView else { return }
         let site = Domains.site(host)
         var origins = known[site] ?? []
         if !privately { origins += (learned[site] ?? []).filter { !origins.contains($0) } }
@@ -308,6 +308,7 @@ final class CacheWarmer: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     static func warm(_ urls: [URL], store: WKWebsiteDataStore) {
+        guard Live.isOn("headStart") else { return }
         let wanted = urls.filter { url in
             guard let host = url.host else { return false }
             return !BuiltInRules.isBlocked(host) && !Preloader.hasSideEffects(url)

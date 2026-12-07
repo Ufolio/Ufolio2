@@ -33,7 +33,9 @@ final class NoticeCenter: ObservableObject {
     func forceField(blocked: Int, site: String) {
         guard blocked >= 15, !site.isEmpty, Self.allowed, !Self.forceFieldSites.contains(site) else { return }
         Self.forceFieldSites.insert(site)
-        post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: "Force Field", detail: "\(blocked.formatted()) ads and trackers stopped on this page"))
+        post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: Live.text("notice.forceField.title", "Force Field"),
+                    detail: Live.text("notice.forceField.detail", "\(blocked.formatted()) ads and trackers stopped on this page",
+                                      ["count": blocked.formatted()])))
     }
 
     /// Arriving at YouTube with Force Field on: an honest word that YouTube's ads can't always be
@@ -42,8 +44,9 @@ final class NoticeCenter: ObservableObject {
     func youTube() {
         // (Turning Browser Alerts off in Settings used to leave this one coming back every visit.)
         guard Prefs.bool(Prefs.showNotices) else { return }
-        post(Notice(symbol: "exclamationmark.shield.fill", colors: Self.amber, title: "Force Field on YouTube",
-                    detail: "Ufolio can’t guarantee that Force Field blocks every ad on YouTube. This isn’t something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too.",
+        post(Notice(symbol: "exclamationmark.shield.fill", colors: Self.amber,
+                    title: Live.text("notice.youtube.title", "Force Field on YouTube"),
+                    detail: Live.text("notice.youtube.detail", "Ufolio can’t guarantee that Force Field blocks every ad on YouTube. This isn’t something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too."),
                     long: true))
     }
 
@@ -51,13 +54,16 @@ final class NoticeCenter: ObservableObject {
     /// what you're waiting on, unless notices are switched off.
     func cloakMail(from sender: String, subject: String) {
         guard Prefs.bool(Prefs.showNotices) else { return }
-        post(Notice(symbol: "envelope.fill", colors: Self.blue, title: "New in Cloak from \(sender)",
-                    detail: "\(subject) — open Cloak in the toolbar to read it"))
+        post(Notice(symbol: "envelope.fill", colors: Self.blue,
+                    title: Live.text("notice.cloak.title", "New in Cloak from \(sender)", ["sender": sender]),
+                    detail: Live.text("notice.cloak.detail", "\(subject) — open Cloak in the toolbar to read it", ["subject": subject])))
     }
 
     /// "We preloaded BBC because you visit it often. Preloading makes your favourite sites open faster."
     private static func headStartFrequent(_ site: String) -> String {
-        "We preloaded \(site) because you visit it often. Preloading makes your favourite sites open faster."
+        Live.text("notice.headStart.frequent",
+                  "We preloaded \(site) because you visit it often. Preloading makes your favourite sites open faster.",
+                  ["site": site])
     }
 
     /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes). `frequentSite`:
@@ -74,9 +80,9 @@ final class NoticeCenter: ObservableObject {
     }
 
     private func postHeadStart(_ frequentSite: String?) {
-        post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start",
+        post(Notice(symbol: "bolt.fill", colors: Self.blue, title: Live.text("notice.headStart.title", "Head Start"),
                     detail: frequentSite.map(Self.headStartFrequent)
-                        ?? "This page was preloaded before you clicked, so it opened faster."))
+                        ?? Live.text("notice.headStart.link", "This page was preloaded before you clicked, so it opened faster.")))
     }
 
     private func post(_ notice: Notice) {

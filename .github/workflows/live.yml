@@ -1,0 +1,66 @@
+# Publishes the live pack (live/live.json): Ufolio's wording and feature switches, changed without
+# a new version. Checks it, signs it with Ufolio's update key and puts it on the live-pack branch,
+# where copies of Ufolio fetch it every 4 hours. See live/README.md.
+name: Publish live pack
+
+on:
+  push:
+    branches: [main]
+    paths: ['live/live.json', '.github/workflows/live.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-live-pack
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the pack
+        run: |
+          python3 -I - <<'PY'
+          import json, re, sys, urllib.request
+          p = json.load(open("live/live.json"))
+          v = p.get("version")
+          assert isinstance(v, int) and v > 0, "version must be a whole number above 0"
+          for k, t in (p.get("text") or {}).items():
+              assert isinstance(t, str) and t.strip(), f"text {k} is empty"
+              assert t.count("{") == t.count("}"), f"text {k} has unbalanced {{ }}"
+              assert len(t) < 600, f"text {k} is too long"
+          for k, s in (p.get("switches") or {}).items():
+              assert isinstance(s, bool), f"switch {k} must be true or false"
+          try:
+              live = json.load(urllib.request.urlopen("https://raw.githubusercontent.com/${{ github.repository }}/live-pack/live.json", timeout=20))
+              if v <= live["version"]:
+                  print(f"::error::Raise \"version\" above {live['version']}: Ufolio only takes a newer pack."); sys.exit(1)
+          except urllib.error.HTTPError as e:
+              if e.code != 404: raise
+          print(f"live pack version {v} looks good")
+          PY
+
+      - name: Sign
+        env:
+          HUSH_UPDATE_KEY: ${{ secrets.HUSH_UPDATE_KEY }}
+        run: |
+          mkdir -p out
+          cp live/live.json out/live.json
+          { printf 'ufolio-live\n'; cat out/live.json; } > signed-input
+          swift scripts/sign-update.swift signed-input > out/live.json.sig
+          swift tests/youtube/verify-signatures.swift --live out/live.json
+
+      - name: Publish to the live-pack branch
+        run: |
+          cd out
+          git init -q -b live-pack
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add live.json live.json.sig
+          git commit -qm "Live pack $(python3 -I -c 'import json; print(json.load(open("live.json"))["version"])')"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live-pack

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "text": {
+    "notice.headStart.frequent": "We preloaded {site} because you visit it often. Preloading makes your favourite sites open faster."
+  },
+  "switches": {
+    "headStart": true,
+    "tabPreviews": true,
+    "bookmarkOffer": true,
+    "autoPiP": true
+  }
+}

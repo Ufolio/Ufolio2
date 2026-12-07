@@ -12,6 +12,19 @@ let files: [(path: String, prefix: String)] = [
     ("rules/wallpapers.json", "ufolio-wallpapers\n"),
 ]
 let key = try Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: publicKey)!)
+// `--live <file>`: just the live pack (live/live.json), signed by the Publish live pack workflow.
+if let i = CommandLine.arguments.firstIndex(of: "--live"), i + 1 < CommandLine.arguments.count {
+    let path = CommandLine.arguments[i + 1]
+    guard let data = FileManager.default.contents(atPath: path),
+          let sigText = try? String(contentsOfFile: path + ".sig", encoding: .utf8),
+          let sig = Data(base64Encoded: sigText.trimmingCharacters(in: .whitespacesAndNewlines)),
+          key.isValidSignature(sig, for: Data("ufolio-live\n".utf8) + data) else {
+        print("::error::\(path) isn't signed with Ufolio's update key (check the HUSH_UPDATE_KEY secret)")
+        exit(1)
+    }
+    print("signed: \(path)")
+    exit(0)
+}
 var ok = true
 for file in files where FileManager.default.fileExists(atPath: file.path) || !file.path.hasSuffix("wallpapers.json") {
     guard let data = FileManager.default.contents(atPath: file.path),
