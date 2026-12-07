@@ -1987,7 +1987,8 @@ struct ClickBlocker: NSViewRepresentable {
         }
         /// True when a blocker in `window` covers this point (in window coordinates).
         static func covers(_ point: NSPoint, in window: NSWindow) -> Bool {
-            all.allObjects.contains { blocker in
+            guard all.count > 0 else { return false }   // nearly always: no list made per scroll or mouse move
+            return all.allObjects.contains { blocker in
                 blocker.window === window && !blocker.isHiddenOrHasHiddenAncestor
                     && blocker.convert(blocker.bounds, to: nil).contains(point)
             }
