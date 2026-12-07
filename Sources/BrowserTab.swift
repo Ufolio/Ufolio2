@@ -948,6 +948,21 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         }
     }
 
+    /// Its window has closed: the page ends now (no sound left playing without a window), but the
+    /// tab is kept like a sleeping one, history and all, so it would wake if the window came back.
+    func endForClosedWindow() {
+        guard hasPageView, !isAsleep else { return }
+        let state = webView.interactionState
+        let store = webView.configuration.websiteDataStore
+        let zoom = webView.pageZoom
+        tearDown()
+        madeWebView = nil
+        waitingStore = store
+        sleepState = state
+        zoomBeforeSleep = zoom
+        isAsleep = true
+    }
+
     func tearDown() {
         // A floating video goes first, so WebKit isn't left with a window for a page that's gone.
         if !isAsleep, hasPageView, WebKitExtras.isPictureInPictureActive(webView) { WebKitExtras.togglePictureInPicture(webView) }

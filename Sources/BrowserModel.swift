@@ -690,7 +690,7 @@ final class BrowserModel: NSObject, ObservableObject {
     /// which for the last one closed was often not until the next Stealth window opened: its
     /// pages kept running out of sight, and by then a Stealth window was open again, so the
     /// answers were never forgotten.)
-    /// A normal window has closed: its tabs are saved for next time, then its pages end now. They
+    /// A normal window has closed: its tabs are saved for next time, then their pages end now. They
     /// waited until SwiftUI let go of the window (often not until another opened), and a video
     /// kept playing with no window to stop it from.
     func normalWindowClosed() {
@@ -698,7 +698,7 @@ final class BrowserModel: NSObject, ObservableObject {
         closePreview()
         scheduleSessionSave()
         saveSessionNow()
-        for tab in tabs { tab.tearDown() }
+        for tab in tabs { tab.endForClosedWindow() }
     }
 
     func stealthWindowClosed() {

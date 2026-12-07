@@ -148,6 +148,10 @@ struct BrowserWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             if (note.object as? NSWindow) === model.window {
                 TrafficLights.align(in: model.window)
+                if model.windowClosed {   // shown again: its tab in front wakes (they slept as it closed)
+                    model.windowClosed = false
+                    model.selectedTab?.wakeIfNeeded()
+                }
                 model.ensureTab()
             }
         }
