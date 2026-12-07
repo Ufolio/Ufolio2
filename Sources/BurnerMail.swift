@@ -360,11 +360,26 @@ final class BurnerMail: ObservableObject {
         return links.first { url in words.contains { url.absoluteString.lowercased().contains($0) } }
     }
 
+    /// The email's words, without its markup. Done by hand: macOS's HTML reader runs WebKit, which
+    /// fetched the email's pictures (tracking pixels telling the sender it was opened) and held
+    /// the main thread while it did.
     static func plainText(fromHTML html: String) -> String {
-        guard !html.isEmpty, let data = html.data(using: .utf8),
-              let text = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.html,
-                                                                      .characterEncoding: String.Encoding.utf8.rawValue],
-                                                 documentAttributes: nil).string else { return "" }
+        guard !html.isEmpty else { return "" }
+        var text = String(html.prefix(400_000))
+        func replace(_ pattern: String, _ with: String) {
+            text = text.replacingOccurrences(of: pattern, with: with, options: [.regularExpression, .caseInsensitive])
+        }
+        replace("<(script|style|head)[^>]*>[\\s\\S]*?</\\1\\s*>", " ")
+        replace("<!--[\\s\\S]*?-->", " ")
+        replace("<(br|/p|/div|/tr|/li|/h[1-6])[^>]*>", "\n")
+        // A link's address stays next to its words: the confirmation link is looked for in the text.
+        replace("<a\\s[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>", " $1 ")
+        replace("<[^>]+>", " ")
+        for (entity, char) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")] {
+            text = text.replacingOccurrences(of: entity, with: char, options: .caseInsensitive)
+        }
+        replace("[ \\t]+", " ")
+        replace("\\s*\n\\s*", "\n")
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
