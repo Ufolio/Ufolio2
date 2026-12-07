@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.62.0
+
+- Bug fixes and performance improvements
+- PushQuick: wording and fixes reach you without waiting for a new version
+- Force Field: spots "turn off your ad blocker" messages and removes them for you
+- Animations: new tabs and the Bookmarks & History sidebar glide in
+- Setup Guide: a new frosted look, and SF throughout
+
 ## 0.62.0-beta.4
 
 - Bug fixes and performance improvements
