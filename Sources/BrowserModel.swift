@@ -764,7 +764,7 @@ final class BrowserModel: NSObject, ObservableObject {
         if tabs.isEmpty {
             // Keep a fresh tab ready in case the window is shown again (it should never be empty).
             newTab(usePreferredPage: false)
-            (window ?? NSApp.keyWindow)?.performClose(nil)
+            window?.performClose(nil)   // only its own window (the key window could be another one)
             return
         }
         if wasSelected {
