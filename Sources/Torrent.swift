@@ -376,10 +376,10 @@ struct TorrentContents {
     /// Traps worth pointing out before you open a torrent.
     private static func analyse(_ t: TorrentContents, hiddenDirection: Bool, unsafePath: Bool) -> [String] {
         var warnings: [String] = []
-        let mediaBytes = t.files.filter { media.contains($0.ext) }.reduce(Int64(0)) { $0 + $1.size }
+        let mediaBytes = t.files.filter { media.contains($0.ext) }.reduce(Int64(0)) { $0 &+ $1.size }   // (&+: a made-up file size must not overflow and crash)
         let videoName = t.name.range(of: #"(?i)\b(2160p|1080p|720p|480p|x264|x265|hevc|h\.?264|blu-?ray|web-?dl|webrip|hdrip|dvdrip|brrip|hdtv|s\d{2}e\d{2}|movie|film)\b"#,
                                      options: .regularExpression) != nil
-        let looksLikeMedia = videoName || (t.totalSize > 0 && mediaBytes * 2 > t.totalSize)
+        let looksLikeMedia = videoName || (t.totalSize > 0 && mediaBytes > t.totalSize / 2)
         let programs = t.files.filter { executable.contains($0.ext) }
 
         let disguised = t.files.filter { file in
