@@ -108,6 +108,10 @@ struct SettingsView: View {
     /// Ufolio violet, as on the website, unless you've picked an accent colour of your own.
     private var tint: Color {
         let choice = AccentChoice(rawValue: accent) ?? .system
+        // Reborn: the window's own colour leads (green), never the old violet.
+        if Reborn.isOn, choice == .system {
+            return UserDefaults.standard.string(forKey: RebornTint.key) ?? "green" == "green" ? RebornTint.accentGreen : Color.accentColor
+        }
         return choice == .system ? SettingsColors.violet : (choice.color ?? SettingsColors.violet)
     }
 
@@ -116,13 +120,14 @@ struct SettingsView: View {
             if Reborn.isOn {
                 // Reborn, as the browser window: the soft peach-to-lavender sidebar over frosted
                 // glass, the section on white, in the light.
+                // The whole window frosted in the browser's colour (Settings › Appearance › Window).
                 HStack(spacing: 0) {
                     sidebar
                         .frame(width: 250)
-                        .background { RebornChrome(ownGlass: true) }
                     Rectangle().fill(Reborn.hairline).frame(width: 1)
-                    detail.background(Reborn.canvas)
+                    detail
                 }
+                .background { RebornChrome(ownGlass: true) }
             } else {
                 HStack(spacing: 0) {
                     sidebar
@@ -1023,8 +1028,6 @@ struct AppearanceSettings: View {
                 Section { RebornWindowSettings() } header: { SectionTitle("Window") }
             }
 
-            // (Reborn always has its sidebar: no layout to choose.)
-            if !Reborn.isOn {
             Section {
                 HStack(spacing: 18) {
                     ForEach(TabLayout.allCases) { option in
@@ -1046,8 +1049,8 @@ struct AppearanceSettings: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
             } header: { SectionTitle("Tabs") } footer: {
-                Footnote("Down the side, drag the column’s edge to resize it, or double-click the edge for icons only.")
-            }
+                Footnote(Reborn.isOn ? "Down the side, your tabs sit in the sidebar with your favourite sites; along the top, they sit in a row under the toolbar."
+                         : "Down the side, drag the column’s edge to resize it, or double-click the edge for icons only.")
             }
 
             Section {

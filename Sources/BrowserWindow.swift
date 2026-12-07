@@ -475,10 +475,13 @@ struct BrowserWindow: View {
 
     @AppStorage("reborn.sidebarHidden") private var rebornSidebarHidden = false
 
-    /// Ufolio Reborn: the soft sidebar, then a white toolbar over the page, edge to edge.
+    /// Tabs down the side (the sidebar, unless hidden) or along the top (Settings › Appearance › Tabs).
+    private var rebornSidebarShown: Bool { sideTabs && !rebornSidebarHidden }
+
+    /// Ufolio Reborn: the sidebar (or a row of tabs along the top), the toolbar, then the page.
     private var rebornLayout: some View {
         HStack(spacing: 0) {
-            if !rebornSidebarHidden {
+            if rebornSidebarShown {
                 RebornSidebar(model: model) {
                     withAnimation(Reborn.spring) { rebornSidebarHidden = true }
                 }
@@ -486,6 +489,11 @@ struct BrowserWindow: View {
             }
             VStack(spacing: 0) {
                 rebornToolbar
+                // Tabs along the top: their row under the toolbar.
+                if !sideTabs {
+                    WindowTabBar(model: model, toolbarColor: .clear, leadingInset: 10, showsSpaceAndNewTab: true)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 // Bookmarks, centred under the address pill (Settings › Show Bookmarks Bar).
                 if showBookmarkBar && !model.isPrivate {
                     // Tucked up close under the address pill, with room before the page.
@@ -524,18 +532,19 @@ struct BrowserWindow: View {
                 .overlay { LinkPreviewOverlay(model: model) }
                 .overlay { NoticeHost(center: model.notices) }
                 .overlay { UpdateNoticeHost() }
-                .padding(.leading, rebornSidebarHidden ? 10 : 2)
+                .padding(.leading, rebornSidebarShown ? 2 : 10)
                 .padding([.trailing, .bottom], 10)
             }
         }
         .animation(Reborn.spring, value: rebornSidebarHidden)
+        .animation(Reborn.spring, value: sideTabs)
     }
 
     /// As in the photo: back and forward at the left, the address in a grey pill in the middle
     /// (Force Field, Reader and PiP inside it), downloads and share at the right.
     private var rebornToolbar: some View {
         HStack(spacing: 6) {
-            if rebornSidebarHidden {
+            if sideTabs && rebornSidebarHidden {
                 GlassCluster {
                     ToolbarIconButton(symbol: "sidebar.left", help: "Show Sidebar") {
                         withAnimation(Reborn.spring) { rebornSidebarHidden = false }
@@ -553,11 +562,11 @@ struct BrowserWindow: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 12)
+            // Force Field for the site in front, in a glass circle of its own.
+            SelectedTab(model: model) { tab in
+                if tab.url?.scheme?.hasPrefix("http") == true { GlassCluster { ShieldsButton(tab: tab) } }
+            }
             GlassCluster {
-                // Force Field for the site in front (out of the address pill, into the tools).
-                SelectedTab(model: model) { tab in
-                    if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
-                }
                 if !model.isPrivate { BurnerMailButton(model: model) }   // Cloak
                 SyncToolbarButton(model: model)
                 if !model.isPrivate { ExtensionButtons() }
@@ -566,7 +575,7 @@ struct BrowserWindow: View {
                 MoreMenuButton(model: model)
             }
         }
-        .padding(.leading, rebornSidebarHidden ? (isFullScreen ? 12 : 84) : 12)
+        .padding(.leading, rebornSidebarShown ? 12 : (isFullScreen ? 12 : 84))
         .padding(.trailing, 12)
         // The window buttons' row height, so they line up with the capsules when the sidebar's hidden.
         .frame(height: Chrome.titleRowHeight)
@@ -724,7 +733,7 @@ private struct MorePanel: View {
             }
             divider
             zoomRow
-            if !Reborn.isOn { layoutRow }
+            layoutRow
             divider
             group {
                 row(compactMode ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
@@ -1335,14 +1344,25 @@ struct ShieldsPanel: View {
         // The whole panel is the website's night sky, the saucer glowing at the top, in Day and
         // Night alike (over the popover's glass, the page behind used to show through).
         .background {
-            ZStack {
-                LinearGradient(colors: [GuardPalette.panelTop, GuardPalette.panelBottom], startPoint: .top, endPoint: .bottom)
-                EllipticalGradient(colors: [GuardPalette.violet.opacity(shieldsUp ? 0.34 : 0.12), .clear],
-                                   center: .init(x: 0.5, y: 0.13), startRadiusFraction: 0, endRadiusFraction: 0.5)
+            if Reborn.isOn {
+                // Reborn: frosted glass in the window's colour (always its night form, so the
+                // saucer and the white words read clearly), with a soft glow under the saucer.
+                ZStack {
+                    RebornChrome(ownGlass: true)
+                    EllipticalGradient(colors: [ForceFieldColor.lit.opacity(shieldsUp ? 0.18 : 0.06), .clear],
+                                       center: .init(x: 0.5, y: 0.13), startRadiusFraction: 0, endRadiusFraction: 0.5)
+                }
+                .ignoresSafeArea()
+            } else {
+                ZStack {
+                    LinearGradient(colors: [GuardPalette.panelTop, GuardPalette.panelBottom], startPoint: .top, endPoint: .bottom)
+                    EllipticalGradient(colors: [GuardPalette.violet.opacity(shieldsUp ? 0.34 : 0.12), .clear],
+                                       center: .init(x: 0.5, y: 0.13), startRadiusFraction: 0, endRadiusFraction: 0.5)
+                }
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
         }
-        .presentationBackground(GuardPalette.panelTop)
+        .presentationBackground(Reborn.isOn ? Color.clear : GuardPalette.panelTop)
         .environment(\.colorScheme, .dark)
         .animation(.smooth(duration: 0.26), value: shieldsUp)
         // The chart moved on to this hour (it only moved when something was blocked, so after a
@@ -1357,7 +1377,8 @@ struct ShieldsPanel: View {
         // in from below, faded in over the bottom rather than cut off at an edge, then the status
         // line, white on the night.
         VStack(spacing: 2) {
-            GuardIllustration(on: shieldsUp, blocked: tab.blockedOnPage)
+            // (Reborn: no stars of its own, so the saucer floats on the frosted glass.)
+            GuardIllustration(on: shieldsUp, blocked: tab.blockedOnPage, stars: !Reborn.isOn)
                 .frame(height: 176)
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.7),
                                              .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
@@ -2169,7 +2190,9 @@ struct VisualEffect: NSViewRepresentable {
         let view = NSVisualEffectView()
         view.material = material
         view.blendingMode = blending
-        view.state = .followsWindowActiveState
+        // Reborn keeps its glass see-through even when the window is behind another (macOS
+        // otherwise turns it flat grey).
+        view.state = Reborn.isOn ? .active : .followsWindowActiveState
         view.appearance = appearance
         return view
     }

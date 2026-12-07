@@ -90,6 +90,8 @@ enum RebornTint: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let key = "reborn.tint"
+    /// Ufolio green, for switches and highlights when the window is green.
+    static let accentGreen = Color(red: 0.20, green: 0.70, blue: 0.38)
     static let frostingKey = "reborn.frosting"
 
     var title: String {
@@ -104,7 +106,7 @@ enum RebornTint: String, CaseIterable, Identifiable {
     func colors(night: Bool) -> [Color] {
         switch (self, night) {
         case (.green, false): return [Color(red: 0.86, green: 0.96, blue: 0.89), Color(red: 0.79, green: 0.92, blue: 0.83)]
-        case (.green, true): return [Color(red: 0.06, green: 0.17, blue: 0.11), Color(red: 0.03, green: 0.10, blue: 0.07)]
+        case (.green, true): return [Color(red: 0.10, green: 0.32, blue: 0.19), Color(red: 0.05, green: 0.19, blue: 0.12)]
         case (.grey, false): return [Color(white: 0.94), Color(white: 0.89)]
         case (.grey, true): return [Color(white: 0.18), Color(white: 0.13)]
         case (.white, false): return [Color(white: 1), Color(white: 0.975)]
@@ -134,9 +136,10 @@ struct RebornChrome: View {
         ZStack {
             // The Mac's most see-through glass (the sidebar's), lightly tinted, so the desktop
             // really does glow through; solid when frosting is off.
-            if frosting { VisualEffect(material: .sidebar, blending: .behindWindow) }
+            // At night the HUD glass, the most see-through dark glass the Mac has.
+            if frosting { VisualEffect(material: night ? .hudWindow : .sidebar, blending: .behindWindow) }
             LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
-                .opacity(frosting ? (night ? 0.34 : 0.3) : 1)
+                .opacity(frosting ? (night ? 0.42 : 0.3) : 1)
         }
         .animation(.easeInOut(duration: 0.35), value: tint)
         .animation(.easeInOut(duration: 0.35), value: frosting)
