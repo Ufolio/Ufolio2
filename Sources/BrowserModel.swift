@@ -620,6 +620,37 @@ final class BrowserModel: NSObject, ObservableObject {
     }
 
     /// A tab from last time, waiting to load until you click it.
+    /// After a crash that wasn't followed by reopening the tabs (it happened twice in a row): the
+    /// tabs from before, kept aside so the crash notice can still bring them back.
+    static func keepCrashedSession() {
+        let d = UserDefaults.standard
+        guard d.stringArray(forKey: "crashedSession") == nil else { return }   // the first one's tabs
+        for (from, to) in [("lastSession", "crashedSession"), ("lastSessionSpaces", "crashedSessionSpaces"),
+                           ("lastSessionTitles", "crashedSessionTitles")] {
+            if let list = d.stringArray(forKey: from) { d.set(list, forKey: to) }
+        }
+    }
+    static var hasCrashedSession: Bool { !(UserDefaults.standard.stringArray(forKey: "crashedSession") ?? []).isEmpty }
+
+    /// The crash notice's Reopen Them: those tabs, waiting unloaded, in this window.
+    func reopenCrashedSession() {
+        let d = UserDefaults.standard
+        let urls = d.stringArray(forKey: "crashedSession") ?? []
+        let spaces = d.stringArray(forKey: "crashedSessionSpaces") ?? []
+        let titles = d.stringArray(forKey: "crashedSessionTitles") ?? []
+        for key in ["crashedSession", "crashedSessionSpaces", "crashedSessionTitles"] { d.removeObject(forKey: key) }
+        var first: BrowserTab?
+        for (index, text) in urls.prefix(500).enumerated() {
+            guard let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { continue }
+            let space = spaces.indices.contains(index) ? UUID(uuidString: spaces[index]).flatMap { SpaceStore.shared.space($0)?.id } : nil
+            let title = titles.count == urls.count ? titles[index] : nil
+            let tab = addRestoredTab(url, space: space ?? SpaceStore.shared.defaultSpace.id, title: title)
+            if first == nil, tab.spaceID == spaceID { first = tab }
+        }
+        if let first { selectedID = first.id }
+        scheduleSessionSave()
+    }
+
     private func addRestoredTab(_ url: URL, space: UUID, title: String? = nil) -> BrowserTab {
         let tab = BrowserTab(model: self, store: SpaceStore.shared.dataStore(forSpace: space), waiting: true)
         tab.spaceID = space

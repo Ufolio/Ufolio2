@@ -31,7 +31,12 @@ enum CrashLog {
     /// Whether to bring back last time's tabs after a crash: once in a row only, so a page that
     /// brings Ufolio down can't do it again at every launch.
     static func shouldRestoreAfterCrash() -> Bool {
-        guard crashedLastTime, !UserDefaults.standard.bool(forKey: restoredKey) else { return false }
+        guard crashedLastTime else { return false }
+        guard !UserDefaults.standard.bool(forKey: restoredKey) else {
+            // Not reopened: kept aside, so the next save can't lose them (the notice offers them).
+            BrowserModel.keepCrashedSession()
+            return false
+        }
         UserDefaults.standard.set(true, forKey: restoredKey)
         return true
     }
@@ -85,6 +90,7 @@ enum CrashLog {
     /// A clean quit: nothing to report next time.
     static func quittingNormally() {
         UserDefaults.standard.removeObject(forKey: restoredKey)
+        for key in ["crashedSession", "crashedSessionSpaces", "crashedSessionTitles"] { UserDefaults.standard.removeObject(forKey: key) }
         guard crashFD >= 0 else { return }
         ftruncate(crashFD, 0)
     }
@@ -94,12 +100,17 @@ enum CrashLog {
         guard unexpected != nil else { return }
         unexpected = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            let canReopen = !tabsCameBack && BrowserModel.hasCrashedSession
             DialogHost.show(HushDialog(
                 art: .symbol("exclamationmark.triangle.fill"), theme: .caution, motion: .pulse,
                 title: "Ufolio quit unexpectedly last time",
-                message: "Sorry about that. A note of what happened was kept on your Mac (it’s never sent anywhere). " + (tabsCameBack ? "Your tabs from last time are back, just as you left them." : "Your tabs from last time weren’t reopened, in case one of them caused it. They’re in History."),
-                choices: [.init(title: "View Details"), .init(title: "OK", role: .primary)],
-                completion: { choice, _ in if choice == 0 { NSWorkspace.shared.open(logFile) } }), in: nil)
+                message: "Sorry about that. A note of what happened was kept on your Mac (it’s never sent anywhere). " + (tabsCameBack ? "Your tabs from last time are back, just as you left them."
+                    : canReopen ? "Your tabs from last time weren’t reopened, in case one of them caused it. You can still reopen them." : ""),
+                choices: [.init(title: "View Details")] + (canReopen ? [.init(title: "Reopen Them")] : []) + [.init(title: "OK", role: .primary)],
+                completion: { choice, _ in
+                    if choice == 0 { NSWorkspace.shared.open(logFile) }
+                    if canReopen, choice == 1 { BrowserModel.frontmostNormal?.reopenCrashedSession() }
+                }), in: nil)
         }
     }
 
