@@ -376,6 +376,7 @@ struct BrowserWindow: View {
                     // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
                     GlassCluster {
                         SyncToolbarButton(model: model)
+                        PowerSaverToolbarButton()
                         DownloadsButton()
                         if !model.isPrivate { ExtensionButtons() }
                         NewTabToolbarButton(model: model)
@@ -467,6 +468,7 @@ struct BrowserWindow: View {
             // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).
             GlassCluster {
                 SyncToolbarButton(model: model)
+                PowerSaverToolbarButton()
                 DownloadsButton()
                 if !model.isPrivate { ExtensionButtons() }   // up to three
                 NewTabToolbarButton(model: model)
