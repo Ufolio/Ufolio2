@@ -129,11 +129,17 @@ final class PaletteModel: ObservableObject {
         let spaces = SpaceStore.shared
         var found: [(score: Int, order: Int, item: PaletteItem)] = []
         var order = 0
+        let lowered = q.lowercased()
+        // (Not huge data: addresses, which made every keystroke slow.)
+        func inAddress(_ tab: BrowserTab) -> Bool {
+            guard q.count >= 3, let text = tab.url?.absoluteString, text.utf8.count < 4096 else { return false }
+            return text.lowercased().contains(lowered)
+        }
         for model in models {
             for tab in model.tabs {
                 order += 1
                 let s = max(PaletteSearch.score(q, tab.displayTitle), PaletteSearch.score(q, tab.url?.host ?? ""),
-                            q.count >= 3 && (tab.url?.absoluteString.lowercased().contains(q.lowercased()) ?? false) ? 40 : 0)
+                            inAddress(tab) ? 40 : 0)
                 guard s > 0 else { continue }
                 var where_: [String] = []
                 if let host = tab.url?.host?.strippingWWW { where_.append(host) }
