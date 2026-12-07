@@ -130,10 +130,23 @@ final class Updater: ObservableObject {
     @MainActor
     func check(userInitiated: Bool) async {
         switch state {
-        case .checking, .downloading, .ready: return
+        case .checking, .downloading: return
         default: break
         }
+        // A downloaded update waiting to be installed: still look for a newer one (one comes out
+        // most days on Beta, and it could otherwise wait a week behind an older one).
+        let waiting = pending?.version
         state = .checking
+        defer {
+            // Nothing newer (or the check failed): the one waiting is still ready to install.
+            if let waiting, let still = pending?.version {
+                switch state {
+                case .checking, .upToDate, .idle, .failed: state = .ready(version: still)
+                default: break
+                }
+                _ = waiting
+            }
+        }
         do {
             // HUSH_UPDATE_API lets a test point Hush at a local fake server; normal users never set it.
             let api = Self.apiBase
@@ -178,6 +191,7 @@ final class Updater: ObservableObject {
             guard let found else { state = .upToDate; return }
             let version = found.version
             guard Self.isNewer(version, than: currentVersion) else { state = .upToDate; return }
+            if let waiting, !Self.isNewer(version, than: waiting) { state = .ready(version: waiting); return }
             // A version that didn't start and was rolled back is skipped until a newer one is out.
             if UserDefaults.standard.string(forKey: Rollback.skipKey) == version {
                 state = .upToDate
@@ -415,12 +429,14 @@ final class Updater: ObservableObject {
             try await Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", newApp.path])
             try? FileManager.default.removeItem(at: zip)
 
+            if let old = pending, old.workDir != workDir { try? FileManager.default.removeItem(at: old.workDir) }   // replaced by a newer one
             pending = (latest.version, newApp, workDir)
             state = .ready(version: latest.version)
             noteReady()
         } catch {
             try? FileManager.default.removeItem(at: workDir)
-            state = .failed(error.localizedDescription)
+            // The one already downloaded (if any) is still there to install.
+            if let pending { state = .ready(version: pending.version) } else { state = .failed(error.localizedDescription) }
         }
     }
 
