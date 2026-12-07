@@ -1221,7 +1221,8 @@ extension BrowserTab: WKNavigationDelegate {
         let space = challenge.protectionSpace
         // One sign-in box per site and realm: a page asking several times at once used to stack
         // up identical boxes. Later requests wait and get the same answer.
-        let key = "\(space.host):\(space.port)|\(space.realm ?? "")"
+        // (Per window kind and profile: a Stealth window's answer was handed to a normal tab too.)
+        let key = "\(isPrivate ? "stealth" : profileID?.uuidString ?? "default")|\(space.host):\(space.port)|\(space.realm ?? "")"
         if Self.waitingSignIns[key] != nil { Self.waitingSignIns[key]?.append(completionHandler); return }
         Self.waitingSignIns[key] = []
         let finish: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void = { disposition, credential in
