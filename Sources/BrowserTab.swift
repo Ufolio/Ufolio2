@@ -977,7 +977,12 @@ extension BrowserTab: WKNavigationDelegate {
         // ⌘-click opens the link in a new background tab.
         // Only web addresses: anything else goes through the checks below.
         // (A middle-click does the same, as in every other browser, instead of replacing this page.)
+        // Only a link clicked in this page: a tab opened from another one's right-click menu
+        // ("Open Link in New Tab") gets its first page with that click's button number, which read
+        // as a middle-click, so the page went to yet another background tab and you were left on
+        // a blank one.
         if action.navigationType == .linkActivated, action.modifierFlags.contains(.command) || action.buttonNumber == 2,
+           action.sourceFrame.webView === webView, webView.backForwardList.currentItem != nil,
            let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
             model?.newTab(url: url, select: false)
             decisionHandler(.cancel, preferences)
