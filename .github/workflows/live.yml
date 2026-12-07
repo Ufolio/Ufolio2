@@ -1,7 +1,7 @@
-# Publishes the live pack (live/live.json): Ufolio's wording and feature switches, changed without
+# PushQuick: publishes live/live.json: Ufolio's wording and feature switches, changed without
 # a new version. Checks it, signs it with Ufolio's update key and puts it on the live-pack branch,
 # where copies of Ufolio fetch it every 4 hours. See live/README.md.
-name: Publish live pack
+name: PushQuick
 
 on:
   push:

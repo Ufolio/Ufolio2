@@ -1,12 +1,16 @@
 {
-  "version": 1,
+  "version": 2,
   "text": {
-    "notice.headStart.frequent": "We preloaded {site} because you visit it often. Preloading makes your favourite sites open faster."
+    "notice.headStart.frequent": "We preloaded {site} because you visit it often. Preloading makes your favourite sites open faster.",
+    "update.readyTitle": "Update Ready!",
+    "update.readyBy": "Good news: an update is ready to go. Installing takes just a moment. If now isn't a good time, it installs on its own after {date}.",
+    "update.ready": "Good news: an update is ready to go. Installing takes just a moment. If now isn't a good time, you can wait up to 7 days before it installs on its own."
   },
   "switches": {
     "headStart": true,
     "tabPreviews": true,
     "bookmarkOffer": true,
-    "autoPiP": true
+    "autoPiP": true,
+    "adWall": true
   }
 }

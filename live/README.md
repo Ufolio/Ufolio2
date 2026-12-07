@@ -1,6 +1,6 @@
-# Live pack
+# PushQuick
 
-`live.json` changes Ufolio's wording and switches features on or off **without a new version**.
+PushQuick changes Ufolio's wording and switches features on or off **without a new version**.
 Push a change to `main` and GitHub checks it, signs it and publishes it; copies of Ufolio pick it up
 within about 4 hours (or a couple of minutes after they next open).
 
@@ -9,7 +9,7 @@ within about 4 hours (or a couple of minutes after they next open).
    - `text`: wording by key. `{site}`-style names are filled in by Ufolio and must match the built-in
      wording's names exactly, or Ufolio keeps its own wording.
    - `switches`: `false` turns a feature off everywhere; remove it (or `true`) to turn it back on.
-3. Commit and push. Check the **Publish live pack** run on GitHub.
+3. Commit and push. Check the **PushQuick** run on GitHub.
 
 ## Text keys
 

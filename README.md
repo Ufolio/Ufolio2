@@ -189,7 +189,7 @@ All settings live in **Ufolio Browser › Settings…** (⌘,).
 - Live search suggestions send what you type in the address bar to your chosen search engine,
   like every browser does. You can turn them off in Settings › General.
 - Sync goes through your own iCloud Drive, Mac to Mac. Ufolio never sees it.
-- Force Field's rules and Ufolio's live pack (wording and feature switches) are downloaded from
+- Force Field's rules and PushQuick (wording and feature switches) are downloaded from
   this repository every few hours: plain downloads with no identifiers, each signed with the
   project's key, so a changed copy is refused.
 - The blocked-ads counter uses WebKit's own reporting of blocked requests, the same one
@@ -273,9 +273,9 @@ python3 tests/youtube/run.py --publish
 </details>
 
 <details>
-<summary><b>Changing wording and switches without a release</b></summary>
+<summary><b>PushQuick: changing wording and switches without a release</b></summary>
 
-The live pack (`live/live.json`) holds the wording of Ufolio's notices and banners, and switches
+PushQuick (`live/live.json`) holds the wording of Ufolio's notices and banners, and switches
 that turn features off everywhere if one misbehaves. Raise its `"version"`, edit and push to
 `main`: GitHub Actions (`.github/workflows/live.yml`) checks it, signs it with the
 `HUSH_UPDATE_KEY` secret and publishes it to the `live-pack` branch. Copies of Ufolio pick it up
@@ -309,7 +309,7 @@ within about 4 hours. Every key and switch is listed in [live/README.md](live/RE
 | `Sources/FilterConverter.swift` | Turns imported filter lists into WebKit rules |
 | `Sources/ElementZapper.swift` | Click-to-hide for page elements |
 | `Sources/AdWall.swift` | Spots and removes "turn off your ad blocker" walls |
-| `Sources/LivePack.swift` | The live pack: wording and feature switches from GitHub |
+| `Sources/LivePack.swift` | PushQuick: wording and feature switches from GitHub |
 | `Sources/BurnerMail.swift`, `Sources/BurnerMailView.swift` | Cloak: throwaway addresses and their inbox |
 | `Sources/Sync.swift`, `Sources/SyncWindow.swift` | Sync through iCloud Drive |
 | `Sources/HistoryWindow.swift` | The History center |
