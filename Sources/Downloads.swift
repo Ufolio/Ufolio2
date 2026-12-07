@@ -724,17 +724,19 @@ private struct DownloadRow: View {
 
     private var progressText: String {
         guard item.totalBytes > 0 else { return item.state == .paused ? "" : "Starting…" }
-        let done = ByteCountFormatter.string(fromByteCount: Int64(item.progress * Double(item.totalBytes)), countStyle: .file)
+        let done = ByteCountFormatter.string(fromByteCount: Int64(exactly: (item.progress * Double(item.totalBytes)).rounded()) ?? 0, countStyle: .file)
         let total = ByteCountFormatter.string(fromByteCount: item.totalBytes, countStyle: .file)
         var text = "\(done) of \(total)"
         if item.state == .downloading, rate > 1 {
             let left = Double(item.totalBytes) * (1 - item.progress) / rate
-            text += " · " + Self.remaining(left)
+            let r = Self.remaining(left); if !r.isEmpty { text += " · " + r }
         }
         return text
     }
 
     static func remaining(_ seconds: Double) -> String {
+        // (Sizes come from the server: a made-up one mustn't crash the conversion below.)
+        guard seconds.isFinite, seconds < 1e9 else { return "" }
         if seconds < 5 { return "almost done" }
         if seconds < 60 { return "\(Int(seconds.rounded(.up) / 5) * 5 + 5) sec left" }
         let minutes = Int((seconds / 60).rounded())
