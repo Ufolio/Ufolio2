@@ -1264,6 +1264,41 @@ struct ShieldsButton: View {
 
     var body: some View {
         Button { showing.toggle() } label: {
+            if Reborn.isOn { rebornLabel } else { addressLabel }
+        }
+        .buttonStyle(.plain)
+        .modifier(ShieldsButtonExtras(tab: tab, shieldsUp: shieldsUp, showing: $showing, pulse: $pulse,
+                                      lastPulse: $lastPulse, reduceMotion: reduceMotion))
+    }
+
+    /// Reborn: a glass circle in the toolbar, the shield in the middle and what it stopped on
+    /// this page in a small badge on its corner.
+    private var rebornLabel: some View {
+        let count = shieldsUp ? tab.blockedOnPage : 0
+        return Image(systemName: shieldsUp ? "shield.lefthalf.filled" : "shield.slash")
+            .font(ToolbarIcon.font)
+            .foregroundStyle(shieldsUp ? ForceFieldColor.on : Color.secondary)
+            .frame(width: Chrome.controlHeight, height: Chrome.controlHeight)
+            .ufolioGlass(in: Circle(), edge: 0.12)
+            .overlay(alignment: .topTrailing) {
+                if count > 0 {
+                    Text(count > 99 ? "99+" : "\(count)")
+                        .font(.system(size: 9, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 15, minHeight: 15)
+                        .background(Capsule().fill(ForceFieldColor.on))
+                        .offset(x: 4, y: -3)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .scaleEffect(pulse ? 1.08 : 1)
+            .contentShape(Circle())
+            .animation(.snappy(duration: 0.2), value: count > 0)
+    }
+
+    @ViewBuilder private var addressLabel: some View {
             // Inside the address bar: a small shield, green while Force Field protects this site
             // (with what it stopped on this page), grey and slashed when it's off for it.
             let count = shieldsUp ? tab.blockedOnPage : 0
@@ -1284,8 +1319,20 @@ struct ShieldsButton: View {
             .scaleEffect(pulse ? 1.08 : 1)
             .contentShape(Capsule())
             .animation(.snappy(duration: 0.2), value: count > 0)
-        }
-        .buttonStyle(.plain)
+    }
+}
+
+/// What the Force Field button does besides its look: its tooltip, pulse and panel.
+private struct ShieldsButtonExtras: ViewModifier {
+    @ObservedObject var tab: BrowserTab
+    let shieldsUp: Bool
+    @Binding var showing: Bool
+    @Binding var pulse: Bool
+    @Binding var lastPulse: Date
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
         .help(shieldsUp ? "Force Field: blocking ads and trackers on this site" : "Force Field is off for this site")
         #if UFOLIO_TESTS
         // UFOLIO_SHOW_GUARD: the panel opens by itself after a few seconds (to look at it).

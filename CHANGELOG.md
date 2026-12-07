@@ -11,6 +11,11 @@
 - Picture in Picture: a PiP badge in the address bar when a video can float
 - Memory: Ufolio uses what it needs to stay fast, or limit it in Settings
 
+## 0.62.0-beta.2
+
+- Bug fixes and performance improvements
+- Developer options: click the Ufolio logo on the Start page 5 times
+
 ## 0.62.0-beta.1
 
 - Bug fixes and performance improvements
