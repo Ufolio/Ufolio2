@@ -1697,7 +1697,8 @@ struct GuardIllustration: View {
     @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60,
+        // Half the frames in Battery Saver and Eco (smooth enough for a gentle scene, half the work).
+        TimelineView(.animation(minimumInterval: PerformanceCenter.shared.isPowerSaving ? 1.0 / 30 : 1.0 / 60,
                                 paused: reduceMotion || activeState == .inactive || (onlyWhenKey && activeState != .key))) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
