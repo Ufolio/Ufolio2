@@ -14,8 +14,8 @@ extension View {
     ///   - material: the frosting before macOS 26.
     ///   - interactive: on macOS 26, the glass reacts to the pointer and to presses (for things you click).
     func ufolioGlass<S: InsettableShape>(in shape: S, edge: Double = 0.1, material: Material = .regularMaterial,
-                                         interactive: Bool = false) -> some View {
-        modifier(UfolioGlass(shape: shape, edge: edge, material: material, interactive: interactive))
+                                         interactive: Bool = false, lift: Double = 0) -> some View {
+        modifier(UfolioGlass(shape: shape, edge: edge, material: material, interactive: interactive, lift: lift))
     }
 
     /// Applies `transform` only before macOS 26: for things Liquid Glass already does itself, such as
@@ -40,12 +40,16 @@ private struct UfolioGlass<S: InsettableShape>: ViewModifier {
     let edge: Double
     let material: Material
     let interactive: Bool
+    /// How much lighter than plain glass (0 = plain): a white wash over it, so it doesn't read dark.
+    let lift: Double
 
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+            let glass = lift > 0 ? Glass.regular.tint(Color.white.opacity(lift)) : .regular
+            content.glassEffect(interactive ? glass.interactive() : glass, in: shape)
         } else {
             content
+                .background(shape.fill(Color.white.opacity(lift)))
                 .background(material, in: shape)
                 .overlay(shape.strokeBorder(Color.primary.opacity(edge)).allowsHitTesting(false))
         }

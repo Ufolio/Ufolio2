@@ -626,13 +626,20 @@ private struct SetupBackdrop: View {
     /// Ufolio green, as in the logo.
     static let green = Color(red: 0.24, green: 0.74, blue: 0.40)
     let hue: Double
+    @Environment(\.colorScheme) private var scheme
+    private var night: Bool { scheme == .dark }
 
     var body: some View {
         ZStack {
             // Solid to the pointer: the page behind can't be clicked through it.
             ClickBlocker()
-            // The window's own frosted glass and colour (Settings › Appearance › Window).
-            RebornChrome(ownGlass: true)
+            // Frosted glass, lightly tinted Ufolio green: white-based by day, black-based by night.
+            VisualEffect(material: night ? .hudWindow : .sidebar, blending: .behindWindow)
+            LinearGradient(colors: night
+                               ? [Color(red: 0.10, green: 0.32, blue: 0.19), Color(red: 0.05, green: 0.19, blue: 0.12)]
+                               : [Color(red: 0.86, green: 0.96, blue: 0.89), Color(red: 0.79, green: 0.92, blue: 0.83)],
+                           startPoint: .top, endPoint: .bottom)
+                .opacity(night ? 0.42 : 0.3)
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 1.2), value: hue)

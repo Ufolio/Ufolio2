@@ -115,7 +115,7 @@ jobs:
           case "$V" in
             *-beta.*) TITLE="v${V%%-beta.*}-beta${V##*-beta.}" ;;
             # Experimental builds carry the name of what they're trying out.
-            *-exp.*) TITLE="Ufolio Reborn (v${V%%-exp.*}-exp${V##*-exp.})" ;;
+            *-exp.*) TITLE="v${V%%-exp.*}-exp${V##*-exp.}" ;;
             *)
               # The Nth stable release of this major.minor version: 0.59.0 → stable1, 0.59.1 → stable2.
               MM="$(echo "$V" | cut -d. -f1-2)"

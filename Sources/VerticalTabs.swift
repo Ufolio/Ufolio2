@@ -46,17 +46,22 @@ struct SideTabBar: View {
 
     /// The window buttons sit here (Hush lines them up), then the page controls.
     private var topRow: some View {
-        HStack(spacing: 2) {
+        // The buttons sit straight on the column, on the window buttons' line, with a soft circle
+        // when pointed at. (In a glass capsule they ran into the column's rounded corner.)
+        HStack(spacing: 0) {
             Color.clear.frame(width: 70, height: 1)
             Spacer(minLength: 0)
             if !compact {
-                GlassCluster {
+                // A narrow column drops Reload, then Back and Forward, rather than spill past its edge.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) { SidebarButton(model: model); SelectedTab(model: model) { NavButtons(tab: $0) } }
+                    HStack(spacing: 0) { SidebarButton(model: model); SelectedTab(model: model) { NavButtons(tab: $0, reload: false) } }
                     SidebarButton(model: model)
-                    SelectedTab(model: model) { NavButtons(tab: $0) }
                 }
             }
         }
-        .padding(.trailing, 8)
+        .environment(\.toolbarHoverCircles, true)
+        .padding(.trailing, 6)
         .frame(height: Chrome.titleRowHeight - 16)
         // Only the empty space moves the window. With the drag on the whole row, every click on
         // the sidebar and back/forward buttons had to get past the window drag first, which made
@@ -174,13 +179,16 @@ private struct SideTabList: View {
                             return NSItemProvider(object: id.uuidString as NSString)
                         }
                         .onDrop(of: [.text], delegate: SideTabDrop(target: id, model: model, dragging: $dragging))
-                        .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
+                        // New tabs slide in from the left, growing and sharpening as they land.
+                        .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .scale(scale: 0.85, anchor: .leading))
+                                                    .combined(with: .opacity).combined(with: AnyTransition(.blurReplace)),
+                                                removal: .opacity))
                         .id(id)
                 }
             }
             .padding(.horizontal, 6)
             .padding(.bottom, 12)
-            .animation(.spring(response: 0.28, dampingFraction: 0.88), value: tabs.map(\.id))
+            .animation(.spring(response: 0.38, dampingFraction: 0.74), value: tabs.map(\.id))
         }
         // The current tab is scrolled into view when it changes (switching by keyboard or the
         // palette to a tab further down used to leave it out of sight).

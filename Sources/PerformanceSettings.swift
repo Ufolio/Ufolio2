@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Settings › Performance: power modes, energy, memory and your footprint.
 struct PerformanceSettings: View {
-    @AppStorage(Reborn.limitMemoryKey) private var limitMemory = false
     @AppStorage(Prefs.powerMode) private var mode = PowerMode.automatic.rawValue
     @AppStorage(Prefs.tabSleepMinutes) private var tabSleep = 0.0
     @AppStorage(Prefs.freeMemoryAutomatically) private var freeMemory = true
@@ -103,12 +102,6 @@ struct PerformanceSettings: View {
                                detail: "When your Mac runs low on memory, Ufolio puts background tabs to sleep straight away.",
                                symbol: "memorychip.fill", colors: PowerMode.balanced.colors,
                                isOn: $freeMemory)
-                if Reborn.isOn {
-                    SettingsSwitch(title: "Limit how much memory Ufolio uses",
-                                   detail: "Ufolio uses the memory it needs to stay fast. Turn this on to keep it lean: fewer recent pages kept ready, and closed tabs' memory handed back sooner.",
-                                   symbol: "gauge.with.dots.needle.33percent", colors: PowerMode.balanced.colors,
-                                   isOn: $limitMemory)
-                }
             } header: { SectionTitle("Memory") } footer: {
                 Footnote(memoryFootnote)
             }

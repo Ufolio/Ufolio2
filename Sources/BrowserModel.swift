@@ -15,7 +15,7 @@ final class BrowserModel: NSObject, ObservableObject {
 
     func refreshChromeColor() {
         // Tabs down the side: always Ufolio's own look, never the website's colour.
-        let side = Prefs.string(Prefs.tabLayout) == TabLayout.side.rawValue && !Reborn.isOn
+        let side = Prefs.string(Prefs.tabLayout) == TabLayout.side.rawValue
         let color = isPrivate || side || !Prefs.bool(Prefs.siteColorToolbar) ? nil : selectedTab?.siteColor
         if !SiteColor.same(color, chromeColor) { chromeColor = color }
     }

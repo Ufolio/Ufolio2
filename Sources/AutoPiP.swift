@@ -101,15 +101,11 @@ struct PiPAddressButton: View {
             WebKitExtras.togglePictureInPicture(tab.webView)
             tab.autoPictureInPicture = false   // you chose: it isn't brought back automatically
         } label: {
-            if Reborn.isOn {
-                RebornPiPBadge(floating: floating, hovering: hovering)
-            } else {
-                Image(systemName: floating ? "pip.exit" : "pip.enter")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(hovering ? Color.accentColor : Color.secondary)
-                    .frame(width: 18, height: 18)
-                    .contentShape(Rectangle())
-            }
+            Image(systemName: floating ? "pip.exit" : "pip.enter")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(hovering ? Color.accentColor : Color.secondary)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

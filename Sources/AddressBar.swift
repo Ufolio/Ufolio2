@@ -130,23 +130,11 @@ struct AddressBar: View {
                 .accessibilityLabel(isBookmarked ? "Remove Bookmark" : "Bookmark This Page")
                 .opacity(hovering || isBookmarked ? 1 : 0)
                 // Force Field for this site: what it stopped, and its switch (click for the panel).
-                // (Reborn has Force Field in the toolbar instead.)
-                if !Reborn.isOn, tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
+                if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
             }
         }
         .padding(.horizontal, 14)
         .frame(height: Chrome.controlHeight)
-        .background {
-            if Reborn.isOn {
-                // Reborn: a soft grey pill on the white toolbar; white with a fine ring while typing.
-                // A capsule the height of the glass buttons beside it, as in Safari.
-                Capsule()
-                    .fill(isEditing ? Color(nsColor: .textBackgroundColor) : Reborn.pill.opacity(hovering ? 1 : 0.92))
-                    .overlay(Capsule()
-                        .strokeBorder(Color.accentColor.opacity(isEditing ? 0.55 : 0), lineWidth: 2))
-                    .shadow(color: .black.opacity(isEditing ? 0.08 : 0), radius: 8, y: 2)
-            }
-        }
         .background(
             Capsule()
                 // On macOS 26 the bar is Liquid Glass (below), so it's only tinted while typing.
@@ -155,11 +143,9 @@ struct AddressBar: View {
                 // On the field's shape, not the field: around the text being typed, the whole bar
                 // was drawn off-screen again for every letter.
                 .shadow(color: .black.opacity(isEditing ? 0.08 : 0), radius: 6, y: 2)
-                .opacity(Reborn.isOn ? 0 : 1)
         )
         // Always applied (not only while idle), so the field is never rebuilt and never loses focus.
-        // (Reborn's pill sits on white, not glass.)
-        .modifier(AddressGlass())
+        .liquidGlassOnly(in: Capsule())
         // (No coloured ring while typing: the bar turning light is enough, and the ring outlined it.)
         .onHover { inside in
             hovering = inside
@@ -556,9 +542,3 @@ private struct LoadingRing: View {
     }
 }
 
-/// Liquid Glass round the address bar, except in Reborn (its grey pill sits on white).
-private struct AddressGlass: ViewModifier {
-    func body(content: Content) -> some View {
-        if Reborn.isOn { content } else { content.liquidGlassOnly(in: Capsule()) }
-    }
-}

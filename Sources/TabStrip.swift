@@ -14,8 +14,7 @@ enum Chrome {
     /// The title-bar row (Liquid Glass): window buttons, the controls and the address field, in one line.
     static let titleRowHeight: CGFloat = 52
     /// Glass controls: the capsules in the toolbar and the address field.
-    /// Reborn: roomier buttons, so the icons sit comfortably in their capsules.
-    static let controlHeight: CGFloat = Reborn.isOn ? 38 : 34
+    static let controlHeight: CGFloat = 34
 
     /// A tinted look (Stealth windows): toolbar, tab row and light or dark text.
     struct Tint {
@@ -38,6 +37,10 @@ struct WindowTabBar: View {
     /// Where the address bar's middle is (in the window), to centre the tabs under it.
     var centreX: CGFloat?
     @State private var hoveredID: UUID?
+    /// New tabs pop up out of the tab row, a soft blur sharpening as they grow; closed ones fade.
+    static let tabArrival = AnyTransition.asymmetric(
+        insertion: AnyTransition.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity).combined(with: AnyTransition(.blurReplace)),
+        removal: AnyTransition.opacity.animation(.easeOut(duration: 0.12)))
     static let pinnedWidth: CGFloat = 46
     private var spaceWidth: CGFloat { model.isPrivate || !showsSpaceAndNewTab ? 0 : 34 }
     private var newTabWidth: CGFloat { showsSpaceAndNewTab ? 44 : 0 }
@@ -87,9 +90,7 @@ struct WindowTabBar: View {
                         // The dragged tab follows the pointer exactly; the others slide out of its way.
                         .transaction { if dragging { $0.animation = nil } }
                         .zIndex(dragging ? 2 : tab.id == selectedID ? 1 : 0)
-                        // New tabs grow in from the tab row; closed ones shrink away.
-                        .transition(.asymmetric(insertion: .scale(scale: 0.85, anchor: .bottom).combined(with: .opacity),
-                                                removal: .opacity.animation(.easeOut(duration: 0.12))))
+                        .transition(Self.tabArrival)
                         .gesture(reorderGesture(for: tab, width: width))
                 }
                 if !layout.hidden.isEmpty {
@@ -126,7 +127,7 @@ struct WindowTabBar: View {
                 .gesture(WindowDragGesture())
                 .simultaneousGesture(TapGesture(count: 2).onEnded { TitleBarDoubleClick.perform(in: model.window) })
         )
-        .animation(.spring(response: 0.28, dampingFraction: 0.88), value: model.visibleTabs.map(\.id))
+        .animation(.spring(response: 0.38, dampingFraction: 0.72), value: model.visibleTabs.map(\.id))
     }
 
     /// Which tabs the row shows, and how wide. Pinned tabs always show. When the others can't all
@@ -428,7 +429,7 @@ enum TrafficLights {
         }
         guard !fullScreen else { return }
         let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        let side = Reborn.isOn || UserDefaults.standard.string(forKey: Prefs.tabLayout) == TabLayout.side.rawValue
+        let side = UserDefaults.standard.string(forKey: Prefs.tabLayout) == TabLayout.side.rawValue
         // Centre of the controls, measured from the top of the window.
         let centre = Chrome.titleRowHeight / 2
         let left: CGFloat = side ? 22 : 20

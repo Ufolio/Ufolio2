@@ -108,37 +108,21 @@ struct SettingsView: View {
     /// Ufolio violet, as on the website, unless you've picked an accent colour of your own.
     private var tint: Color {
         let choice = AccentChoice(rawValue: accent) ?? .system
-        // Reborn: the window's own colour leads (green), never the old violet.
-        if Reborn.isOn, choice == .system {
-            return UserDefaults.standard.string(forKey: RebornTint.key) ?? "green" == "green" ? RebornTint.accentGreen : Color.accentColor
-        }
         return choice == .system ? SettingsColors.violet : (choice.color ?? SettingsColors.violet)
     }
 
     var body: some View {
         Group {
-            if Reborn.isOn {
-                // Reborn, as the browser window: the soft peach-to-lavender sidebar over frosted
-                // glass, the section on white, in the light.
-                // The whole window frosted in the browser's colour (Settings › Appearance › Window).
-                HStack(spacing: 0) {
-                    sidebar
-                        .frame(width: 250)
-                    Rectangle().fill(Reborn.hairline).frame(width: 1)
-                    detail
-                }
-                .background { RebornChrome(ownGlass: true) }
-            } else {
-                HStack(spacing: 0) {
-                    sidebar
-                        .frame(width: 250)
-                        // Frosted, like the browser's own sidebar.
-                        .background(VisualEffect(material: .sidebar, blending: .behindWindow))
-                    Rectangle().fill(SettingsColors.divider).frame(width: 1)
-                    detail
-                }
-                .overlay(GlassReflection().allowsHitTesting(false))
+            HStack(spacing: 0) {
+                sidebar
+                    .frame(width: 250)
+                    // Frosted, like the browser's own sidebar.
+                    .background(VisualEffect(material: .sidebar, blending: .behindWindow))
+                Rectangle().fill(SettingsColors.divider).frame(width: 1)
+                detail
             }
+            .overlay(GlassReflection().allowsHitTesting(false))
+            
         }
         .ignoresSafeArea()
         .frame(width: 960, height: 720)
@@ -258,8 +242,7 @@ struct SettingsView: View {
         }
         // The whole window is frosted glass: your desktop shows softly through it.
         .background {
-            // (Reborn: the sheet it sits on is already glass, so it isn't frosted twice.)
-            if !Reborn.isOn { VisualEffect(material: .underWindowBackground, blending: .behindWindow) }
+            VisualEffect(material: .underWindowBackground, blending: .behindWindow)
         }
         .onChange(of: tab) { _, _ in scrolled = false }
     }
@@ -296,22 +279,16 @@ private struct SidebarRow: View {
             HStack(spacing: 11) {
                 IconTile(symbol: tab.symbol, colors: tab.colors, size: 26)
                 Text(tab.title)
-                    .font(Reborn.isOn ? Reborn.font(14, chosen ? .semibold : .regular) : .system(size: 13.5, weight: chosen ? .semibold : .medium))
-                    .tracking(Reborn.isOn ? 0 : -0.15)
-                    .foregroundStyle(chosen && !Reborn.isOn ? Color.accentColor : Color.primary)
+                    .font(.system(size: 13.5, weight: chosen ? .semibold : .medium))
+                    .tracking(-0.15)
+                    .foregroundStyle(chosen ? Color.accentColor : Color.primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 7)
             .frame(height: 36)
             .background {
-                if chosen && Reborn.isOn {
-                    // Reborn: the bright lozenge the browser's selected tab sits on.
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Reborn.canvas)
-                        .shadow(color: .black.opacity(0.07), radius: 6, y: 2)
-                        .matchedGeometryEffect(id: "pill", in: pill)
-                } else if chosen {
+                if chosen {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .fill(SettingsColors.violetSoft)
                         .matchedGeometryEffect(id: "pill", in: pill)
@@ -1024,9 +1001,6 @@ struct AppearanceSettings: View {
                                 isOn: Binding(get: { alienTheme == "area51" }, set: { alienTheme = $0 ? "area51" : "classic" }))
             } header: { SectionTitle("Theme") }
 
-            if Reborn.isOn {
-                Section { RebornWindowSettings() } header: { SectionTitle("Window") }
-            }
 
             Section {
                 HStack(spacing: 18) {
@@ -1049,8 +1023,7 @@ struct AppearanceSettings: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
             } header: { SectionTitle("Tabs") } footer: {
-                Footnote(Reborn.isOn ? "Down the side, your tabs sit in the sidebar with your favourite sites; along the top, they sit in a row under the toolbar."
-                         : "Down the side, drag the column’s edge to resize it, or double-click the edge for icons only.")
+                Footnote("Down the side, drag the column’s edge to resize it, or double-click the edge for icons only.")
             }
 
             Section {
@@ -1064,12 +1037,10 @@ struct AppearanceSettings: View {
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
                 // Tabs down the side always use Ufolio's own look: shown off, and can't be switched on.
-                if !Reborn.isOn {   // (Reborn's window takes its colour from Window above)
-                    Toggle("Colour the toolbar to match the website",
-                           isOn: Binding(get: { siteColor && tabLayout != TabLayout.side.rawValue }, set: { siteColor = $0 }))
-                        .disabled(tabLayout == TabLayout.side.rawValue)
-                        .onChange(of: siteColor) { _, _ in for m in BrowserModel.all.allObjects { m.refreshChromeColor() } }
-                }
+                Toggle("Colour the toolbar to match the website",
+                       isOn: Binding(get: { siteColor && tabLayout != TabLayout.side.rawValue }, set: { siteColor = $0 }))
+                    .disabled(tabLayout == TabLayout.side.rawValue)
+                    .onChange(of: siteColor) { _, _ in for m in BrowserModel.all.allObjects { m.refreshChromeColor() } }
                 Toggle("Show a preview when you hover a tab", isOn: $tabPreviews)
                 Toggle("Pop playing videos out into Picture in Picture when you switch tabs", isOn: $autoPiP)
                 Toggle("…and when you switch to another app or minimise the window", isOn: $autoPiPAway)
@@ -1936,7 +1907,7 @@ private struct UpdateSettings: View {
             if experimentsUnlocked || Updater.experimentsUnlocked {
                 Section {
                     DescribedToggle(title: "Experimental builds",
-                                    detail: "Try out new ideas before they’re finished, starting with Ufolio Reborn. Turn this off to go back to Beta.",
+                                    detail: "Try out new ideas before they’re finished. Turn this off to go back to Beta.",
                                     isOn: experimentalBinding)
                 } header: { SectionTitle("Developer") }
                 .id("developer")

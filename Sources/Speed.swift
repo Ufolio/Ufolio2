@@ -57,8 +57,7 @@ enum Speed {
         trimWork?.cancel()
         let work = DispatchWorkItem { releaseCachedProcesses() }
         trimWork = work
-        // Reborn keeps them five minutes (memory is there to be used on a Mac).
-        DispatchQueue.main.asyncAfter(deadline: .now() + (Reborn.generousMemory ? 300 : 30), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
     }
 
     // MARK: Preconnecting

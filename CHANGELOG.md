@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.62.0-beta.3
+
+- Bug fixes and performance improvements
+- Animations: new tabs and the Bookmarks & History sidebar glide in
+- Sidebar: tidier window buttons and page controls
+- Toolbar: lighter glass behind the buttons
+
 ## 0.62.0-exp.1
 
 - Bug fixes and performance improvements

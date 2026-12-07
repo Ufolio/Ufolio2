@@ -10,7 +10,8 @@ struct GlassCluster<Content: View>: View {
         // Buttons edge to edge, each the glass's full height.
         HStack(spacing: 0) { content }
             .frame(height: Chrome.controlHeight)
-            .ufolioGlass(in: Capsule(), edge: 0.12)
+            // A little lighter than plain glass, so the buttons don't sit in dark pools.
+            .ufolioGlass(in: Capsule(), edge: 0.12, lift: 0.16)
     }
 }
 
