@@ -747,7 +747,7 @@ private struct TabPage: View {
                 if covered {
                     ZStack {
                         Color(nsColor: tab.webView.underPageBackgroundColor ?? .windowBackgroundColor)
-                        if let picture = tab.previewImage {
+                        if let picture = tab.snapshot ?? tab.previewImage {
                             Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         }
@@ -786,7 +786,17 @@ private struct TabPage: View {
                 .transition(.opacity)
             }
         }
+        // A tab just woken from sleep: its picture from before stays up until the page has loaded
+        // again (it showed grey, then the page building itself, for a second or so).
+        .onChange(of: tab.isLoading) { _, loading in
+            if !loading, covered { withAnimation(.easeOut(duration: 0.15)) { covered = false } }
+        }
         .onAppear {
+            if !tab.isBlank, !tab.isAsleep, tab.isLoading, tab.snapshot != nil {
+                covered = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if covered { withAnimation(.easeOut(duration: 0.15)) { covered = false } } }
+                return
+            }
             // Switched to a page that's already loaded: cover it until it has drawn in its new place.
             guard !tab.isBlank, !tab.isAsleep, !tab.isLoading, tab.hasPageView, tab.webView.window == nil else { return }
             covered = true
