@@ -410,6 +410,12 @@ enum WindowOpener {
             BrowserModel.frontmost?.window?.makeKeyAndOrderFront(nil)
             return
         }
+        // Only minimised ones: the Dock brings one back, as in every Mac app.
+        if let minimised = BrowserModel.all.allObjects.compactMap(\.window).first(where: \.isMiniaturized) {
+            minimised.deminiaturize(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         // SwiftUI lists the single window in the Window menu; choosing it reopens that window.
         let items = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
         if let item = items.first(where: { $0.title == "Ufolio Browser" && $0.action != nil }), let menu = item.menu {
