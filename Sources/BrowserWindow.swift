@@ -620,8 +620,9 @@ private struct MorePanel: View {
                 row(compactMode ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
                     compactMode ? "Leave Compact Mode" : "Compact Mode", .compactMode) { CompactMode.toggle() }
                 row("gearshape", "Settings", shortcutText: "⌘,") { SettingsOpener.open() }
-                row("questionmark.circle", "Help and Feedback", chevron: true) {
-                    NSWorkspace.shared.open(URL(string: "https://github.com/\(Updater.repo)")!)
+                // Straight to where questions and reports go (it opened the source code's front page).
+                row("questionmark.circle", "Help and Feedback") {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/\(Updater.repo)/issues")!)
                 }
             }
         }

@@ -165,6 +165,14 @@ struct HushCommands: Commands {
 
     var body: some Commands {
         // SwiftUI refuses to quit while one of its sheets is open, so Quit closes them first.
+        // Help: where questions and reports go, and what's new (macOS's own item only said
+        // "Help isn't available").
+        CommandGroup(replacing: .help) {
+            Button("Ufolio Help and Feedback") {
+                NSWorkspace.shared.open(URL(string: "https://github.com/\(Updater.repo)/issues")!)
+            }
+            Button("Release Notes") { NSWorkspace.shared.open(URL(string: "https://ufoliobrowser.com/releases/")!) }
+        }
         CommandGroup(replacing: .appTermination) {
             Button("Quit Ufolio Browser") { QuitHelper.quit() }
                 .keyboardShortcut("q")

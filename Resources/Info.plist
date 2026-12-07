@@ -27,7 +27,7 @@
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>© 2026 danxharvard. Free software under the GNU GPL v3.</string>
+	<string>© 2026 Ufolio. Free software under the GNU GPL v3.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
