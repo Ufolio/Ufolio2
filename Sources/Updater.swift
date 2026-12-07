@@ -39,6 +39,31 @@ final class Updater: ObservableObject {
     private var pending: (version: String, newApp: URL, workDir: URL)?
     private var timer: Timer?
 
+    // MARK: Waiting to install
+
+    /// How long a downloaded update waits for you to install it. Until then it installs only when
+    /// you say so (the notice under the toolbar, or Settings); after that, it installs itself the
+    /// next time Ufolio quits, so it's there when Ufolio opens again.
+    static let grace: TimeInterval = 7 * 86_400
+    private static let firstReadyKey = "updates.firstReady", readyOnKey = "updates.firstReadyOn"
+    /// The update notice was put away ("Later"), for this version, until Ufolio next opens.
+    @Published var noticeDismissed: String?
+
+    /// When an update was first ready while on this version (nil: none yet).
+    var firstReady: Date? {
+        guard UserDefaults.standard.string(forKey: Self.readyOnKey) == currentVersion else { return nil }
+        return UserDefaults.standard.object(forKey: Self.firstReadyKey) as? Date
+    }
+    /// After this, the update installs itself at the next restart.
+    var installDeadline: Date? { firstReady.map { $0.addingTimeInterval(Self.grace) } }
+    var pastDeadline: Bool { installDeadline.map { Date() >= $0 } ?? false }
+
+    private func noteReady() {
+        guard firstReady == nil else { return }   // the first one counts: a newer one doesn't restart the wait
+        UserDefaults.standard.set(Date(), forKey: Self.firstReadyKey)
+        UserDefaults.standard.set(currentVersion, forKey: Self.readyOnKey)
+    }
+
     var currentVersion: String {
         if let fake = Self.testEnv("UFOLIO_FAKE_VERSION") { return fake }
         return Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
@@ -54,6 +79,8 @@ final class Updater: ObservableObject {
     /// through them as if the API were limiting this network.
     @MainActor
     func runTestsIfAsked() {
+        // UFOLIO_UPDATE_NOTICE=<version>: as if that version had downloaded (to see the notice).
+        if let fake = Self.testEnv("UFOLIO_UPDATE_NOTICE") { state = .ready(version: fake); noteReady(); return }
         guard Self.testEnv("UFOLIO_UPDATE_PROBE") != nil else { return }
         Task { @MainActor in
             for beta in [false, true] {
@@ -85,7 +112,8 @@ final class Updater: ObservableObject {
         }
         Task { @MainActor in self.runTestsIfAsked() }
         if Prefs.bool(Prefs.autoCheckUpdates) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+            // Past the week's wait: fetched straight away, to be installed when Ufolio quits.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (pastDeadline ? 3 : 15)) {
                 Task { @MainActor in await Updater.shared.check(userInitiated: false) }
             }
         }
@@ -389,6 +417,7 @@ final class Updater: ObservableObject {
 
             pending = (latest.version, newApp, workDir)
             state = .ready(version: latest.version)
+            noteReady()
         } catch {
             try? FileManager.default.removeItem(at: workDir)
             state = .failed(error.localizedDescription)
@@ -407,7 +436,7 @@ final class Updater: ObservableObject {
     }
 
     private func installOnQuit() {
-        guard pending != nil else { return }
+        guard pending != nil, pastDeadline || Self.testEnv("UFOLIO_UPDATE_DUE") != nil else { return }
         launchSwap(relaunch: false)
     }
 

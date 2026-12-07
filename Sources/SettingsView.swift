@@ -1851,7 +1851,7 @@ private struct UpdateSettings: View {
             Section {
                 Toggle("Check for updates automatically", isOn: $autoCheck)
                 DescribedToggle(title: "Download and install updates automatically",
-                                detail: "New versions download in the background and install the next time you quit Ufolio.",
+                                detail: "New versions download in the background and a notice offers to restart. If you wait a week, the update installs itself the next time Ufolio restarts.",
                                 isOn: $autoInstall)
                     .disabled(!autoCheck)
             } header: { SectionTitle("Automatic updates") }

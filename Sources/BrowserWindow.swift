@@ -345,6 +345,7 @@ struct BrowserWindow: View {
             .overlay(alignment: .leading) { SidebarSlot(model: model) }
             .overlay { LinkPreviewOverlay(model: model) }
             .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
+            .overlay { UpdateNoticeHost() }   // "Update ready", dropping down under the toolbar
             }
         }
         // Compact mode: the tabs and toolbar come back over the page from the top edge.
@@ -406,6 +407,7 @@ struct BrowserWindow: View {
                     .overlay(alignment: .leading) { SidebarSlot(model: model) }
                     .overlay { LinkPreviewOverlay(model: model) }
                     .overlay { NoticeHost(center: model.notices) }   // little notices, in the page's corner
+            .overlay { UpdateNoticeHost() }   // "Update ready", dropping down under the toolbar
                 }
                 .padding(.trailing, 8)
                 .padding(.bottom, 8)
