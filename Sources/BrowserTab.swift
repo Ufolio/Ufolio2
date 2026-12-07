@@ -611,6 +611,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         sleepState = nil
         if let zoom = zoomBeforeSleep { webView.pageZoom = zoom; zoomBeforeSleep = nil }
         isAsleep = false
+        updateSiteColorSoon()   // (checked as it was set up, while still counted as asleep)
         lastActive = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, !self.isAsleep else { return }
@@ -1340,6 +1341,7 @@ extension BrowserTab: WKNavigationDelegate {
 
     /// What happens once a page has loaded (or been restored from the back/forward cache).
     @MainActor private func pageFinished() {
+        updateSiteColorSoon()
         finishedCommit = commitCount
         checkTorrentSite()
         // The guessed address worked: forget the guess (a later hiccup on that site mustn't turn
