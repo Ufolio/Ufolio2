@@ -52,9 +52,9 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 ### ⚡️ Warp speed
 - **WebKit engines**: Apple's own engine, tuned for the Mac, with the speed settings Safari uses
   switched on.
-- **Head Start**: Ufolio starts loading the page you're about to open (the address you're
-  typing, the suggestion you arrow to, the favourite you rest on, the link you press), so it's
-  already there when you get to it. Back to a page you came from is instant too.
+- **Head Start** loads the page you're heading to (the address you're typing, the suggestion
+  you've highlighted, the link under your cursor) so it's ready the moment you click. Back to a
+  page you came from is instant too.
 - **Pages before you click**: point at a link and its page is fetched before you click it.
 - **Your first site, ready at launch**: Ufolio learns which site you open first and has it loaded
   by the time you click.
