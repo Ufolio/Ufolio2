@@ -136,7 +136,7 @@ struct LeaderEasterEgg: View {
                     SaucerArt(beam: phase == 1 ? 1 : 0).frame(width: 110, height: 110)
                     if phase == 1 {
                         Text("Greetings, Earthling. Our leader is… you. 👽")
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .font(.system(size: 18, weight: .bold))
                             .padding(.horizontal, 18).padding(.vertical, 10)
                             .ufolioGlass(in: Capsule(), edge: 0)
                             .transition(.scale.combined(with: .opacity))

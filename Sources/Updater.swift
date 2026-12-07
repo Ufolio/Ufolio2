@@ -357,8 +357,11 @@ final class Updater: ObservableObject {
         }
     }
 
-    /// The Experimental channel stays hidden until the Ufolio icon in Settings › Software Update
-    /// is clicked five times (or this copy is already an experimental build).
+    /// Set by the Start page logo's five clicks: Settings opens scrolled to the developer area.
+    static let showDeveloperKey = "settings.showDeveloper"
+
+    /// The Experimental channel stays hidden until the Ufolio logo on the Start page is clicked
+    /// five times (or this copy is already an experimental build).
     static var experimentsUnlocked: Bool {
         get { UserDefaults.standard.bool(forKey: Prefs.experimentsUnlocked) || isExperimental(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
         set { UserDefaults.standard.set(newValue, forKey: Prefs.experimentsUnlocked) }

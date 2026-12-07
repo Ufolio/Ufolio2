@@ -742,7 +742,7 @@ private struct MoreExtensionsButton: View {
                 .font(ToolbarIcon.font)
                 .overlay(alignment: .topTrailing) {
                     Text("+\(count)")
-                        .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 7.5, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 2.5)
                         .frame(minHeight: 11)
@@ -780,7 +780,7 @@ private struct ExtensionButton: View {
                 .frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
                 if !action.badgeText.isEmpty {
                     Text(action.badgeText)
-                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 3)
                         .frame(minWidth: 12, minHeight: 12)

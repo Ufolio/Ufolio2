@@ -564,7 +564,7 @@ private struct DownloadsList: View {
 
     private var header: some View {
         ZStack {
-            Text("Downloads").font(Reborn.isOn ? Reborn.serif(17, .bold) : .system(size: 15, weight: .semibold))
+            Text("Downloads").font(Reborn.isOn ? Reborn.font(17, .bold) : .system(size: 15, weight: .semibold))
             HStack {
                 CapsuleButton(symbol: "folder", help: "Open Downloads Folder") { NSWorkspace.shared.open(Downloads.folder) }
                 Spacer()

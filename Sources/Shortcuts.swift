@@ -348,7 +348,7 @@ private struct ShortcutField: View {
                 } else {
                     Text(combo?.display ?? "None")
                         .foregroundStyle(combo == nil ? .secondary : .primary)
-                        .font(.system(size: 12.5, design: .rounded).weight(.medium))
+                        .font(.system(size: 12.5).weight(.medium))
                 }
                 if changed && !recording {
                     Circle().fill(Color.accentColor).frame(width: 5, height: 5).help("Changed from \(action.defaultShortcut.display)")

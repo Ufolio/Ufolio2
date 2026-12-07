@@ -4,11 +4,19 @@
 
 - Bug fixes and performance improvements
 - Ufolio Reborn: a new window with your favourite sites as tiles, your tabs and what's playing
-- Night and Day: the new look follows your Mac's light and dark appearance
+- Window: frosted glass in green, grey or white, white by day and black by night
+- Toolbar: crisp buttons with Force Field, Cloak and Sync, and your bookmarks under the address bar
 - Settings: a new look to match
 - Downloads: coloured badges for each kind of file
 - Picture in Picture: a PiP badge in the address bar when a video can float
-- Share: share the page from the toolbar
+- Memory: Ufolio uses what it needs to stay fast, or limit it in Settings
+
+## 0.62.0-beta.1
+
+- Bug fixes and performance improvements
+- Setup Guide: a new frosted look
+- Bookmarks: new starter bookmarks for new installs
+- Fonts: SF throughout
 
 ## 0.61.1
 

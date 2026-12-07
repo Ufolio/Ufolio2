@@ -73,6 +73,8 @@ struct BrowserWindow: View {
         Group {
             if Reborn.isOn { rebornLayout } else if sideTabs { sideLayout } else { topLayout }
         }
+        // Reborn: the whole window in the chosen colour, frosted or solid.
+        .background { if Reborn.isOn { RebornChrome(stealth: model.isPrivate) } }
         // Tabs down the side use Ufolio's own look, not the website's colour (however the layout was changed).
         .onChange(of: tabLayout) { _, _ in model.refreshChromeColor() }
         .ignoresSafeArea(.container, edges: .top)
@@ -98,7 +100,8 @@ struct BrowserWindow: View {
             // frosted glass, menus and scroll bars are drawn dark by macOS itself.
             if model.isPrivate, let window, window.appearance?.name != .darkAqua { window.appearance = NSAppearance(named: .darkAqua) }
             if window != nil { ExtensionEvents.windowOpened(model) }
-            if compact, !(revealTop || revealSide) { CompactMode.showWindowButtons(false, in: window) }
+            // (Reborn has no Compact mode: its window buttons always show.)
+            if compact, !Reborn.isOn, !(revealTop || revealSide) { CompactMode.showWindowButtons(false, in: window) }
             TrafficLights.align(in: window)
         })
         .onChange(of: tabLayout) { _, _ in
@@ -107,11 +110,11 @@ struct BrowserWindow: View {
         // (Compact mode keeps its address bar showing, so ⌘L goes straight to it.)
         .onChange(of: compact) { _, on in
             revealTop = false; revealSide = false
-            CompactMode.showWindowButtons(!on, in: model.window)
+            CompactMode.showWindowButtons(!on || Reborn.isOn, in: model.window)
             DispatchQueue.main.async { TrafficLights.align(in: model.window) }
         }
         .onChange(of: revealTop || revealSide) { _, showing in
-            guard compact else { return }
+            guard compact, !Reborn.isOn else { return }
             // Suggestions go back under the slim bar's address field once the toolbar's has gone.
             if !showing, stripAddressFrame.width > 0 { addressFrame = stripAddressFrame }
             CompactMode.showWindowButtons(showing, in: model.window)
@@ -483,7 +486,13 @@ struct BrowserWindow: View {
             }
             VStack(spacing: 0) {
                 rebornToolbar
-                Rectangle().fill(Reborn.hairline).frame(height: 1)
+                // Bookmarks, centred under the address pill (Settings › Show Bookmarks Bar).
+                if showBookmarkBar && !model.isPrivate {
+                    // Tucked up close under the address pill, with room before the page.
+                    BookmarkBar(model: model, centreX: addressFrame.width > 0 ? addressFrame.midX : nil)
+                        .padding(.top, -7)
+                        .padding(.bottom, 7)
+                }
                 if showDefaultBanner {
                     DefaultBrowserBanner {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { showDefaultBanner = false }
@@ -500,16 +509,23 @@ struct BrowserWindow: View {
                 ZStack(alignment: .topLeading) {
                     PageArea(model: model)
                 }
-                .environment(\.pageCornerRadius, 0)
+                .environment(\.pageCornerRadius, Reborn.pageRadius)
+                .background(Reborn.canvas)
+                // The page as a rounded sheet set into the frosted window.
+                .clipShape(RoundedRectangle(cornerRadius: Reborn.pageRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Reborn.pageRadius, style: .continuous)
+                    .strokeBorder(Reborn.hairline).allowsHitTesting(false))
+                // The sheet's shadow drawn behind it, never through the page (a shadow on the page
+                // itself would redraw it off-screen as it scrolls).
+                .background(RoundedRectangle(cornerRadius: Reborn.pageRadius, style: .continuous)
+                    .fill(Reborn.canvas)
+                    .shadow(color: .black.opacity(0.12), radius: 10, y: 2))
                 .overlay(alignment: .leading) { SidebarSlot(model: model) }
                 .overlay { LinkPreviewOverlay(model: model) }
                 .overlay { NoticeHost(center: model.notices) }
                 .overlay { UpdateNoticeHost() }
-            }
-            .background(Reborn.canvas)
-            // A hairline where the page meets the sidebar.
-            .overlay(alignment: .leading) {
-                if !rebornSidebarHidden { Rectangle().fill(Reborn.hairline).frame(width: 1) }
+                .padding(.leading, rebornSidebarHidden ? 10 : 2)
+                .padding([.trailing, .bottom], 10)
             }
         }
         .animation(Reborn.spring, value: rebornSidebarHidden)
@@ -520,11 +536,14 @@ struct BrowserWindow: View {
     private var rebornToolbar: some View {
         HStack(spacing: 6) {
             if rebornSidebarHidden {
-                RebornIconButton(symbol: "sidebar.left", help: "Show Sidebar") {
-                    withAnimation(Reborn.spring) { rebornSidebarHidden = false }
+                GlassCluster {
+                    ToolbarIconButton(symbol: "sidebar.left", help: "Show Sidebar") {
+                        withAnimation(Reborn.spring) { rebornSidebarHidden = false }
+                    }
                 }
                 .transition(.opacity)
             }
+            // Back and forward in one glass capsule with a hairline between, as in Safari.
             SelectedTab(model: model) { RebornNavButtons(tab: $0) }
             Spacer(minLength: 12)
             SelectedTab(model: model) { tab in
@@ -534,18 +553,23 @@ struct BrowserWindow: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 12)
-            HStack(spacing: 2) {
+            GlassCluster {
+                // Force Field for the site in front (out of the address pill, into the tools).
+                SelectedTab(model: model) { tab in
+                    if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
+                }
+                if !model.isPrivate { BurnerMailButton(model: model) }   // Cloak
+                SyncToolbarButton(model: model)
                 if !model.isPrivate { ExtensionButtons() }
-                if showBurnerMail { BurnerMailButton(model: model) }
                 PowerSaverToolbarButton()
                 DownloadsButton()
-                SelectedTab(model: model) { RebornShareButton(tab: $0) }
                 MoreMenuButton(model: model)
             }
         }
         .padding(.leading, rebornSidebarHidden ? (isFullScreen ? 12 : 84) : 12)
         .padding(.trailing, 12)
-        .frame(height: Chrome.titleRowHeight + 4)
+        // The window buttons' row height, so they line up with the capsules when the sidebar's hidden.
+        .frame(height: Chrome.titleRowHeight)
         .background(WindowDragArea(model: model))
     }
 
@@ -792,7 +816,7 @@ private struct MorePanel: View {
                 .accessibilityLabel("Zoom Out")
             Button { model.selectedTab?.resetZoom(); zoomRevision += 1 } label: {
                 Text("\(Int((zoom * 100).rounded()))%")
-                    .font(.system(size: 12.5, weight: .medium, design: .rounded)).monospacedDigit()
+                    .font(.system(size: 12.5, weight: .medium)).monospacedDigit()
                     .frame(width: 48)
             }
             .buttonStyle(.plain)
@@ -828,7 +852,7 @@ private struct PanelRow: View {
                 Text(title).font(.system(size: 13))
                 Spacer(minLength: 8)
                 if let trailing {
-                    Text(trailing).font(.system(size: 12, design: .rounded))
+                    Text(trailing).font(.system(size: 12))
                         .foregroundStyle(hovering ? Color.white.opacity(0.85) : Color.secondary)
                 }
                 if chevron {
@@ -1015,7 +1039,8 @@ final class PageClipView: NSView {
     private var recent: [WeakPage] = []
     private struct WeakPage { weak var view: WKWebView? }
     /// How many recent pages stay in the window, hidden, besides the one showing.
-    private static let keptHidden = 2
+    /// Reborn trades a little memory for speed: more recent pages stay ready to show.
+    private static var keptHidden: Int { Reborn.generousMemory ? 6 : 2 }
 
     /// Shows `webView`. The pages shown just before stay here hidden rather than leaving the
     /// window: taking a page out of the window and putting it back is most of a tab switch's
@@ -1089,8 +1114,9 @@ struct NavButtons: View {
 /// One look for every icon in the toolbar: the same size, line weight and grey, so no icon
 /// shouts louder than another. Colour only ever means "on" (Force Field, Stealth).
 enum ToolbarIcon {
-    static let font = Font.system(size: 15, weight: .medium)
-    static let color = Color.primary.opacity(0.72)
+    /// Reborn: Safari's thin, crisp outline symbols.
+    static let font = Reborn.isOn ? Font.system(size: 17, weight: .regular) : Font.system(size: 15, weight: .medium)
+    static let color = Color.primary.opacity(Reborn.isOn ? 0.78 : 0.72)
     static let activeColor = Color.primary.opacity(0.92)
     static let disabledColor = Color.primary.opacity(0.25)
     /// Every toolbar button's slot: the full height of its glass (`Chrome.controlHeight`).
@@ -1098,6 +1124,7 @@ enum ToolbarIcon {
     /// The filled form of a symbol where SF Symbols has one (envelope → envelope.fill), else the
     /// symbol itself (chevrons, plus, the magnifying glass have no fill).
     static func filled(_ name: String) -> String {
+        if Reborn.isOn { return name }   // outlines, as Safari's are
         if name.hasSuffix(".fill") { return name }
         if let known = filledCache[name] { return known }
         let fill = name + ".fill"
@@ -1236,7 +1263,7 @@ struct ShieldsButton: View {
                     .font(.system(size: 11, weight: .semibold))
                 if count > 0 {
                     Text(count > 999 ? "999+" : "\(count)")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 10.5, weight: .semibold))
                         .monospacedDigit()
                         .fixedSize()
                 }
@@ -1635,7 +1662,7 @@ private struct GuardStatTile: View {
                 if let badge { Text(badge).font(.system(size: 10, weight: .semibold)).foregroundStyle(ForceFieldColor.lit) }
             }
             Text(value)
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .font(.system(size: 22, weight: .bold))
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransitionIfAvailable()
             if let sparkline {
@@ -2245,7 +2272,7 @@ private struct LoadErrorPage: View {
                     Image(systemName: "wifi.exclamationmark").font(.system(size: 40, weight: .light)).foregroundStyle(.secondary)
                 }
                 Text("Ufolio can’t open this page")
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .font(.system(size: 20, weight: .semibold))
                 if let host = url?.host {
                     Text(host.strippingWWW).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
                 }
@@ -2290,7 +2317,7 @@ private struct CrashedPage: View {
                         .frame(width: 58, height: 58)
                 }
                 Text("This page stopped working")
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .font(.system(size: 20, weight: .semibold))
                 Text("Something on the page made it crash. The rest of Ufolio is fine, and your other tabs weren’t affected.")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)

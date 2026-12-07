@@ -156,7 +156,7 @@ struct StartPage: View {
     /// The logo, then the greeting with how many ads Ufolio has blocked so far.
     private var header: some View {
         VStack(spacing: 8) {
-            AnimatedHushLogo(size: 54)
+            DeveloperUnlockLogo()
                 .padding(.bottom, 4)
             AlienTitle(size: 50)
             HStack(spacing: 8) {
@@ -166,7 +166,7 @@ struct StartPage: View {
                 }
                 BlockedSoFar()
             }
-            .font(.system(size: 14, design: .rounded))
+            .font(.system(size: 14))
             .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -496,4 +496,30 @@ private struct RiseIn: ViewModifier {
 
 private extension View {
     func riseIn(_ order: Int) -> some View { modifier(RiseIn(order: order)) }
+}
+
+/// The Start page's logo. Five quick clicks spin it round and open Settings at the developer
+/// area at the foot of Software Update, where experimental builds can be turned on.
+private struct DeveloperUnlockLogo: View {
+    @State private var clicks = 0
+    @State private var lastClick = Date.distantPast
+    @State private var spin = 0.0
+
+    var body: some View {
+        AnimatedHushLogo(size: 54)
+            .rotationEffect(.degrees(spin))
+            .contentShape(Circle())
+            .onTapGesture {
+                clicks = Date().timeIntervalSince(lastClick) < 1.2 ? clicks + 1 : 1
+                lastClick = Date()
+                guard clicks >= 5 else { return }
+                clicks = 0
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                withAnimation(.spring(response: 0.9, dampingFraction: 0.72)) { spin += 720 }
+                Updater.experimentsUnlocked = true
+                UserDefaults.standard.set(true, forKey: Updater.showDeveloperKey)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { SettingsOpener.open(tab: .updates) }
+            }
+            .accessibilityHidden(true)
+    }
 }

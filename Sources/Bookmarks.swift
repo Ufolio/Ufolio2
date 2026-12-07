@@ -324,10 +324,17 @@ final class BookmarkStore: ObservableObject {
 
     /// The bookmarks a new Ufolio starts with.
     static let starters: [(title: String, url: URL)] = [
-        ("Google", URL(string: "https://www.google.com")!),
+        ("X", URL(string: "https://x.com")!),
         ("YouTube", URL(string: "https://www.youtube.com")!),
-        ("Wikipedia", URL(string: "https://www.wikipedia.org")!),
+        ("Google", URL(string: "https://www.google.com")!),
         ("GitHub", URL(string: "https://github.com")!),
+        ("Amazon", URL(string: "https://www.amazon.co.uk")!),
+    ]
+
+    /// What earlier versions started with (so Sync still recognises them as untouched starters).
+    static let earlierStarters: [(title: String, url: URL)] = [
+        ("Google", URL(string: "https://www.google.com")!),
+        ("Wikipedia", URL(string: "https://www.wikipedia.org")!),
     ]
 
     private func load() {
@@ -589,7 +596,7 @@ private struct Monogram: View {
                                               Color(hue: hue, saturation: 0.6, brightness: 0.65)],
                                      startPoint: .top, endPoint: .bottom))
             Text(name.first.map { String($0).uppercased() } ?? "•")
-                .font(.system(size: size * 0.58, weight: .semibold, design: .rounded))
+                .font(.system(size: size * 0.58, weight: .semibold))
                 .foregroundStyle(.white)
         }
     }

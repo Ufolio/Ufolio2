@@ -77,7 +77,7 @@ private struct SyncManage: View {
                         .frame(height: 170)
                         .scaleEffect(0.9)
                     VStack(spacing: 6) {
-                        Text("Ufolio Sync").font(.system(size: 28, weight: .bold, design: .rounded))
+                        Text("Ufolio Sync").font(.system(size: 28, weight: .bold))
                         SyncStatusLine(sync: sync).font(.system(size: 13))
                         // iCloud Drive off: a way to fix it here too (only the toolbar's popover had one).
                         if sync.status == .needsICloud {
@@ -249,7 +249,7 @@ private struct SyncPopover: View {
             HStack(spacing: 10) {
                 MiniSaucer(size: 26)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Ufolio Sync").font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Text("Ufolio Sync").font(.system(size: 14, weight: .semibold))
                     SyncStatusLine(sync: sync).font(.system(size: 11.5)).labelStyle(.titleOnly)
                 }
                 Spacer()

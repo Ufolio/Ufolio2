@@ -185,7 +185,7 @@ struct HushDialogCard: View {
 
             VStack(spacing: 6) {
                 Text(dialog.title)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(.system(size: 17, weight: .semibold))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 if !dialog.message.isEmpty {

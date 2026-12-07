@@ -119,7 +119,7 @@ struct SettingsView: View {
                 HStack(spacing: 0) {
                     sidebar
                         .frame(width: 250)
-                        .background { RebornSettingsWash() }
+                        .background { RebornChrome(ownGlass: true) }
                     Rectangle().fill(Reborn.hairline).frame(width: 1)
                     detail.background(Reborn.canvas)
                 }
@@ -291,7 +291,7 @@ private struct SidebarRow: View {
             HStack(spacing: 11) {
                 IconTile(symbol: tab.symbol, colors: tab.colors, size: 26)
                 Text(tab.title)
-                    .font(Reborn.isOn ? Reborn.serif(14, chosen ? .semibold : .regular) : .system(size: 13.5, weight: chosen ? .semibold : .medium))
+                    .font(Reborn.isOn ? Reborn.font(14, chosen ? .semibold : .regular) : .system(size: 13.5, weight: chosen ? .semibold : .medium))
                     .tracking(Reborn.isOn ? 0 : -0.15)
                     .foregroundStyle(chosen && !Reborn.isOn ? Color.accentColor : Color.primary)
                     .lineLimit(1)
@@ -1019,6 +1019,12 @@ struct AppearanceSettings: View {
                                 isOn: Binding(get: { alienTheme == "area51" }, set: { alienTheme = $0 ? "area51" : "classic" }))
             } header: { SectionTitle("Theme") }
 
+            if Reborn.isOn {
+                Section { RebornWindowSettings() } header: { SectionTitle("Window") }
+            }
+
+            // (Reborn always has its sidebar: no layout to choose.)
+            if !Reborn.isOn {
             Section {
                 HStack(spacing: 18) {
                     ForEach(TabLayout.allCases) { option in
@@ -1042,6 +1048,7 @@ struct AppearanceSettings: View {
             } header: { SectionTitle("Tabs") } footer: {
                 Footnote("Down the side, drag the column’s edge to resize it, or double-click the edge for icons only.")
             }
+            }
 
             Section {
                 Toggle("Show greeting", isOn: $greeting)
@@ -1054,10 +1061,12 @@ struct AppearanceSettings: View {
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
                 // Tabs down the side always use Ufolio's own look: shown off, and can't be switched on.
-                Toggle("Colour the toolbar to match the website",
-                       isOn: Binding(get: { siteColor && tabLayout != TabLayout.side.rawValue }, set: { siteColor = $0 }))
-                    .disabled(tabLayout == TabLayout.side.rawValue)
-                    .onChange(of: siteColor) { _, _ in for m in BrowserModel.all.allObjects { m.refreshChromeColor() } }
+                if !Reborn.isOn {   // (Reborn's window takes its colour from Window above)
+                    Toggle("Colour the toolbar to match the website",
+                           isOn: Binding(get: { siteColor && tabLayout != TabLayout.side.rawValue }, set: { siteColor = $0 }))
+                        .disabled(tabLayout == TabLayout.side.rawValue)
+                        .onChange(of: siteColor) { _, _ in for m in BrowserModel.all.allObjects { m.refreshChromeColor() } }
+                }
                 Toggle("Show a preview when you hover a tab", isOn: $tabPreviews)
                 Toggle("Pop playing videos out into Picture in Picture when you switch tabs", isOn: $autoPiP)
                 Toggle("…and when you switch to another app or minimise the window", isOn: $autoPiPAway)
@@ -1162,7 +1171,7 @@ private struct ThemeCard: View {
                 .background(bar)
                 Spacer()
                 Text("Ufolio")
-                    .font(.system(size: 11, weight: .thin, design: .rounded))
+                    .font(.system(size: 11, weight: .thin))
                     .foregroundStyle(dark ? Color.white.opacity(0.85) : Color.black.opacity(0.7))
                 Spacer()
             }
@@ -1818,13 +1827,22 @@ private struct UpdateSettings: View {
     @AppStorage(Prefs.betaUpdates) private var betaUpdates = false
     @AppStorage(Prefs.experimentalUpdates) private var experimentalUpdates = false
     @AppStorage(Prefs.experimentsUnlocked) private var experimentsUnlocked = false
-    @State private var iconClicks = 0
-    @State private var lastIconClick = Date.distantPast
-    @State private var justUnlocked = false
+    @State private var confirmExperimental = false
 
-    private var channels: [Updater.Channel] {
-        _ = experimentsUnlocked
-        return Updater.Channel.allCases.filter { $0 != .experimental || Updater.experimentsUnlocked }
+    /// Stable and Beta as cards; Experimental is switched on in the developer area below.
+    private var channels: [Updater.Channel] { [.stable, .beta] }
+
+    /// The developer area's switch: on asks first (with a warning), off goes back to Beta.
+    private var experimentalBinding: Binding<Bool> {
+        Binding(get: { _ = experimentalUpdates; return Updater.channel == .experimental },
+                set: { on in
+                    if on {
+                        confirmExperimental = true
+                    } else {
+                        withAnimation(FluidSwitch.spring) { Updater.channel = .beta }
+                        Task { await Updater.shared.check(userInitiated: false) }
+                    }
+                })
     }
     private var channelBinding: Binding<Updater.Channel> {
         Binding(get: { _ = betaUpdates; _ = experimentalUpdates; return Updater.channel },
@@ -1835,21 +1853,8 @@ private struct UpdateSettings: View {
                 })
     }
 
-    /// Five quick clicks on the icon reveal the Experimental channel.
-    private func iconClicked() {
-        guard !Updater.experimentsUnlocked else { return }
-        iconClicks = Date().timeIntervalSince(lastIconClick) < 1.2 ? iconClicks + 1 : 1
-        lastIconClick = Date()
-        guard iconClicks >= 5 else { return }
-        iconClicks = 0
-        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-        withAnimation(FluidSwitch.spring) { experimentsUnlocked = true; justUnlocked = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            withAnimation(.easeOut(duration: 0.3)) { justUnlocked = false }
-        }
-    }
-
     var body: some View {
+        ScrollViewReader { proxy in
         Form {
             Section {
                 SettingsHeader(tab: .updates, subtitle: "Keep Ufolio up to date with the latest features and fixes.")
@@ -1859,21 +1864,10 @@ private struct UpdateSettings: View {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable()
                         .frame(width: 64, height: 64)
-                        .scaleEffect(justUnlocked ? 1.12 : 1)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: iconClicked)
-                        .accessibilityAddTraits(.isButton)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Ufolio Browser \(updater.currentVersion)")
                             .font(.system(size: 17, weight: .semibold))
-                        if justUnlocked {
-                            Label("Experimental channel unlocked", systemImage: "flask")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(Color.purple)
-                                .transition(.opacity.combined(with: .move(edge: .top)))
-                        } else {
-                            statusLine
-                        }
+                        statusLine
                     }
                     Spacer()
                     actionButton
@@ -1935,9 +1929,35 @@ private struct UpdateSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-
+            // The developer area: only once unlocked (five clicks on the Start page's logo).
+            if experimentsUnlocked || Updater.experimentsUnlocked {
+                Section {
+                    DescribedToggle(title: "Experimental builds",
+                                    detail: "Try out new ideas before they’re finished, starting with Ufolio Reborn. Turn this off to go back to Beta.",
+                                    isOn: experimentalBinding)
+                } header: { SectionTitle("Developer") }
+                .id("developer")
+            }
         }
         .formStyle(SafariFormStyle())
+        // Opened from the Start page's logo: straight down to the developer area.
+        .onAppear {
+            guard UserDefaults.standard.bool(forKey: Updater.showDeveloperKey) else { return }
+            UserDefaults.standard.removeObject(forKey: Updater.showDeveloperKey)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                withAnimation(.easeInOut(duration: 0.6)) { proxy.scrollTo("developer", anchor: .bottom) }
+            }
+        }
+        }
+        .alert("Turn on experimental builds?", isPresented: $confirmExperimental) {
+            Button("Turn On") {
+                withAnimation(FluidSwitch.spring) { Updater.channel = .experimental }
+                Task { await Updater.shared.check(userInitiated: false) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Experimental builds are early versions for trying new ideas. They may be unstable, change a lot from one version to the next, and have bugs that could lose your tabs or settings. Ufolio will update to the newest experimental build. You can switch back to Beta at any time.")
+        }
     }
 
     private var isShowingRelease: Bool {
@@ -2894,19 +2914,5 @@ struct GlassReflection: NSViewRepresentable {
             glint.opacity = value
             CATransaction.commit()
         }
-    }
-}
-
-/// Settings' sidebar in Reborn: frosted glass under the browser's peach-to-lavender wash.
-private struct RebornSettingsWash: View {
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        ZStack {
-            VisualEffect(material: .sidebar, blending: .behindWindow)
-            LinearGradient(colors: Reborn.sidebarColors(site: nil, night: scheme == .dark), startPoint: .top, endPoint: .bottom)
-                .opacity(0.9)
-        }
-        .ignoresSafeArea()
     }
 }

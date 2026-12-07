@@ -140,7 +140,7 @@ struct BurnerMailPanel: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 Text(account.address)
-                    .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 13.5, weight: .medium))
                     .textSelection(.enabled)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -331,7 +331,7 @@ private struct MessageRow: View {
                     ZStack {
                         Circle().fill(Self.color(for: message.fromAddress).gradient)
                         Text(String(message.sender.prefix(1)).uppercased())
-                            .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                     }
                     .frame(width: 30, height: 30)
                     VStack(alignment: .leading, spacing: 2) {

@@ -494,7 +494,7 @@ private struct CommandPalette: View {
                     .onKeyPress(.escape) { model.paletteOpen = false; return .handled }
                     // ⇧Tab goes back up (it went down, as Tab does).
                     .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { press in palette.move(press.modifiers.contains(.shift) || press.key.character == "\u{19}" ? -1 : 1); return .handled }
-                Text("esc").font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                Text("esc").font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.15)))
@@ -571,7 +571,7 @@ private struct PaletteRow: View {
             }
             Spacer(minLength: 8)
             if let shortcut = item.shortcut {
-                Text(shortcut).font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary)
+                Text(shortcut).font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             if selected {
                 Image(systemName: "return").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)

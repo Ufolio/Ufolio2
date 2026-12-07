@@ -14,7 +14,8 @@ enum Chrome {
     /// The title-bar row (Liquid Glass): window buttons, the controls and the address field, in one line.
     static let titleRowHeight: CGFloat = 52
     /// Glass controls: the capsules in the toolbar and the address field.
-    static let controlHeight: CGFloat = 34
+    /// Reborn: roomier buttons, so the icons sit comfortably in their capsules.
+    static let controlHeight: CGFloat = Reborn.isOn ? 38 : 34
 
     /// A tinted look (Stealth windows): toolbar, tab row and light or dark text.
     struct Tint {
@@ -374,7 +375,7 @@ private struct OverflowTabsButton: View {
             }
         } label: {
             Text("+\(tabs.count)")
-                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 30, minHeight: 26)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous)

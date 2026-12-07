@@ -130,7 +130,8 @@ struct AddressBar: View {
                 .accessibilityLabel(isBookmarked ? "Remove Bookmark" : "Bookmark This Page")
                 .opacity(hovering || isBookmarked ? 1 : 0)
                 // Force Field for this site: what it stopped, and its switch (click for the panel).
-                if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
+                // (Reborn has Force Field in the toolbar instead.)
+                if !Reborn.isOn, tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
             }
         }
         .padding(.horizontal, 14)

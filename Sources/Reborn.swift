@@ -16,14 +16,21 @@ enum Reborn {
         return Updater.isExperimental(version)
     }()
 
+    /// Settings › Performance › Limit how much memory Ufolio uses (off: Reborn uses what it needs).
+    static let limitMemoryKey = "reborn.limitMemory"
+    /// Reborn trades some memory for speed unless you've asked it to stay lean.
+    static var generousMemory: Bool { isOn && !UserDefaults.standard.bool(forKey: limitMemoryKey) }
+
     static let sidebarWidth: CGFloat = 264
+    /// The page's corners, as a sheet set into the window.
+    static let pageRadius: CGFloat = 12
     static let spring = Animation.spring(response: 0.32, dampingFraction: 0.86)
 
     // MARK: Type
 
-    /// The sidebar's and cards' words are set in New York, the Mac's own serif.
-    static func serif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+    /// Everything is set in SF, the Mac's own typeface (its optical sizes come for free).
+    static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight)
     }
 
     // MARK: Colour
@@ -42,36 +49,6 @@ enum Reborn {
     static let peach = Color(red: 0.98, green: 0.79, blue: 0.76)
     static let blush = Color(red: 0.96, green: 0.78, blue: 0.82)
     static let lavender = Color(red: 0.72, green: 0.73, blue: 0.91)
-
-    /// The sidebar's wash. Day: the site's colour made pastel at the top, melting into lavender.
-    /// Night: the site's colour deepened, into plum and indigo. Stealth: always its own violet night.
-    static func sidebarColors(site: NSColor?, night: Bool, stealth: Bool = false) -> [Color] {
-        if stealth {
-            return [Color(red: 0.22, green: 0.15, blue: 0.36), Color(red: 0.16, green: 0.12, blue: 0.30), Color(red: 0.10, green: 0.09, blue: 0.22)]
-        }
-        if night {
-            let plum = NSColor(red: 0.21, green: 0.14, blue: 0.25, alpha: 1)
-            let indigo = NSColor(red: 0.14, green: 0.14, blue: 0.29, alpha: 1)
-            let navy = Color(red: 0.09, green: 0.11, blue: 0.22)
-            guard let site = colourful(site), let deep = site.blended(withFraction: 0.7, of: plum) else {
-                return [Color(nsColor: plum), Color(nsColor: indigo), navy]
-            }
-            return [Color(nsColor: deep), Color(nsColor: deep.blended(withFraction: 0.5, of: indigo) ?? indigo), navy]
-        }
-        guard let site = colourful(site), let pastel = site.blended(withFraction: 0.66, of: .white) else {
-            return [peach, blush, lavender]
-        }
-        let top = Color(nsColor: pastel)
-        let middle = Color(nsColor: pastel.blended(withFraction: 0.45, of: NSColor(lavender)) ?? pastel)
-        return [top, middle, lavender]
-    }
-
-    /// A site's colour only if it has some: white, grey and black sites (most of the web) keep
-    /// Ufolio's own peach and lavender rather than washing the sidebar out.
-    private static func colourful(_ color: NSColor?) -> NSColor? {
-        guard let rgb = color?.usingColorSpace(.sRGB) else { return nil }
-        return rgb.saturationComponent > 0.28 && rgb.brightnessComponent > 0.25 ? rgb : nil
-    }
 
     /// Each site's badge colour: picked from Ufolio's palette by its name, so a site always
     /// wears the same one, in its tile and in its tab.
@@ -104,6 +81,106 @@ enum Reborn {
     }
 }
 
+// MARK: - Window colour
+
+/// The window's colour (Settings › Appearance › Window): Green, Grey or White. Each has a day
+/// form (white-based) and a night form (black-based), following the Mac's appearance.
+enum RebornTint: String, CaseIterable, Identifiable {
+    case green, grey, white
+    var id: String { rawValue }
+
+    static let key = "reborn.tint"
+    static let frostingKey = "reborn.frosting"
+
+    var title: String {
+        switch self {
+        case .green: return "Green"
+        case .grey: return "Grey"
+        case .white: return "White"
+        }
+    }
+
+    /// Top to bottom, a gentle fall of light.
+    func colors(night: Bool) -> [Color] {
+        switch (self, night) {
+        case (.green, false): return [Color(red: 0.86, green: 0.96, blue: 0.89), Color(red: 0.79, green: 0.92, blue: 0.83)]
+        case (.green, true): return [Color(red: 0.06, green: 0.17, blue: 0.11), Color(red: 0.03, green: 0.10, blue: 0.07)]
+        case (.grey, false): return [Color(white: 0.94), Color(white: 0.89)]
+        case (.grey, true): return [Color(white: 0.18), Color(white: 0.13)]
+        case (.white, false): return [Color(white: 1), Color(white: 0.975)]
+        case (.white, true): return [Color(white: 0.05), Color(white: 0.02)]
+        }
+    }
+
+    /// For the swatches in Settings.
+    var swatch: [Color] { colors(night: false) }
+}
+
+/// The window's glass: frosted (the desktop glows through it) or solid, in the chosen colour.
+/// Stealth windows keep their own violet night.
+struct RebornChrome: View {
+    var stealth = false
+    /// (Kept for callers; every use now has its own glass.)
+    var ownGlass = false
+    @AppStorage(RebornTint.key) private var tint = RebornTint.green.rawValue
+    @AppStorage(RebornTint.frostingKey) private var frosting = true
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let night = scheme == .dark || stealth
+        let colors = stealth
+            ? [Color(red: 0.20, green: 0.14, blue: 0.33), Color(red: 0.10, green: 0.09, blue: 0.22)]
+            : (RebornTint(rawValue: tint) ?? .green).colors(night: night)
+        ZStack {
+            // The Mac's most see-through glass (the sidebar's), lightly tinted, so the desktop
+            // really does glow through; solid when frosting is off.
+            if frosting { VisualEffect(material: .sidebar, blending: .behindWindow) }
+            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+                .opacity(frosting ? (night ? 0.34 : 0.3) : 1)
+        }
+        .animation(.easeInOut(duration: 0.35), value: tint)
+        .animation(.easeInOut(duration: 0.35), value: frosting)
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+    }
+}
+
+/// Settings › Appearance › Window: frosted glass on or off, and the window's colour.
+struct RebornWindowSettings: View {
+    @AppStorage(RebornTint.key) private var tint = RebornTint.green.rawValue
+    @AppStorage(RebornTint.frostingKey) private var frosting = true
+
+    var body: some View {
+        LabeledContent("Colour") {
+            HStack(spacing: 14) {
+                ForEach(RebornTint.allCases) { choice in
+                    let chosen = tint == choice.rawValue
+                    Button { withAnimation(.snappy(duration: 0.2)) { tint = choice.rawValue } } label: {
+                        VStack(spacing: 5) {
+                            Circle()
+                                .fill(LinearGradient(colors: choice.swatch, startPoint: .top, endPoint: .bottom))
+                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.15)))
+                                .frame(width: 26, height: 26)
+                                .padding(3)
+                                .overlay(Circle().strokeBorder(chosen ? Color.accentColor : .clear, lineWidth: 2))
+                            Text(choice.title).font(.system(size: 11, weight: chosen ? .semibold : .regular))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(choice.title)
+                    .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+        }
+        Toggle("Frosted glass", isOn: $frosting)
+        Text("White by day and black by night, following your Mac’s appearance. Frosted glass lets your desktop glow softly through the window.")
+            .font(.system(size: 11.5))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 // MARK: - Letter badge
 
 /// A site's initial on a rounded square of its colour, as on the tiles and tabs.
@@ -119,7 +196,7 @@ struct RebornBadge: View {
             .overlay {
                 if let first = name?.first {
                     Text(String(first).uppercased())
-                        .font(.system(size: size * 0.52, weight: .heavy, design: .rounded))
+                        .font(.system(size: size * 0.52, weight: .heavy))
                         .foregroundStyle(.white)
                 } else {
                     Image(systemName: "sparkle")
@@ -137,7 +214,6 @@ struct RebornBadge: View {
 
 struct RebornSidebar: View {
     @ObservedObject var model: BrowserModel
-    @Environment(\.colorScheme) private var scheme
     @ObservedObject private var bookmarks: BookmarkStore
     let onHide: () -> Void
 
@@ -161,17 +237,6 @@ struct RebornSidebar: View {
             RebornNowPlaying(model: model)
         }
         .frame(width: Reborn.sidebarWidth)
-        .background {
-            ZStack {
-                // Frosted: the desktop glows faintly through the wash.
-                VisualEffect(material: .sidebar, blending: .behindWindow)
-                LinearGradient(colors: Reborn.sidebarColors(site: model.chromeColor, night: scheme == .dark, stealth: model.isPrivate),
-                               startPoint: .top, endPoint: .bottom)
-                    .opacity(0.9)
-                    .animation(.easeInOut(duration: 0.6), value: model.chromeColor)
-            }
-            .ignoresSafeArea()
-        }
     }
 
     /// The window buttons sit here; hide the sidebar at the right.
@@ -179,7 +244,7 @@ struct RebornSidebar: View {
         HStack(spacing: 0) {
             Color.clear.frame(width: 76, height: 1)
             Spacer(minLength: 0)
-            RebornIconButton(symbol: "sidebar.left", help: "Hide Sidebar", action: onHide)
+            GlassCluster { ToolbarIconButton(symbol: "sidebar.left", help: "Hide Sidebar", action: onHide) }
         }
         .padding(.trailing, 12)
         .frame(height: Chrome.titleRowHeight)
@@ -190,8 +255,10 @@ struct RebornSidebar: View {
     @ViewBuilder private var tiles: some View {
         let pinned = model.visibleTabs.filter(\.isPinned)
         let pinnedHosts = Set(pinned.compactMap { $0.url?.host?.lowercased() })
+        // One tile per site: two bookmarks on the same site would show the same badge twice.
+        var seen = pinnedHosts
         let favourites = model.isPrivate ? [] : Array(bookmarks.items(in: nil)
-            .filter { !pinnedHosts.contains($0.url.host?.lowercased() ?? "") }
+            .filter { seen.insert($0.url.host?.lowercased() ?? $0.url.absoluteString).inserted }
             .prefix(max(0, 8 - pinned.count)))
         if !pinned.isEmpty || !favourites.isEmpty {
             // Not a lazy grid: SwiftUI's kept hold of tiles (and their closed tabs) after they'd gone.
@@ -297,7 +364,7 @@ private struct RebornTabList: View {
     private var header: some View {
         HStack(spacing: 4) {
             Text(model.isPrivate ? "Stealth Tabs" : "Tabs")
-                .font(Reborn.serif(13, .medium))
+                .font(Reborn.font(13, .medium))
                 .foregroundStyle(scheme == .dark ? Color.white.opacity(0.6) : Reborn.ink2)
             Spacer(minLength: 4)
             if !model.isPrivate {
@@ -347,7 +414,7 @@ private struct RebornTabRow: View {
                 Image(systemName: "rectangle.split.2x1").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(text.opacity(0.6))
             }
             Text(tab.displayTitle)
-                .font(Reborn.serif(14.5))
+                .font(Reborn.font(14.5))
                 .foregroundStyle(text.opacity(selected ? 1 : 0.86))
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -414,7 +481,7 @@ private struct RebornNewTabRow: View {
                 Image(systemName: "plus")
                     .font(.system(size: 13, weight: .regular))
                     .frame(width: 24, height: 24)
-                Text("New Tab").font(Reborn.serif(14.5))
+                Text("New Tab").font(Reborn.font(14.5))
                 Spacer()
                 Text("⌘T").font(.system(size: 11)).opacity(hovering ? 0.8 : 0)
             }
@@ -444,7 +511,9 @@ private struct RebornNowPlaying: View {
     private var text: Color { scheme == .dark ? .white : Reborn.ink }
 
     var body: some View {
-        let playing = model.tabs.first { $0.isPlayingAudio && !$0.isAsleep }
+        // Only the playing tab's ID is held on to: SwiftUI keeps these closures, and holding the
+        // tab itself kept it alive after it was closed.
+        let playingID = model.tabs.first { $0.isPlayingAudio && !$0.isAsleep }?.id
         Group {
             if let tab = player.tab, let info = player.info {
                 card(tab: tab, info: info)
@@ -452,10 +521,11 @@ private struct RebornNowPlaying: View {
             }
         }
         .animation(Reborn.spring, value: player.info == nil)
-        .onAppear { player.follow(playing) }
-        .onChange(of: playing?.id) { _, _ in player.follow(playing) }
+        .onAppear { [weak model] in player.follow(model?.tabs.first { $0.id == playingID }) }
+        .onChange(of: playingID) { [weak model] _, id in player.follow(model?.tabs.first { $0.id == id }) }
+        // Its tab closed: the card goes with it (a closed tab may not have let go of its page yet).
         .onChange(of: model.tabs.map(\.id)) { _, ids in
-            if let id = player.tab?.id, !ids.contains(id) { player.follow(nil) }
+            if let id = player.tab?.id, !ids.contains(id) { player.stop() }
         }
     }
 
@@ -466,11 +536,11 @@ private struct RebornNowPlaying: View {
                 artwork(tab: tab, info: info)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(info.title)
-                        .font(Reborn.serif(15, .semibold))
+                        .font(Reborn.font(15, .semibold))
                         .foregroundStyle(text)
                         .lineLimit(1)
                     Text([info.artist, site.map { "from \($0)" }].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
-                        .font(Reborn.serif(13))
+                        .font(Reborn.font(13))
                         .foregroundStyle(text.opacity(0.55))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -507,7 +577,7 @@ private struct RebornNowPlaying: View {
                 Text(info.duration > 0 ? Self.time(info.duration) : "")
                     .frame(width: 44, alignment: .trailing)
             }
-            .font(Reborn.serif(12).monospacedDigit())
+            .font(Reborn.font(12).monospacedDigit())
             .foregroundStyle(text.opacity(0.5))
         }
         .padding(14)
@@ -600,7 +670,7 @@ private final class NowPlaying: ObservableObject {
         self.timer = timer
     }
 
-    private func stop() {
+    func stop() {
         timer?.invalidate(); timer = nil
         tab = nil
         info = nil
@@ -678,33 +748,12 @@ struct RebornNavButtons: View {
     @ObservedObject var tab: BrowserTab
 
     var body: some View {
-        HStack(spacing: 2) {
-            RebornIconButton(symbol: "chevron.left", help: "Back (⌘[)", size: 16) { tab.goBack() }
+        GlassCluster {
+            ToolbarIconButton(symbol: "chevron.left", help: "Back (⌘[)") { tab.goBack() }
                 .disabled(!tab.canGoBack)
-            RebornIconButton(symbol: "chevron.right", help: "Forward (⌘])", size: 16) { tab.goForward() }
+            Rectangle().fill(Color.primary.opacity(0.14)).frame(width: 1, height: 20)
+            ToolbarIconButton(symbol: "chevron.right", help: "Forward (⌘])") { tab.goForward() }
                 .disabled(!tab.canGoForward)
-        }
-    }
-}
-
-/// Share the page in front with the Mac's own share menu.
-struct RebornShareButton: View {
-    @ObservedObject var tab: BrowserTab
-    @State private var hovering = false
-
-    var body: some View {
-        if let url = tab.url, url.scheme?.hasPrefix("http") == true {
-            ShareLink(item: url, subject: Text(tab.displayTitle)) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 15))
-                    .frame(width: 34, height: 34)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0)))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.primary.opacity(0.75))
-            .onHover { hovering = $0 }
-            .help("Share")
         }
     }
 }
@@ -716,7 +765,7 @@ struct RebornPiPBadge: View {
 
     var body: some View {
         Text(floating ? "Exit PiP" : "PiP")
-            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .font(.system(size: 11, weight: .heavy))
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
             .frame(height: 19)
@@ -757,7 +806,7 @@ struct RebornFileBadge: View {
             .fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
             .overlay(alignment: .bottom) {
                 Text(ext.isEmpty ? "FILE" : String(ext.uppercased().prefix(4)))
-                    .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                    .font(.system(size: 10.5, weight: .heavy))
                     .foregroundStyle(.white)
                     .padding(.bottom, 6)
             }
