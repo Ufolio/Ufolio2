@@ -55,9 +55,9 @@ final class NoticeCenter: ObservableObject {
                     detail: "\(subject) — open Cloak in the toolbar to read it"))
     }
 
-    /// "You visit BBC a lot so it was preloaded for faster viewing."
+    /// "We preloaded BBC because you visit it often. Preloading makes your favourite sites open faster."
     private static func headStartFrequent(_ site: String) -> String {
-        "You visit \(site) a lot so it was preloaded for faster viewing."
+        "We preloaded \(site) because you visit it often. Preloading makes your favourite sites open faster."
     }
 
     /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes). `frequentSite`:
