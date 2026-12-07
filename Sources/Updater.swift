@@ -85,9 +85,9 @@ final class Updater: ObservableObject {
         if let fake = Self.testEnv("UFOLIO_UPDATE_NOTICE") { state = .ready(version: fake); noteReady(); return }
         guard Self.testEnv("UFOLIO_UPDATE_PROBE") != nil else { return }
         Task { @MainActor in
-            for beta in [false, true] {
-                let found = try? await Self.fromWebsite(beta: beta)
-                FileHandle.standardError.write("probe \(beta ? "beta" : "regular"): \(found.map { "\($0.version) zip=\($0.asset?.absoluteString ?? "not ready") sig=\($0.signature != nil)" } ?? "nothing")\n".data(using: .utf8)!)
+            for channel in [Channel.stable, .beta] {
+                let found = try? await Self.fromWebsite(channel: channel)
+                FileHandle.standardError.write("probe \(channel == .beta ? "beta" : "regular"): \(found.map { "\($0.version) zip=\($0.asset?.absoluteString ?? "not ready") sig=\($0.signature != nil)" } ?? "nothing")\n".data(using: .utf8)!)
             }
             apiPausedUntil = Date().addingTimeInterval(3600)   // as if the API had said no
             await check(userInitiated: true)

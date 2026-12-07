@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.61.0
+## 0.61.1
 
 - Bug fixes and performance improvements
 - Tabs: switching between them is about 4× faster, plus Search Tabs (⇧⌘A)
