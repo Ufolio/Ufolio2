@@ -19,7 +19,7 @@
 
 ## At a glance
 
-- **Small but mighty.** A 9 MB download, about 40 MB of memory for the app itself, and every
+- **Small but mighty.** A 9 MB download, about 60 MB of memory for the app itself, and every
   feature you'd expect from a browser, plus plenty you won't find anywhere else.
 - **Extraordinarily fast.** Pages start loading before you click, your usual first site is ready
   the moment Ufolio opens, and Back and Forward are instant.
@@ -70,7 +70,7 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 
 ### 🛸 Tiny craft, big power
 - **A 9 MB download** (14 MB installed): one app for both Apple Silicon and Intel Macs.
-- **About 40 MB of memory** for the app itself. Web pages run in WebKit's own processes, just like
+- **About 60 MB of memory** for the app itself. Web pages run in WebKit's own processes, just like
   in Safari, and a closed tab hands its memory straight back.
 - No stowaway copy of Chrome: Ufolio uses the WebKit already on your Mac.
 - It still docks **Chrome and Safari extensions** (macOS 15.4 or later).
