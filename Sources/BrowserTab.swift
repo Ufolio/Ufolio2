@@ -86,6 +86,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     /// Heavy page warning: this page has used a lot of processor (and so energy) for a while.
     @Published var isHeavy = false
+    /// A "turn off your ad blocker" message on this page (see AdWall.swift).
+    @Published var adWall: AdWall.State = .none
     /// Frozen from the warning's "Pause Page" (until Resume, or the next page).
     @Published private(set) var isPagePaused = false
     /// Dismissed for this page.
@@ -344,6 +346,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         Speed.Handler.shared.register(view.configuration.userContentController)
         AutofillCenter.shared.register(self)
         ElementZapper.shared.register(self)
+        AdWall.shared.register(self)
         (view as? HushWebView)?.onHideElements = { [weak self] in
             guard let self else { return }
             ElementZapper.shared.start(in: self)
@@ -1347,6 +1350,7 @@ extension BrowserTab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if SpeedBenchmark.active { NotificationCenter.default.post(name: SpeedBenchmark.committed, object: self) }
+        if adWall != .none { adWall = .none }   // a new page: the last one's wall went with it
         commitCount &+= 1
         finishedCommit = nil
         // A page shown instantly from the back/forward cache never reports "finished", so its

@@ -34,6 +34,15 @@ within about 4 hours (or a couple of minutes after they next open).
 | `update.restartButton` | | Restart Now |
 | `update.installButton` | | Install |
 | `update.laterButton` | | Later |
+| `notice.adWall.title` | | Force Field |
+| `notice.adWall.detail` | | Removed a message asking you to turn off your ad blocker. |
+| `bar.adWall.title` | | This site is asking you to turn off Force Field |
+| `bar.adWall.detail` | | Ufolio can remove the message so you can carry on, and do it for you on this site from now on. |
+| `bar.adWall.failedTitle` | | This message didn’t want to go quietly |
+| `bar.adWall.failedDetail` | | Click Pick It Yourself, then click the message to hide it for good. |
+| `bar.adWall.notNow` | | Not Now |
+| `bar.adWall.remove` | | Remove It |
+| `bar.adWall.pick` | | Pick It Yourself |
 | `banner.default.title` |  | Make Ufolio your default browser? |
 | `banner.default.detail` |  | Ufolio blocks ads and trackers, keeps your history on this Mac, and is light on battery. |
 | `banner.default.button` |  | Make Ufolio Default |
@@ -68,5 +77,6 @@ within about 4 hours (or a couple of minutes after they next open).
 | `tabPreviews` | The picture of a tab when you rest the pointer on it |
 | `bookmarkOffer` | "You visit this site a lot: add it to your Favourites?" |
 | `autoPiP` | Videos floating out automatically when you switch tabs |
+| `adWall` | Spotting "turn off your ad blocker" messages and offering to remove them |
 
 Force Field's own switches and rules are in `rules/forcefield.json`.

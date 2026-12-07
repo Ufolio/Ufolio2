@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.62.0-beta.4
+
+- Bug fixes and performance improvements
+- Force Field: spots "turn off your ad blocker" messages and removes them for you
+- Live updates: wording and fixes can now reach you without a new version
+
 ## 0.62.0-beta.3
 
 - Bug fixes and performance improvements

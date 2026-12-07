@@ -59,6 +59,15 @@ final class NoticeCenter: ObservableObject {
                     detail: Live.text("notice.cloak.detail", "\(subject) — open Cloak in the toolbar to read it", ["subject": subject])))
     }
 
+    /// A "turn off your ad blocker" message was removed from the page (always shown: you asked
+    /// for it, or it's a site you said yes for before).
+    func adWallRemoved() {
+        guard Prefs.bool(Prefs.showNotices) else { return }
+        post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green,
+                    title: Live.text("notice.adWall.title", "Force Field"),
+                    detail: Live.text("notice.adWall.detail", "Removed a message asking you to turn off your ad blocker.")))
+    }
+
     /// "We preloaded BBC because you visit it often. Preloading makes your favourite sites open faster."
     private static func headStartFrequent(_ site: String) -> String {
         Live.text("notice.headStart.frequent",

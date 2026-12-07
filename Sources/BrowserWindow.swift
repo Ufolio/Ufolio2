@@ -366,6 +366,10 @@ struct BrowserWindow: View {
             SelectedTab(model: model) { tab in
                 BookmarkOfferBar(tab: tab).background(VisualEffect(material: .titlebar))
             }
+            // "This site is asking you to turn off Force Field": remove the message?
+            SelectedTab(model: model) { tab in
+                AdWallBar(tab: tab).background(VisualEffect(material: .titlebar))
+            }
 
             HStack(spacing: 0) {
             // The page fills the window, edge to edge, with square corners (tabs along the top;
@@ -439,6 +443,7 @@ struct BrowserWindow: View {
                 SelectedTab(model: model) { tab in TorrentGuardBar(tab: tab) }
                 SelectedTab(model: model) { tab in HeavyPageBar(tab: tab) }
                 SelectedTab(model: model) { tab in BookmarkOfferBar(tab: tab) }
+                SelectedTab(model: model) { tab in AdWallBar(tab: tab) }
                 HStack(spacing: 0) {
                     ZStack(alignment: .topLeading) {
                         PageArea(model: model)

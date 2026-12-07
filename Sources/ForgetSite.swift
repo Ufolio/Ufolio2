@@ -38,6 +38,7 @@ enum SiteForgetter {
             RecentlyClosed.shared.remove(site: site)
             SitePermissions.shared.forget(site: site)
             BookmarkOffer.shared.forget(site: site)
+            AdWall.shared.forget(site: site)
             PrivacyReport.shared.forget(site: site)   // it lists the sites you visited too
             CookieCleaner.forget(site: site)          // and the cleaner's note of when you last used it
             OriginWarmup.forget(site: site)           // and which servers its pages use
