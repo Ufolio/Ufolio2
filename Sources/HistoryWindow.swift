@@ -301,7 +301,11 @@ private struct HistoryWindowContent: View {
         let ids = result.ids
         let entries = history.entries.values.filter { ids.contains($0.id) }.sorted { $0.lastVisit > $1.lastVisit }
         Task.detached(priority: .userInitiated) {
-            func cell(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+            func cell(_ raw: String) -> String {
+                // A page title starting with = + - or @ would run as a formula in a spreadsheet app.
+                let s = raw.first.map { "=+-@\t\r".contains($0) } == true ? "'" + raw : raw
+                return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            }
             let iso = ISO8601DateFormatter()
             var text = "Title,Address,Visits,Last Visit\n"
             for e in entries { text += "\(cell(e.title)),\(cell(e.url.absoluteString)),\(e.visits),\(iso.string(from: e.lastVisit))\n" }

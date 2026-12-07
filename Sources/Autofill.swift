@@ -338,7 +338,8 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
         case "focus":
             // Picking a suggestion hands focus back to the page, which asks again: not offered then.
             guard Date() > quietUntil, let kind = body["kind"] as? String,
-                  let rect = body["rect"] as? [Double], rect.count == 4 else { return }
+                  let rect = body["rect"] as? [Double], rect.count == 4,
+                  rect.allSatisfy({ $0.isFinite && abs($0) < 1e6 }) else { return }   // the page sends these: never NaN or huge
             offer(kind: kind, rect: rect, host: host, secure: secure, tab: tab)
         case "signInCheck":
             autoFillCheck(host: host, secure: secure, tab: tab)

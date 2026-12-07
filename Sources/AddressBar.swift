@@ -303,7 +303,9 @@ final class FocusTextField: NSTextField {
 
     /// What's on the clipboard, as one line (nil: nothing to paste).
     private var clipboardText: String? {
-        let text = NSPasteboard.general.string(forType: .string)?
+        // Only the start of a big clipboard: splitting megabytes of copied text on every
+        // right-click held the main thread, and no address or search is that long.
+        let text = NSPasteboard.general.string(forType: .string).map { String($0.prefix(2048)) }?
             .components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)
         return text?.isEmpty == false ? text : nil
