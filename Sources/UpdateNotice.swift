@@ -13,7 +13,9 @@ struct UpdateNoticeHost: View {
         case .ready(let v): return v
         case .available(let v) where !Prefs.bool(Prefs.autoInstallUpdates): return v
         case .downloading(let v, _) where working: return v
-        default: return nil
+        // Looking for (or fetching) a newer one while one waits: the waiting one stays offered,
+        // instead of the notice sliding away and back every few hours.
+        default: return updater.waitingVersion
         }
     }
 
@@ -30,7 +32,10 @@ struct UpdateNoticeHost: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.82), value: version.map { updater.noticeDismissed != $0 } ?? false)
     }
 
-    private var ready: Bool { if case .ready = updater.state { return true } else { return false } }
+    private var ready: Bool {
+        if case .ready = updater.state { return true }
+        return updater.waitingVersion != nil && !working
+    }
 
     private var detail: String {
         if !ready { return working ? "Downloading…" : "A new version is out. Install it now: your tabs come back." }

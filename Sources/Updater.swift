@@ -37,6 +37,8 @@ final class Updater: ObservableObject {
     private var latest: (version: String, asset: URL, digest: String?)?
     private var signatureURL: URL?
     private var pending: (version: String, newApp: URL, workDir: URL)?
+    /// The downloaded version waiting to be installed (still there while it looks for a newer one).
+    var waitingVersion: String? { pending?.version }
     private var timer: Timer?
 
     // MARK: Waiting to install
