@@ -237,6 +237,21 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     private var observers: Set<AnyCancellable> = []
 
+    /// The page's own colour, for the toolbar (nil: none, such as a new tab or a start page).
+    private(set) var siteColor: NSColor?
+
+    func updateSiteColor() {
+        var color: NSColor?
+        if let url, url.scheme?.hasPrefix("http") == true, !isAsleep {
+            color = (webView.themeColor ?? webView.underPageBackgroundColor)?.usingColorSpace(.sRGB)
+            if let c = color, c.alphaComponent < 0.5 { color = nil }
+        }
+        if !SiteColor.same(color, siteColor) {
+            siteColor = color
+            model?.refreshChromeColor()
+        }
+    }
+
     static func makeConfiguration(privately: Bool = false, store: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         // Safari's speed settings: a page process kept ready, and recent sites' processes reused.
@@ -370,6 +385,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
             ExtensionEvents.changed(tab)
         }
         bind(\.isLoading) { tab, value in if tab.isLoading != value { tab.isLoading = value } }
+        // The page's colour for the toolbar (as Safari does): its theme colour, else its background.
+        bind(\.themeColor) { tab, _ in tab.updateSiteColor() }
+        bind(\.underPageBackgroundColor) { tab, _ in tab.updateSiteColor() }
         // Progress arrives many times a second; only noticeable steps are passed on, so the tab
         // bar, address bar and toolbar aren't redrawn for every tiny change.
         bind(\.estimatedProgress) { tab, value in

@@ -9,6 +9,7 @@ enum Prefs {
     static let appearance = "appearance"
     static let accent = "accentColor"
     static let showBookmarkBar = "showBookmarkBar"
+    static let siteColorToolbar = "siteColorToolbar"
     static let showFullAddress = "showFullAddress"
     static let reduceMotion = "reduceMotion"
     static let launchSound = "launchSound"
@@ -124,6 +125,7 @@ enum Prefs {
         appearance: AppearanceMode.system.rawValue,
         accent: AccentChoice.system.rawValue,
         showBookmarkBar: true,
+        siteColorToolbar: true,
         showFullAddress: false,
         reduceMotion: false,
         launchSound: true,

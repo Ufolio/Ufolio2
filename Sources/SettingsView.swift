@@ -958,6 +958,7 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.startRecentlyClosed) private var startClosed = true
     @AppStorage(Prefs.startShowAdult) private var startAdult = false
     @AppStorage(Prefs.showBookmarkBar) private var bookmarkBar = true
+    @AppStorage(Prefs.siteColorToolbar) private var siteColor = true
     @AppStorage(Prefs.tabPreviews) private var tabPreviews = true
     @AppStorage(Prefs.autoPictureInPicture) private var autoPiP = true
     @AppStorage(Prefs.autoPictureInPictureAway) private var autoPiPAway = true
@@ -1031,6 +1032,8 @@ struct AppearanceSettings: View {
 
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
+                Toggle("Colour the toolbar to match the website", isOn: $siteColor)
+                    .onChange(of: siteColor) { _, _ in for m in BrowserModel.all.allObjects { m.refreshChromeColor() } }
                 Toggle("Show a preview when you hover a tab", isOn: $tabPreviews)
                 Toggle("Pop playing videos out into Picture in Picture when you switch tabs", isOn: $autoPiP)
                 Toggle("…and when you switch to another app or minimise the window", isOn: $autoPiPAway)

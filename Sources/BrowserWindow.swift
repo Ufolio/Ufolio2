@@ -17,7 +17,7 @@ struct BrowserWindow: View {
     @AppStorage(Prefs.showBookmarkBar) private var showBookmarkBar = true
     @AppStorage(Prefs.showBurnerMail) private var showBurnerMail = true
     @State private var isFullScreen = false
-    private var tint: Chrome.Tint? { model.isPrivate ? PrivateChrome.tint : nil }
+    private var tint: Chrome.Tint? { model.isPrivate ? PrivateChrome.tint : model.chromeColor.map(SiteColor.tint) }
     /// Where the address bar is, so its suggestions line up underneath it.
     @State private var addressFrame: CGRect = .zero
     @State private var showWelcome = false

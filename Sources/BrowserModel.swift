@@ -10,8 +10,17 @@ final class BrowserModel: NSObject, ObservableObject {
     /// a search through every tab (hundreds, restored from last time) each time.
     private var byID: [UUID: BrowserTab] = [:]
     func tab(_ id: UUID?) -> BrowserTab? { id.flatMap { byID[$0] } }
+    /// The toolbar's colour, from the page in front (Settings › Appearance › Colour Toolbar from Website).
+    @Published private(set) var chromeColor: NSColor?
+
+    func refreshChromeColor() {
+        let color = isPrivate || !Prefs.bool(Prefs.siteColorToolbar) ? nil : selectedTab?.siteColor
+        if !SiteColor.same(color, chromeColor) { chromeColor = color }
+    }
+
     @Published var selectedID: UUID? {
         didSet {
+            if selectedID != oldValue { refreshChromeColor() }
             // The tab you leave starts its idle clock; the one you pick wakes if it was asleep.
             let old = tab(oldValue)
             // How long the tab you're leaving was in front (a quick flick through tabs takes no

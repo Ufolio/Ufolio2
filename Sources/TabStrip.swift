@@ -467,3 +467,21 @@ enum TrafficLights {
         }
     }
 }
+
+/// The toolbar in the website's colour, as Safari does: the page's theme colour (or its
+/// background), with light or dark text and icons to suit.
+enum SiteColor {
+    /// Close enough to be the same colour (pages nudging it slightly shouldn't redraw the window).
+    static func same(_ a: NSColor?, _ b: NSColor?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return abs(a.redComponent - b.redComponent) < 0.01 && abs(a.greenComponent - b.greenComponent) < 0.01
+            && abs(a.blueComponent - b.blueComponent) < 0.01
+    }
+
+    static func tint(_ color: NSColor) -> Chrome.Tint {
+        let lum = 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent
+        let dark = lum < 0.55
+        return Chrome.Tint(toolbar: (dark ? Color.white : Color.black).opacity(0.06),
+                           frame: Color(nsColor: color), scheme: dark ? .dark : .light)
+    }
+}
