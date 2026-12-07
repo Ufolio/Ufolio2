@@ -53,26 +53,23 @@ struct AddressBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let host = siteHost {
-                // The padlock (or globe): click for Site Settings.
-                Button { showSiteSettings.toggle() } label: {
-                    Image(systemName: leadingSymbol)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(showSiteSettings ? Color.accentColor : .secondary)
-                        .frame(width: 14, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help((leadingSymbol == "lock.open" ? "Parts of this page aren’t sent securely. "
-                       : leadingSymbol == "lock.fill" ? "Secure connection. " : "") + "Click for Site Settings")
-                .accessibilityLabel((leadingSymbol == "lock.open" ? "Not fully secure" : leadingSymbol == "lock.fill" ? "Secure connection" : "Website") + ", Site Settings")
-                .butterPopover(isPresented: $showSiteSettings) { SiteSettingsPanel(host: host, privately: model.isPrivate) }
-            } else {
+            // The padlock (or globe): click for Site Settings. One view whatever it shows: swapping
+            // it for another while its tooltip was due could bring Ufolio down (see TabStrip).
+            Button { if siteHost != nil { showSiteSettings.toggle() } } label: {
                 Image(systemName: leadingSymbol)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 14)
-                    .accessibilityHidden(true)
+                    .foregroundStyle(showSiteSettings ? Color.accentColor : .secondary)
+                    .frame(width: 14, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .allowsHitTesting(siteHost != nil)
+            .help(siteHost == nil ? "" : (leadingSymbol == "lock.open" ? "Parts of this page aren’t sent securely. "
+                   : leadingSymbol == "lock.fill" ? "Secure connection. " : "") + "Click for Site Settings")
+            .accessibilityLabel((leadingSymbol == "lock.open" ? "Not fully secure" : leadingSymbol == "lock.fill" ? "Secure connection" : "Website") + ", Site Settings")
+            .accessibilityHidden(siteHost == nil)
+            .butterPopover(isPresented: $showSiteSettings) {
+                if let host = siteHost { SiteSettingsPanel(host: host, privately: model.isPrivate) }
             }
 
             AddressTextField(
@@ -163,7 +160,9 @@ struct AddressBar: View {
         // Switching tabs must show the new tab's address (or nothing, for a new tab).
         // (Even while typing: half-typed text used to follow you to the other tab, where Return
         // then opened it.)
+        .onChange(of: isEditing) { _, editing in if editing { showSiteSettings = false } }
         .onChange(of: tab.id) { _, _ in
+            showSiteSettings = false
             text = display(model.selectedTab?.url, hovering: hovering)
             suggestions.dismiss()
         }
