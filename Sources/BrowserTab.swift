@@ -435,9 +435,17 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     private(set) var previewTaken: Date?
     private var previewURL: URL?
 
+    /// The window this tab's page is showing in, or nil. A page can be in a window but hidden
+    /// (the last few tabs' pages are kept there, hidden, for quick switching): only the showing
+    /// one may put up alerts, prompts and sign-in sheets, or have its picture taken.
+    var shownWindow: NSWindow? {
+        guard hasPageView, !webView.isHiddenOrHasHiddenAncestor else { return nil }
+        return webView.window
+    }
+
     func capturePreview() {
         // Only with tab previews on (Settings › Appearance): it was taken on every tab switch anyway.
-        guard Prefs.bool(Prefs.tabPreviews), !isAsleep, url != nil, webView.window != nil, webView.bounds.width > 50 else { return }
+        guard Prefs.bool(Prefs.tabPreviews), !isAsleep, url != nil, shownWindow != nil, webView.bounds.width > 50 else { return }
         // Not again within 30 seconds for the same page: a fresh enough picture is already here.
         if let taken = previewTaken, Date().timeIntervalSince(taken) < 30, url == previewURL { return }
         previewURL = url
@@ -1063,7 +1071,7 @@ extension BrowserTab: WKNavigationDelegate {
                 decisionHandler(.cancel, preferences)
                 if action.targetFrame?.isMainFrame ?? true, Date().timeIntervalSince(lastAppPrompt) > 1 {
                     lastAppPrompt = Date()
-                    TorrentTools.showMagnetCard(url, from: host, in: webView.window)
+                    TorrentTools.showMagnetCard(url, from: host, in: shownWindow)
                 }
                 return
             }
@@ -1232,7 +1240,7 @@ extension BrowserTab: WKNavigationDelegate {
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let method = challenge.protectionSpace.authenticationMethod
         guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM].contains(method),
-              challenge.previousFailureCount < 3, let window = webView.window else {
+              challenge.previousFailureCount < 3, let window = shownWindow else {
             completionHandler(.performDefaultHandling, nil)
             return
         }
@@ -1310,7 +1318,7 @@ extension BrowserTab: WKNavigationDelegate {
     /// Asks before a page opens another app, the way Safari does.
     private func confirmOpeningApp(for url: URL) {
         // One question at a time, and no more than one every few seconds: a page can't bury you in them.
-        guard let app = NSWorkspace.shared.urlForApplication(toOpen: url), let window = webView.window,
+        guard let app = NSWorkspace.shared.urlForApplication(toOpen: url), let window = shownWindow,
               !DialogHost.isBusy(window), Date().timeIntervalSince(lastAppPrompt) > 3 else { return }
         lastAppPrompt = Date()
         let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
@@ -1528,7 +1536,7 @@ extension BrowserTab: WKUIDelegate {
     /// origin WebKit reports. After two, the user can silence the page.
     private func pageDialog(_ message: String, frame: WKFrameInfo, confirm: Bool,
                             completion: @escaping (Bool) -> Void) {
-        guard !dialogsSilenced, let window = webView.window, !DialogHost.isBusy(window) else { completion(false); return }
+        guard !dialogsSilenced, let window = shownWindow, !DialogHost.isBusy(window) else { completion(false); return }
         dialogsShown += 1
         let origin = frame.securityOrigin.host
         let choices: [HushDialog.Choice] = confirm
@@ -1560,7 +1568,7 @@ extension BrowserTab: WKUIDelegate {
     /// word, so sites that ask for a name or a link this way simply didn't work.
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
-        guard !dialogsSilenced, let window = webView.window, window.attachedSheet == nil else { completionHandler(nil); return }
+        guard !dialogsSilenced, let window = shownWindow, window.attachedSheet == nil else { completionHandler(nil); return }
         dialogsShown += 1
         let origin = frame.securityOrigin.host
         let alert = NSAlert()
@@ -1592,7 +1600,7 @@ extension BrowserTab: WKUIDelegate {
         case .microphone: kinds = [.microphone]
         default: kinds = [.camera, .microphone]
         }
-        SitePermissions.shared.request(kinds, host: origin.host, window: webView.window, privately: isPrivate) {
+        SitePermissions.shared.request(kinds, host: origin.host, window: shownWindow, privately: isPrivate) {
             decisionHandler($0 ? .grant : .deny)
         }
     }
@@ -1602,7 +1610,7 @@ extension BrowserTab: WKUIDelegate {
     @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
     func hush_requestLocation(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
                               decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        SitePermissions.shared.request([.location], host: origin.host, window: webView.window, privately: isPrivate) {
+        SitePermissions.shared.request([.location], host: origin.host, window: shownWindow, privately: isPrivate) {
             decisionHandler($0 ? .grant : .deny)
         }
     }
@@ -1610,7 +1618,7 @@ extension BrowserTab: WKUIDelegate {
     @objc(_webView:requestGeolocationPermissionForFrame:decisionHandler:)
     func hush_requestLocationLegacy(_ webView: WKWebView, frame: WKFrameInfo,
                                     decisionHandler: @escaping (Bool) -> Void) {
-        SitePermissions.shared.request([.location], host: frame.securityOrigin.host, window: webView.window,
+        SitePermissions.shared.request([.location], host: frame.securityOrigin.host, window: shownWindow,
                                        privately: isPrivate, completion: decisionHandler)
     }
 }

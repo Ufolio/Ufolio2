@@ -461,7 +461,7 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
         // Only for a page that's on screen: a pop-up attached to a page that isn't in a window
         // (a background tab, or one you've switched away from) makes macOS raise an exception.
         // Keychain results can arrive after the tab navigates; don't show another site's options.
-        guard webView.window != nil, !tab.isAsleep,
+        guard tab.shownWindow != nil, !tab.isAsleep,
               webView.url?.host.map(ContentBlocker.normalize) == host else { return }
         let scale = webView.pageZoom * webView.magnification
         let h = rect[3] * scale
@@ -589,8 +589,8 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
     }
 
     private func showSaveOffer(existing: SavedLogin?, username: String, password: String, host: String, tab: BrowserTab) {
-        Self.note("show offer: window=\(tab.webView.window != nil) busy=\(DialogHost.isBusy(tab.webView.window))")
-        guard let window = tab.webView.window, !DialogHost.isBusy(window) else { return }
+        Self.note("show offer: window=\(tab.shownWindow != nil) busy=\(DialogHost.isBusy(tab.shownWindow))")
+        guard let window = tab.shownWindow, !DialogHost.isBusy(window) else { return }
 
         let who = username.isEmpty ? "" : " for “\(username)”"
         var choices: [HushDialog.Choice] = [.init(title: existing == nil ? "Save Password" : "Update Password", role: .primary),

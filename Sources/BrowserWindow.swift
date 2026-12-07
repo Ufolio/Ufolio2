@@ -793,7 +793,9 @@ struct PageArea: View {
                let left = model.tabs.first(where: { $0.id == pair.left }), let right = model.tabs.first(where: { $0.id == pair.right }) {
                 SplitPages(model: model, left: left, right: right)
             } else {
-                TabPage(model: model, tab: tab).id(tab.id)
+                // Kept across tab switches (not rebuilt per tab), so its page holder keeps the last few
+                // pages in the window, hidden, and switching back to one is just showing it again.
+                TabPage(model: model, tab: tab)
             }
         } else {
             Color.clear
@@ -829,8 +831,8 @@ private struct TabPage: View {
                     .contentShape(Rectangle())
                     .onTapGesture { tab.wakeIfNeeded() }   // a page put to sleep while showing
             } else {
-                // A woken tab has a new web view, so key the host on it.
-                WebViewHost(webView: tab.webView).id(ObjectIdentifier(tab.webView))
+                // (A woken tab's new web view simply takes the old one's place in the holder.)
+                WebViewHost(webView: tab.webView)
                 // Until the page has drawn again after the switch: its own colour and last
                 // picture, as Safari does, instead of a grey gap and tiles filling in.
                 if covered {
@@ -881,21 +883,25 @@ private struct TabPage: View {
         .onChange(of: tab.isLoading) { _, loading in
             if !loading, covered { withAnimation(.easeOut(duration: 0.15)) { covered = false } }
         }
-        .onAppear {
-            if !tab.isBlank, !tab.isAsleep, tab.isLoading, tab.snapshot != nil {
-                covered = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if covered { withAnimation(.easeOut(duration: 0.15)) { covered = false } } }
-                return
-            }
-            // Switched to a page that's already loaded: cover it until it has drawn in its new place.
-            guard !tab.isBlank, !tab.isAsleep, !tab.isLoading, tab.hasPageView, tab.webView.window == nil else { return }
+        .onAppear { coverUntilDrawn() }
+        // The same page view from tab to tab now: a switch is handled here, not by a fresh view.
+        .onChange(of: tab.id) { _, _ in covered = false; coverUntilDrawn() }
+    }
+
+    private func coverUntilDrawn() {
+        if !tab.isBlank, !tab.isAsleep, tab.isLoading, tab.snapshot != nil {
             covered = true
-            let webView = tab.webView
-            var done = false
-            func uncover() { guard !done else { return }; done = true; withAnimation(.easeOut(duration: 0.12)) { covered = false } }
-            DispatchQueue.main.async { WebKitExtras.afterNextFrame(webView) { DispatchQueue.main.async { uncover() } } }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { uncover() }   // never longer than this
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if covered { withAnimation(.easeOut(duration: 0.15)) { covered = false } } }
+            return
         }
+        // Switched to a page that's already loaded: cover it until it has drawn in its new place.
+        guard !tab.isBlank, !tab.isAsleep, !tab.isLoading, tab.hasPageView, tab.webView.window == nil else { return }
+        covered = true
+        let webView = tab.webView
+        var done = false
+        func uncover() { guard !done else { return }; done = true; withAnimation(.easeOut(duration: 0.12)) { covered = false } }
+        DispatchQueue.main.async { WebKitExtras.afterNextFrame(webView) { DispatchQueue.main.async { uncover() } } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { uncover() }   // never longer than this
     }
 }
 
@@ -919,12 +925,30 @@ struct WebViewHost: NSViewRepresentable {
 
 final class PageClipView: NSView {
     override var isFlipped: Bool { true }
+    /// The pages shown here lately, most recent last (weakly: a closed tab's page isn't kept).
+    private var recent: [WeakPage] = []
+    private struct WeakPage { weak var view: WKWebView? }
+    /// How many recent pages stay in the window, hidden, besides the one showing.
+    private static let keptHidden = 2
+
+    /// Shows `webView`. The pages shown just before stay here hidden rather than leaving the
+    /// window: taking a page out of the window and putting it back is most of a tab switch's
+    /// cost (WebKit sets the page up for the window again each time), while showing a hidden
+    /// one is almost free.
     func host(_ webView: WKWebView) {
-        guard webView.superview !== self else { return }
-        webView.removeFromSuperview()
-        webView.frame = bounds
-        webView.autoresizingMask = [.width, .height]
-        addSubview(webView)
+        for view in subviews where view !== webView && !view.isHidden { view.isHidden = true }
+        if webView.superview !== self {
+            webView.frame = bounds
+            webView.autoresizingMask = [.width, .height]
+            addSubview(webView)   // (taken from wherever it was)
+        }
+        if webView.isHidden { webView.isHidden = false }
+        recent.removeAll { $0.view == nil || $0.view === webView || $0.view?.superview !== self }
+        recent.append(WeakPage(view: webView))
+        while recent.count > Self.keptHidden + 1 {
+            let oldest = recent.removeFirst().view
+            if let oldest, oldest.superview === self { oldest.removeFromSuperview() }
+        }
     }
     override func layout() {
         super.layout()
