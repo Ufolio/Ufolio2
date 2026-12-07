@@ -319,7 +319,7 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
 
     /// UFOLIO_AUTOFILL_TRACE: notes each step of offering to save (for testing only).
     static let trace = ProcessInfo.processInfo.environment["UFOLIO_AUTOFILL_TRACE"] != nil
-    static func note(_ text: String) { if trace { FileHandle.standardError.write(("autofill: " + text + "\n").data(using: .utf8)!) } }
+    static func note(_ text: @autoclosure () -> String) { if trace { FileHandle.standardError.write(("autofill: " + text() + "\n").data(using: .utf8)!) } }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         Self.note("message \((message.body as? [String: Any])?["type"] ?? "?") main=\(message.frameInfo.isMainFrame) tabKnown=\(message.webView.flatMap { tabs.object(forKey: $0) } != nil)")

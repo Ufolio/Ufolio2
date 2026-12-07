@@ -80,7 +80,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// What was blocked on this page: blocked site → requests (for the Hush Guard panel).
     @Published private(set) var blockedSites: [String: Int] = [:]
     /// Set when a page was stopped because it looks like a fake copy of a site you use.
-    @Published var lookalike: (match: Lookalike.Match, url: URL)?
+    @Published var lookalike: (match: Lookalike.Match, url: URL)? { didSet { if (lookalike == nil) != (oldValue == nil) { updateSiteColor() } } }
     /// This tab's video was popped out into Picture in Picture when you switched away.
     var autoPictureInPicture = false
 
@@ -128,14 +128,14 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     let isPrivate: Bool
 
     /// Set when the page's process crashed: the tab shows a friendly Reload screen.
-    @Published private(set) var crashed = false
+    @Published private(set) var crashed = false { didSet { if crashed != oldValue { updateSiteColor() } } }
 
     /// See webViewWebContentProcessDidTerminate.
     var crashedWhileHidden = false
 
     /// Why the last page couldn't load (no connection, no such server, a bad certificate…).
     /// Before, a failed load showed nothing at all.
-    @Published var loadError: (url: URL?, message: String, insecure: URL?)?
+    @Published var loadError: (url: URL?, message: String, insecure: URL?)? { didSet { if (loadError == nil) != (oldValue == nil) { updateSiteColor() } } }
     /// The last http:// address this tab was sent to (which HTTPS upgrade turns into https://):
     /// if the site turns out to have no https, the error page offers the insecure version.
     private var requestedHTTP: URL?
@@ -156,7 +156,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     /// Reader: whether the page has an article, and the article while Reader is showing.
     @Published private(set) var readerAvailable = false
-    @Published private(set) var reader: ReaderArticle?
+    @Published private(set) var reader: ReaderArticle? { didSet { if (reader == nil) != (oldValue == nil) { updateSiteColor() } } }
     /// Whether the page has a video that can float in Picture in Picture.
     @Published private(set) var canPictureInPicture = false
 
@@ -242,7 +242,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     func updateSiteColor() {
         var color: NSColor?
-        if let url, url.scheme?.hasPrefix("http") == true, !isAsleep, hasPageView {   // (never makes a page view)
+        // Ufolio's own pages over the site (crashed, couldn't load, Reader) keep Ufolio's colours.
+        if let url, url.scheme?.hasPrefix("http") == true, !isAsleep, hasPageView, !crashed, loadError == nil, reader == nil, lookalike == nil {   // (never makes a page view)
             color = (webView.themeColor ?? webView.underPageBackgroundColor)?.usingColorSpace(.sRGB)
             if let c = color, c.alphaComponent < 0.5 { color = nil }
         }
