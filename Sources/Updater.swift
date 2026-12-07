@@ -105,9 +105,6 @@ final class Updater: ObservableObject {
     }
 
     func start() {
-        // The Experimental channel and its developer area are gone: anyone who was on it stays
-        // on Beta (Experimental always had the beta switch on too).
-        for key in ["experimentalUpdates", "developerUnlocked"] { UserDefaults.standard.removeObject(forKey: key) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.installOnQuit()
@@ -157,7 +154,8 @@ final class Updater: ObservableObject {
             // The beta channel (Settings, off by default) looks at every recent release, early
             // test builds included; otherwise only the latest finished release. Either way the
             // download has to pass exactly the same signature and fingerprint checks.
-            let beta = Self.channel != .stable
+            let channel = Self.channel
+            let beta = channel != .stable
             var found: Found?
             // GitHub's API allows 60 questions an hour per network; when it's said no, it isn't
             // asked again until it said it would answer (github.com itself answers meanwhile).
@@ -178,14 +176,14 @@ final class Updater: ObservableObject {
                     UserDefaults.standard.set(lastChecked, forKey: "updates.lastChecked")
                     if status == 404 { state = .upToDate; return } // nothing published yet
                     guard status == 200 else { throw UpdateError("GitHub didn’t answer properly (error \(status)).") }
-                    found = try Self.fromAPI(data, beta: beta)
+                    found = try Self.fromAPI(data, channel: channel)
                     if found == nil { state = .upToDate; return }
                 }
             }
             if found == nil {
                 // Limited by the API: the same answer from github.com's own pages.
                 guard api == "https://api.github.com" else { throw UpdateError("GitHub didn’t answer properly.") }
-                guard let fallback = try await Self.fromWebsite(beta: beta) else {
+                guard let fallback = try await Self.fromWebsite(channel: channel) else {
                     throw UpdateError("GitHub is limiting update checks from your network right now. Ufolio will try again later.")
                 }
                 lastChecked = Date()
@@ -194,7 +192,10 @@ final class Updater: ObservableObject {
             }
             guard let found else { state = .upToDate; return }
             let version = found.version
-            guard Self.isNewer(version, than: currentVersion) else { state = .upToDate; return }
+            // Leaving Experimental: its builds count as newer than the channel's, so the channel's
+            // latest is offered anyway, as the way back.
+            let leaving = Self.isExperimental(currentVersion) && channel != .experimental && version != currentVersion
+            guard leaving || Self.isNewer(version, than: currentVersion) else { state = .upToDate; return }
             if let waiting, !Self.isNewer(version, than: waiting) { state = .ready(version: waiting); return }
             // A version that didn't start and was rolled back is skipped until a newer one is out.
             if UserDefaults.standard.string(forKey: Rollback.skipKey) == version {
@@ -237,14 +238,15 @@ final class Updater: ObservableObject {
     private var apiPausedUntil = Date.distantPast
 
     /// From the API's answer: the newest release, with its files' addresses and fingerprint.
-    private static func fromAPI(_ data: Data, beta: Bool) throws -> Found? {
+    private static func fromAPI(_ data: Data, channel: Channel) throws -> Found? {
+        let beta = channel != .stable
         let decoded = try JSONSerialization.jsonObject(with: data)
         func versionOf(_ release: [String: Any]) -> String? {
             (release["tag_name"] as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
         }
         let candidates: [[String: Any]] = beta
             ? ((decoded as? [[String: Any]]) ?? []).filter { ($0["draft"] as? Bool) != true }
-                .filter { !isExperimental(versionOf($0) ?? "") }
+                .filter { channel == .experimental || !isExperimental(versionOf($0) ?? "") }
             : (decoded as? [String: Any]).map { [$0] } ?? []
         guard let json = candidates.max(by: { a, b in
                   guard let va = versionOf(a), let vb = versionOf(b) else { return versionOf(a) == nil }
@@ -273,7 +275,8 @@ final class Updater: ObservableObject {
     /// where /releases/latest points (or, for betas, the newest tag in the releases feed). The
     /// files' addresses follow GitHub's fixed pattern; the download still has to pass the same
     /// signature check. (No fingerprint here: the signature is what proves it genuine.)
-    private static func fromWebsite(beta: Bool) async throws -> Found? {
+    private static func fromWebsite(channel: Channel) async throws -> Found? {
+        let beta = channel != .stable
         let site = "https://github.com/\(repo)"
         var version: String?
         if beta {
@@ -286,7 +289,7 @@ final class Updater: ObservableObject {
             let tags = pattern.matches(in: feed, range: NSRange(feed.startIndex..., in: feed)).compactMap {
                 Range($0.range(at: 1), in: feed).map { String(feed[$0]) }
             }
-            version = tags.filter { isVersion($0) && !isExperimental($0) }.max { isNewer($1, than: $0) }
+            version = tags.filter { isVersion($0) && (channel == .experimental || !isExperimental($0)) }.max { isNewer($1, than: $0) }
         } else {
             var request = URLRequest(url: URL(string: "\(site)/releases/latest")!, timeoutInterval: 20)
             request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -318,32 +321,47 @@ final class Updater: ObservableObject {
         return Found(version: version, asset: nil, signature: nil, digest: nil, notes: nil, page: page)
     }
 
-    /// An experimental build ("0.53.0-exp.1"), from when there was an Experimental channel:
-    /// never offered.
+    /// An experimental build ("0.62.0-exp.1"): only offered on the Experimental channel.
     static func isExperimental(_ version: String) -> Bool { version.contains("-exp") }
 
     /// Which builds this copy is offered: stored as the `betaUpdates` switch older versions used,
     /// so a copy keeps its channel across the update.
     enum Channel: String, CaseIterable, Identifiable {
-        case stable, beta
+        case stable, beta, experimental
         var id: String { rawValue }
         var title: String {
             switch self {
             case .stable: return "Stable"
             case .beta: return "Beta"
+            case .experimental: return "Experimental"
             }
         }
         var detail: String {
             switch self {
             case .stable: return "Finished releases only. Recommended for everyday browsing."
             case .beta: return "New versions early, before everyone else. They may have rough edges, and if one won’t start, Ufolio offers to go back."
+            case .experimental: return "Ideas still being tried out, like the new look. Expect rough edges. Switch back to Beta or Stable at any time."
             }
         }
     }
 
     static var channel: Channel {
-        get { Prefs.bool(Prefs.betaUpdates) ? .beta : .stable }
-        set { UserDefaults.standard.set(newValue == .beta, forKey: Prefs.betaUpdates) }
+        get {
+            if experimentsUnlocked, UserDefaults.standard.bool(forKey: Prefs.experimentalUpdates) { return .experimental }
+            return Prefs.bool(Prefs.betaUpdates) ? .beta : .stable
+        }
+        set {
+            // Experimental keeps the beta switch on too, so older versions treat it as Beta.
+            UserDefaults.standard.set(newValue != .stable, forKey: Prefs.betaUpdates)
+            UserDefaults.standard.set(newValue == .experimental, forKey: Prefs.experimentalUpdates)
+        }
+    }
+
+    /// The Experimental channel stays hidden until the Ufolio icon in Settings › Software Update
+    /// is clicked five times (or this copy is already an experimental build).
+    static var experimentsUnlocked: Bool {
+        get { UserDefaults.standard.bool(forKey: Prefs.experimentsUnlocked) || isExperimental(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
+        set { UserDefaults.standard.set(newValue, forKey: Prefs.experimentsUnlocked) }
     }
 
     /// "0.51.4" or "0.52.0-beta.4", and nothing else.

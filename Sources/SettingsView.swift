@@ -1795,15 +1795,37 @@ private struct UpdateSettings: View {
     @AppStorage(Prefs.autoInstallUpdates) private var autoInstall = true
     // Watched so the channel picker redraws when it changes.
     @AppStorage(Prefs.betaUpdates) private var betaUpdates = false
+    @AppStorage(Prefs.experimentalUpdates) private var experimentalUpdates = false
+    @AppStorage(Prefs.experimentsUnlocked) private var experimentsUnlocked = false
+    @State private var iconClicks = 0
+    @State private var lastIconClick = Date.distantPast
+    @State private var justUnlocked = false
 
-    private var channels: [Updater.Channel] { Updater.Channel.allCases }
+    private var channels: [Updater.Channel] {
+        _ = experimentsUnlocked
+        return Updater.Channel.allCases.filter { $0 != .experimental || Updater.experimentsUnlocked }
+    }
     private var channelBinding: Binding<Updater.Channel> {
-        Binding(get: { _ = betaUpdates; return Updater.channel },
+        Binding(get: { _ = betaUpdates; _ = experimentalUpdates; return Updater.channel },
                 set: { wanted in
                     guard wanted != Updater.channel else { return }
                     Updater.channel = wanted
                     Task { await Updater.shared.check(userInitiated: false) }
                 })
+    }
+
+    /// Five quick clicks on the icon reveal the Experimental channel.
+    private func iconClicked() {
+        guard !Updater.experimentsUnlocked else { return }
+        iconClicks = Date().timeIntervalSince(lastIconClick) < 1.2 ? iconClicks + 1 : 1
+        lastIconClick = Date()
+        guard iconClicks >= 5 else { return }
+        iconClicks = 0
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        withAnimation(FluidSwitch.spring) { experimentsUnlocked = true; justUnlocked = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            withAnimation(.easeOut(duration: 0.3)) { justUnlocked = false }
+        }
     }
 
     var body: some View {
@@ -1816,10 +1838,21 @@ private struct UpdateSettings: View {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable()
                         .frame(width: 64, height: 64)
+                        .scaleEffect(justUnlocked ? 1.12 : 1)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: iconClicked)
+                        .accessibilityAddTraits(.isButton)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Ufolio Browser \(updater.currentVersion)")
                             .font(.system(size: 17, weight: .semibold))
-                        statusLine
+                        if justUnlocked {
+                            Label("Experimental channel unlocked", systemImage: "flask")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Color.purple)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        } else {
+                            statusLine
+                        }
                     }
                     Spacer()
                     actionButton
@@ -2673,18 +2706,21 @@ private struct ChannelCard: View {
         switch channel {
         case .stable: return "checkmark.seal.fill"
         case .beta: return "flask.fill"
+        case .experimental: return "sparkles"
         }
     }
     private var tint: Color {
         switch channel {
         case .stable: return .green
         case .beta: return .orange
+        case .experimental: return .purple
         }
     }
     private var line: String {
         switch channel {
         case .stable: return "Finished releases"
         case .beta: return "New features first"
+        case .experimental: return "Ideas in progress"
         }
     }
 

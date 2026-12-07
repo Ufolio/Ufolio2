@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.61.0
+
+- Bug fixes and performance improvements
+- Tabs: switching between them is about 4× faster, plus Search Tabs (⇧⌘A)
+- Force Field: a new look
+- Layout: switch between tabs along the top and down the side from the More menu
+- History: a new History center with Recently Closed tabs and export
+- Downloads: a redesigned downloads panel that shows the time left
+- Toolbar: takes on the website's colour
+- Cloak: choose a name for your address, and a notice when new mail arrives
+- Crash recovery: your tabs come back
+- Updates: a hidden Experimental channel for trying new ideas early
+
 ## 0.61.0-beta.12
 
 - Bug fixes and performance improvements

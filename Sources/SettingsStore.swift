@@ -91,6 +91,8 @@ enum Prefs {
     static let autoInstallUpdates = "autoInstallUpdates"
     /// Early test builds (off by default). They pass exactly the same signature checks.
     static let betaUpdates = "betaUpdates"
+    static let experimentalUpdates = "updates.experimental"
+    static let experimentsUnlocked = "updates.experimentsUnlocked"
     // Privacy
     static let blockThirdPartyCookies = "blockThirdPartyCookies"
     static let httpsUpgrade = "httpsUpgrade"
