@@ -901,10 +901,6 @@ enum ToolbarIcon {
     static let disabledColor = Color.primary.opacity(0.25)
     /// Every toolbar button's slot: the full height of its glass (`Chrome.controlHeight`).
     static let button = CGSize(width: Chrome.controlHeight, height: Chrome.controlHeight)
-    /// The soft rounded square behind a button you point at (and, stronger, one pressed or open).
-    static let hoverFill = 0.075, pressedFill = 0.13
-    static let highlight = CGSize(width: 30, height: 28)
-
     /// The filled form of a symbol where SF Symbols has one (envelope → envelope.fill), else the
     /// symbol itself (chevrons, plus, the magnifying glass have no fill).
     static func filled(_ name: String) -> String {
@@ -925,20 +921,11 @@ enum ToolbarIcon {
 }
 
 extension View {
-    /// A toolbar button: the standard size, crisp and still. Pointing at it lays a soft rounded
-    /// square behind it, a little stronger when pressed (or while its panel is open), as in
-    /// Safari. (It used to glow in the accent colour and grow, which looked cheap.) The square is
-    /// inset from the slot, so it never runs into the buttons beside it.
+    /// A toolbar button: the standard size, crisp and still, with nothing drawn behind it. Pointing
+    /// at it, or opening its panel, brings its icon to full strength (each button sets that
+    /// colour). (A glow, then a grey square on hover, both looked cheap.)
     func toolbarButtonShape(hovering: Bool, pressed: Bool = false, enabled: Bool = true) -> some View {
-        let hovering = hovering || ToolbarIcon.lightAll
-        let fill = !enabled ? 0 : pressed ? ToolbarIcon.pressedFill : hovering ? ToolbarIcon.hoverFill : 0
-        return frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
-            .background {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(fill))
-                    .frame(width: ToolbarIcon.highlight.width, height: ToolbarIcon.highlight.height)
-            }
-            .animation(.easeOut(duration: 0.12), value: fill)
+        frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
             .contentShape(Rectangle())
     }
 }
