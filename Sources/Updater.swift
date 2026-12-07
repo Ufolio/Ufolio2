@@ -113,6 +113,7 @@ final class Updater: ObservableObject {
             self?.installOnQuit()
         }
         Task { @MainActor in self.runTestsIfAsked() }
+        removeOldDownloads()
         if Prefs.bool(Prefs.autoCheckUpdates) {
             // Past the week's wait: fetched straight away, to be installed when Ufolio quits.
             DispatchQueue.main.asyncAfter(deadline: .now() + (pastDeadline ? 3 : 15)) {
@@ -454,8 +455,27 @@ final class Updater: ObservableObject {
     }
 
     private func installOnQuit() {
-        guard pending != nil, pastDeadline || Self.testEnv("UFOLIO_UPDATE_DUE") != nil else { return }
+        guard let waiting = pending else { return }
+        guard pastDeadline || Self.testEnv("UFOLIO_UPDATE_DUE") != nil else {
+            // Not installing: its download (an unpacked copy of Ufolio, about 100 MB) goes, rather
+            // than one more being left in the temporary folder each time Ufolio quits.
+            try? FileManager.default.removeItem(at: waiting.workDir)
+            return
+        }
         launchSwap(relaunch: false)
+    }
+
+    /// Downloads left from earlier runs (Ufolio quit or crashed with one waiting). An hour old at
+    /// least, so an install that's still finishing is left alone.
+    private func removeOldDownloads() {
+        DispatchQueue.global(qos: .utility).async {
+            let fm = FileManager.default, temp = fm.temporaryDirectory
+            guard let items = try? fm.contentsOfDirectory(at: temp, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+            for item in items where item.lastPathComponent.hasPrefix("hush-update-") {
+                let changed = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                if Date().timeIntervalSince(changed) > 3600 { try? fm.removeItem(at: item) }
+            }
+        }
     }
 
     private var currentBundle: URL { Bundle.main.bundleURL }
