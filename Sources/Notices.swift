@@ -118,6 +118,31 @@ final class NoticeCenter: ObservableObject {
         }
     }
 
+    /// Whether the notice's words are cut off (three lines in the narrow card): clicking opens it.
+    private static func isCut(_ notice: Notice) -> Bool { !notice.long && notice.detail.count > 100 }
+
+    /// A click: a cut-off notice opens to show all its words (and stays up to be read); any other
+    /// notice, or one already open, goes away.
+    func tapped() {
+        guard var notice = current, Self.isCut(notice) else { dismiss(); return }
+        notice.long = true
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { current = notice }
+        hideLater(after: 12)
+    }
+
+    /// The pointer resting on a notice keeps it up; it leaves a few seconds after the pointer does.
+    func holding(_ inside: Bool) {
+        guard current != nil else { return }
+        if inside { hide?.cancel() } else { hideLater(after: 3) }
+    }
+
+    private func hideLater(after seconds: Double) {
+        hide?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.dismiss() }
+        hide = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
     func dismiss() {
         hide?.cancel()
         withAnimation(.easeOut(duration: 0.25)) { current = nil }
@@ -142,7 +167,8 @@ struct NoticeHost: View {
                     }
                 }
                 .id(notice.id)
-                .onTapGesture { center.dismiss() }
+                .onTapGesture { center.tapped() }
+                .onHover { center.holding($0) }
                 .padding(14)
             }
         }
@@ -170,6 +196,7 @@ private struct NoticeText: View {
                 Text(notice.title)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
+                    .lineLimit(notice.long ? nil : 2)
                 Text(notice.detail)
                     .font(.system(size: 12.5))
                     .foregroundStyle(.primary.opacity(0.78))
