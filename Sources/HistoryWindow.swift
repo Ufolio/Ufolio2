@@ -288,6 +288,7 @@ private struct HistoryWindowContent: View {
             model.reopenClosedTab(tab)
             model.window?.makeKeyAndOrderFront(nil)
         } else {
+            RecentlyClosed.shared.take(tab)   // off the list, as when a window reopens it
             HistoryRow.open([tab.url], newTab: true)
         }
     }
