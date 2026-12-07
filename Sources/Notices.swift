@@ -63,9 +63,17 @@ final class NoticeCenter: ObservableObject {
     /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes). `frequentSite`:
     /// its name, when it's one of the sites you visit most (otherwise it was loaded as you rested
     /// on a link).
-    func instant(frequentSite: String?) {
+    /// (Worked out only when the notice will show, and after the page is on screen: finding your
+    /// most-visited sites can mean going through all of history.)
+    func instant(frequentSite: @escaping () -> String?) {
         guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > 600 else { return }
         Self.lastInstant = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.postHeadStart(frequentSite())
+        }
+    }
+
+    private func postHeadStart(_ frequentSite: String?) {
         post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start",
                     detail: frequentSite.map(Self.headStartFrequent)
                         ?? "This page was preloaded before you clicked, so it opened faster."))
