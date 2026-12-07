@@ -121,7 +121,7 @@ struct SideTabBar: View {
 
 /// The Orbit's name beside its button. Watches the Orbits themselves, so renaming one shows
 /// here straight away (it used to keep the old name until something else redrew the column).
-private struct SpaceName: View {
+struct SpaceName: View {
     let spaceID: UUID?
     @ObservedObject private var store = SpaceStore.shared
 
@@ -202,7 +202,7 @@ private struct SideTabList: View {
 }
 
 /// Reorders as you drag one tab over another.
-private struct SideTabDrop: DropDelegate {
+struct SideTabDrop: DropDelegate {
     let target: UUID
     weak var model: BrowserModel?
     @Binding var dragging: UUID?
@@ -308,7 +308,7 @@ private struct SideTabRow: View {
 
 /// Tiles in as many equal columns as fit (each at least `minimum` wide), row after row: what an
 /// adaptive LazyVGrid does, without the lazy grid holding on to tiles that are gone.
-private struct TileGrid: Layout {
+struct TileGrid: Layout {
     let minimum: CGFloat
     let spacing: CGFloat
 

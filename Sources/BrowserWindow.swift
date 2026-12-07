@@ -71,7 +71,7 @@ struct BrowserWindow: View {
 
     var body: some View {
         Group {
-            if sideTabs { sideLayout } else { topLayout }
+            if Reborn.isOn { rebornLayout } else if sideTabs { sideLayout } else { topLayout }
         }
         // Tabs down the side use Ufolio's own look, not the website's colour (however the layout was changed).
         .onChange(of: tabLayout) { _, _ in model.refreshChromeColor() }
@@ -468,6 +468,87 @@ struct BrowserWindow: View {
     }
 
 
+    // MARK: Reborn (Experimental)
+
+    @AppStorage("reborn.sidebarHidden") private var rebornSidebarHidden = false
+
+    /// Ufolio Reborn: the soft sidebar, then a white toolbar over the page, edge to edge.
+    private var rebornLayout: some View {
+        HStack(spacing: 0) {
+            if !rebornSidebarHidden {
+                RebornSidebar(model: model) {
+                    withAnimation(Reborn.spring) { rebornSidebarHidden = true }
+                }
+                .transition(.move(edge: .leading))
+            }
+            VStack(spacing: 0) {
+                rebornToolbar
+                Rectangle().fill(Reborn.hairline).frame(height: 1)
+                if showDefaultBanner {
+                    DefaultBrowserBanner {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { showDefaultBanner = false }
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                UpdateGateBanner()
+                FindBarHost(model: model)
+                TranslationHost()
+                SelectedTab(model: model) { tab in WebStoreBar(tab: tab) }
+                SelectedTab(model: model) { tab in TorrentGuardBar(tab: tab) }
+                SelectedTab(model: model) { tab in HeavyPageBar(tab: tab) }
+                SelectedTab(model: model) { tab in BookmarkOfferBar(tab: tab) }
+                ZStack(alignment: .topLeading) {
+                    PageArea(model: model)
+                }
+                .environment(\.pageCornerRadius, 0)
+                .overlay(alignment: .leading) { SidebarSlot(model: model) }
+                .overlay { LinkPreviewOverlay(model: model) }
+                .overlay { NoticeHost(center: model.notices) }
+                .overlay { UpdateNoticeHost() }
+            }
+            .background(Reborn.canvas)
+            // A hairline where the page meets the sidebar.
+            .overlay(alignment: .leading) {
+                if !rebornSidebarHidden { Rectangle().fill(Reborn.hairline).frame(width: 1) }
+            }
+        }
+        .animation(Reborn.spring, value: rebornSidebarHidden)
+    }
+
+    /// As in the photo: back and forward at the left, the address in a grey pill in the middle
+    /// (Force Field, Reader and PiP inside it), downloads and share at the right.
+    private var rebornToolbar: some View {
+        HStack(spacing: 6) {
+            if rebornSidebarHidden {
+                RebornIconButton(symbol: "sidebar.left", help: "Show Sidebar") {
+                    withAnimation(Reborn.spring) { rebornSidebarHidden = false }
+                }
+                .transition(.opacity)
+            }
+            SelectedTab(model: model) { RebornNavButtons(tab: $0) }
+            Spacer(minLength: 12)
+            SelectedTab(model: model) { tab in
+                AddressBar(model: model, tab: tab, suggestions: suggestions, onGo: go)
+                    .frame(maxWidth: 660)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("window")) } action: { addressFrame = $0 }
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 12)
+            HStack(spacing: 2) {
+                if !model.isPrivate { ExtensionButtons() }
+                if showBurnerMail { BurnerMailButton(model: model) }
+                PowerSaverToolbarButton()
+                DownloadsButton()
+                SelectedTab(model: model) { RebornShareButton(tab: $0) }
+                MoreMenuButton(model: model)
+            }
+        }
+        .padding(.leading, rebornSidebarHidden ? (isFullScreen ? 12 : 84) : 12)
+        .padding(.trailing, 12)
+        .frame(height: Chrome.titleRowHeight + 4)
+        .background(WindowDragArea(model: model))
+    }
+
     /// The tab column: window buttons, address bar, Orbits and tabs, in a panel of glass that
     /// floats inset from the window's edges, as Safari's sidebar does.
     private var sideColumn: some View {
@@ -568,6 +649,11 @@ struct MoreMenuButton: View {
             guard ProcessInfo.processInfo.environment["UFOLIO_SHOW_MORE"] != nil else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 7) { showing = true }
         }
+        // UFOLIO_SHOW_SETTINGS=<section>: Settings opens by itself on that section (to look at it).
+        .onAppear {
+            guard let section = ProcessInfo.processInfo.environment["UFOLIO_SHOW_SETTINGS"] else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { SettingsOpener.open(tab: SettingsTab(rawValue: section)) }
+        }
         #endif
     }
 }
@@ -614,7 +700,7 @@ private struct MorePanel: View {
             }
             divider
             zoomRow
-            layoutRow
+            if !Reborn.isOn { layoutRow }
             divider
             group {
                 row(compactMode ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",

@@ -427,7 +427,7 @@ enum TrafficLights {
         }
         guard !fullScreen else { return }
         let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        let side = UserDefaults.standard.string(forKey: Prefs.tabLayout) == TabLayout.side.rawValue
+        let side = Reborn.isOn || UserDefaults.standard.string(forKey: Prefs.tabLayout) == TabLayout.side.rawValue
         // Centre of the controls, measured from the top of the window.
         let centre = Chrome.titleRowHeight / 2
         let left: CGFloat = side ? 22 : 20

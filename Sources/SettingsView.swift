@@ -112,15 +112,29 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-                .frame(width: 250)
-                // Frosted, like the browser's own sidebar.
-                .background(VisualEffect(material: .sidebar, blending: .behindWindow))
-            Rectangle().fill(SettingsColors.divider).frame(width: 1)
-            detail
+        Group {
+            if Reborn.isOn {
+                // Reborn, as the browser window: the soft peach-to-lavender sidebar over frosted
+                // glass, the section on white, in the light.
+                HStack(spacing: 0) {
+                    sidebar
+                        .frame(width: 250)
+                        .background { RebornSettingsWash() }
+                    Rectangle().fill(Reborn.hairline).frame(width: 1)
+                    detail.background(Reborn.canvas)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    sidebar
+                        .frame(width: 250)
+                        // Frosted, like the browser's own sidebar.
+                        .background(VisualEffect(material: .sidebar, blending: .behindWindow))
+                    Rectangle().fill(SettingsColors.divider).frame(width: 1)
+                    detail
+                }
+                .overlay(GlassReflection().allowsHitTesting(false))
+            }
         }
-        .overlay(GlassReflection().allowsHitTesting(false))
         .ignoresSafeArea()
         .frame(width: 960, height: 720)
         .tint(tint)
@@ -239,7 +253,8 @@ struct SettingsView: View {
         }
         // The whole window is frosted glass: your desktop shows softly through it.
         .background {
-            VisualEffect(material: .underWindowBackground, blending: .behindWindow)
+            // (Reborn: the sheet it sits on is already glass, so it isn't frosted twice.)
+            if !Reborn.isOn { VisualEffect(material: .underWindowBackground, blending: .behindWindow) }
         }
         .onChange(of: tab) { _, _ in scrolled = false }
     }
@@ -276,16 +291,22 @@ private struct SidebarRow: View {
             HStack(spacing: 11) {
                 IconTile(symbol: tab.symbol, colors: tab.colors, size: 26)
                 Text(tab.title)
-                    .font(.system(size: 13.5, weight: chosen ? .semibold : .medium))
-                    .tracking(-0.15)
-                    .foregroundStyle(chosen ? Color.accentColor : Color.primary)
+                    .font(Reborn.isOn ? Reborn.serif(14, chosen ? .semibold : .regular) : .system(size: 13.5, weight: chosen ? .semibold : .medium))
+                    .tracking(Reborn.isOn ? 0 : -0.15)
+                    .foregroundStyle(chosen && !Reborn.isOn ? Color.accentColor : Color.primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 7)
             .frame(height: 36)
             .background {
-                if chosen {
+                if chosen && Reborn.isOn {
+                    // Reborn: the bright lozenge the browser's selected tab sits on.
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Reborn.canvas)
+                        .shadow(color: .black.opacity(0.07), radius: 6, y: 2)
+                        .matchedGeometryEffect(id: "pill", in: pill)
+                } else if chosen {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .fill(SettingsColors.violetSoft)
                         .matchedGeometryEffect(id: "pill", in: pill)
@@ -2873,5 +2894,19 @@ struct GlassReflection: NSViewRepresentable {
             glint.opacity = value
             CATransaction.commit()
         }
+    }
+}
+
+/// Settings' sidebar in Reborn: frosted glass under the browser's peach-to-lavender wash.
+private struct RebornSettingsWash: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            VisualEffect(material: .sidebar, blending: .behindWindow)
+            LinearGradient(colors: Reborn.sidebarColors(site: nil, night: scheme == .dark), startPoint: .top, endPoint: .bottom)
+                .opacity(0.9)
+        }
+        .ignoresSafeArea()
     }
 }

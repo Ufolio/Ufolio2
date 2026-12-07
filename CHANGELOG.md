@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.62.0-exp.1
+
+- Bug fixes and performance improvements
+- Ufolio Reborn: a new window with your favourite sites as tiles, your tabs and what's playing
+- Night and Day: the new look follows your Mac's light and dark appearance
+- Settings: a new look to match
+- Downloads: coloured badges for each kind of file
+- Picture in Picture: a PiP badge in the address bar when a video can float
+- Share: share the page from the toolbar
+
 ## 0.61.1
 
 - Bug fixes and performance improvements

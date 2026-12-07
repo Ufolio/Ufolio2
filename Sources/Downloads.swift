@@ -564,7 +564,7 @@ private struct DownloadsList: View {
 
     private var header: some View {
         ZStack {
-            Text("Downloads").font(.system(size: 15, weight: .semibold))
+            Text("Downloads").font(Reborn.isOn ? Reborn.serif(17, .bold) : .system(size: 15, weight: .semibold))
             HStack {
                 CapsuleButton(symbol: "folder", help: "Open Downloads Folder") { NSWorkspace.shared.open(Downloads.folder) }
                 Spacer()
@@ -621,10 +621,14 @@ private struct DownloadRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(nsImage: fileIcon ?? Self.genericIcon)
-                .resizable()
-                .frame(width: 40, height: 40)
-                .task(id: item.state) { fileIcon = icon }
+            if Reborn.isOn {
+                RebornFileBadge(filename: item.filename)
+            } else {
+                Image(nsImage: fileIcon ?? Self.genericIcon)
+                    .resizable()
+                    .frame(width: 40, height: 40)
+                    .task(id: item.state) { fileIcon = icon }
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.filename)
                     .font(.system(size: 14, weight: .medium))
@@ -670,7 +674,7 @@ private struct DownloadRow: View {
         switch item.state {
         case .downloading:
             VStack(alignment: .leading, spacing: 5) {
-                DownloadProgressLine(progress: item.progress, tint: .accentColor)
+                DownloadProgressLine(progress: item.progress, tint: Reborn.isOn ? RebornFileBadge.tint(for: item.filename) : .accentColor)
                 Text(progressText).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
             }
         case .paused:
