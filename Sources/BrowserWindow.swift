@@ -895,13 +895,27 @@ struct NavButtons: View {
 /// One look for every icon in the toolbar: the same size, line weight and grey, so no icon
 /// shouts louder than another. Colour only ever means "on" (Force Field, Stealth).
 enum ToolbarIcon {
-    static let font = Font.system(size: 15, weight: .regular)
+    static let font = Font.system(size: 15, weight: .medium)
     static let color = Color.primary.opacity(0.72)
     static let activeColor = Color.primary.opacity(0.92)
     static let disabledColor = Color.primary.opacity(0.25)
     /// Every toolbar button's slot: the full height of its glass (`Chrome.controlHeight`).
     static let button = CGSize(width: Chrome.controlHeight, height: Chrome.controlHeight)
-    static let hoverGlow = 0.75, pressedGlow = 1.0
+    /// The soft rounded square behind a button you point at (and, stronger, one pressed or open).
+    static let hoverFill = 0.075, pressedFill = 0.13
+    static let highlight = CGSize(width: 30, height: 28)
+
+    /// The filled form of a symbol where SF Symbols has one (envelope → envelope.fill), else the
+    /// symbol itself (chevrons, plus, the magnifying glass have no fill).
+    static func filled(_ name: String) -> String {
+        if name.hasSuffix(".fill") { return name }
+        if let known = filledCache[name] { return known }
+        let fill = name + ".fill"
+        let result = NSImage(systemSymbolName: fill, accessibilityDescription: nil) == nil ? name : fill
+        filledCache[name] = result
+        return result
+    }
+    private static var filledCache: [String: String] = [:]
     #if UFOLIO_TESTS
     /// UFOLIO_GLOW_TEST: every toolbar button lit, as if hovered (to look at it).
     static let lightAll = ProcessInfo.processInfo.environment["UFOLIO_GLOW_TEST"] != nil
@@ -911,18 +925,21 @@ enum ToolbarIcon {
 }
 
 extension View {
-    /// A toolbar button: the standard size, its icon glowing softly on hover and more when
-    /// pressed (or while its panel is open). No shape behind it: a lit circle filling the bar
-    /// looked as if it ran into the buttons beside it. The whole circle is still clickable.
+    /// A toolbar button: the standard size, crisp and still. Pointing at it lays a soft rounded
+    /// square behind it, a little stronger when pressed (or while its panel is open), as in
+    /// Safari. (It used to glow in the accent colour and grow, which looked cheap.) The square is
+    /// inset from the slot, so it never runs into the buttons beside it.
     func toolbarButtonShape(hovering: Bool, pressed: Bool = false, enabled: Bool = true) -> some View {
         let hovering = hovering || ToolbarIcon.lightAll
-        let glow = !enabled ? 0 : pressed ? ToolbarIcon.pressedGlow : hovering ? ToolbarIcon.hoverGlow : 0
+        let fill = !enabled ? 0 : pressed ? ToolbarIcon.pressedFill : hovering ? ToolbarIcon.hoverFill : 0
         return frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
-            .shadow(color: Color.accentColor.opacity(glow), radius: 5)
-            .shadow(color: Color.accentColor.opacity(glow * 0.6), radius: 10)
-            .scaleEffect(enabled && (hovering || pressed) ? 1.08 : 1)
-            .animation(.easeOut(duration: 0.15), value: glow)
-            .contentShape(Circle())
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(fill))
+                    .frame(width: ToolbarIcon.highlight.width, height: ToolbarIcon.highlight.height)
+            }
+            .animation(.easeOut(duration: 0.12), value: fill)
+            .contentShape(Rectangle())
     }
 }
 
@@ -939,11 +956,11 @@ struct ToolbarTile: View {
 
     static let size = ToolbarIcon.button
 
-    // Plain glyphs: the button itself is the circle (a circled symbol in it looked boxed in).
+    // Filled SF Symbols, like the rest of the toolbar (crisp vectors drawn by macOS).
     private var symbol: String {
         switch art {
-        case .downloads: return "arrow.down"
-        case .more: return "ellipsis"
+        case .downloads: return "arrow.down.circle.fill"
+        case .more: return "ellipsis.circle.fill"
         }
     }
     private var word: String {
@@ -992,7 +1009,7 @@ struct ToolbarIconButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            Image(systemName: ToolbarIcon.filled(symbol))
                 .font(ToolbarIcon.font)
                 .foregroundStyle(isEnabled ? (hovering || active ? ToolbarIcon.activeColor : ToolbarIcon.color) : ToolbarIcon.disabledColor)
                 .toolbarButtonShape(hovering: hovering, pressed: active, enabled: isEnabled)

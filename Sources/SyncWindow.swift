@@ -213,7 +213,7 @@ struct SyncToolbarButton: View {
     var body: some View {
         if sync.isOn && !model.isPrivate {
             Button { showing.toggle() } label: {
-                Image(systemName: "arrow.triangle.2.circlepath.icloud")
+                Image(systemName: "arrow.triangle.2.circlepath.icloud.fill")
                     .font(ToolbarIcon.font)
                     .foregroundStyle(hovering || showing ? ToolbarIcon.activeColor : ToolbarIcon.color)
                     .symbolEffect(.pulse, options: .repeating, isActive: sync.status == .syncing)

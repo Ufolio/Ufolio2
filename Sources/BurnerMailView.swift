@@ -10,7 +10,7 @@ struct BurnerMailButton: View {
 
     var body: some View {
         Button { showing.toggle() } label: {
-            Image(systemName: mail.unread > 0 ? "envelope.badge" : "envelope")
+            Image(systemName: mail.unread > 0 ? "envelope.badge.fill" : "envelope.fill")
                 .font(ToolbarIcon.font)
                 .foregroundStyle(hovering || showing ? ToolbarIcon.activeColor : ToolbarIcon.color)
                 .symbolRenderingMode(.hierarchical)

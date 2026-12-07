@@ -738,7 +738,7 @@ private struct MoreExtensionsButton: View {
 
     var body: some View {
         Button { SettingsOpener.open(tab: .extensions) } label: {
-            Image(systemName: "puzzlepiece.extension")
+            Image(systemName: "puzzlepiece.extension.fill")
                 .font(ToolbarIcon.font)
                 .overlay(alignment: .topTrailing) {
                     Text("+\(count)")
@@ -773,7 +773,7 @@ private struct ExtensionButton: View {
                     if let icon = action.icon(for: CGSize(width: 16, height: 16)) {
                         Image(nsImage: icon).resizable().interpolation(.high)
                     } else {
-                        Image(systemName: "puzzlepiece.extension")
+                        Image(systemName: "puzzlepiece.extension.fill")
                     }
                 }
                 .frame(width: 16, height: 16)

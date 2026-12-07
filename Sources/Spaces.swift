@@ -214,10 +214,9 @@ struct SpaceButton: View {
             Button("Edit “\(space.name)”…") { editing = space }
             Button("Orbits & Profiles Settings…") { SettingsOpener.open(tab: .spaces) }
         } label: {
-            // Drawn like the other toolbar icons: an outline at their size (a filled house stood
-            // out beside the sidebar's outline), with the Orbit's colour as a small dot, ringed in
+            // Drawn like the other toolbar icons: filled, at their size, with the Orbit's colour as a small dot, ringed in
             // its profile's colour if it has one. Glyph and dot together are centred in the circle.
-            Image(systemName: Self.outline(space.symbol))
+            Image(systemName: ToolbarIcon.filled(space.symbol))
                 .font(ToolbarIcon.font)
                 .foregroundStyle(hovering ? ToolbarIcon.activeColor : ToolbarIcon.color)
                 .frame(width: 18, height: 18)
