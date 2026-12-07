@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: "Quit")
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         }
+        BrowserModel.appQuitting = true
         // Settings › Performance › Clear page cache when Ufolio quits: finish that first.
         guard Prefs.bool(Prefs.clearCacheOnQuit) else { return .terminateNow }
         PerformanceCenter.clearPageCache { sender.reply(toApplicationShouldTerminate: true) }

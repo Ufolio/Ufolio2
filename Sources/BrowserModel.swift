@@ -693,8 +693,12 @@ final class BrowserModel: NSObject, ObservableObject {
     /// A normal window has closed: its tabs are saved for next time, then their pages end now. They
     /// waited until SwiftUI let go of the window (often not until another opened), and a video
     /// kept playing with no window to stop it from.
+    /// Ufolio is quitting: windows closing then aren't saved one by one (each save would leave out
+    /// the ones already closed); everything is saved together as it quits.
+    static var appQuitting = false
+
     func normalWindowClosed() {
-        guard !isPrivate else { return }
+        guard !isPrivate, !Self.appQuitting else { return }
         closePreview()
         scheduleSessionSave()
         saveSessionNow()
