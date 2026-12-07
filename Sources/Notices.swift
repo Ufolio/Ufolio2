@@ -55,17 +55,20 @@ final class NoticeCenter: ObservableObject {
                     detail: "\(subject) — open Cloak in the toolbar to read it"))
     }
 
-    private static let headStartFrequent = "This site was preloaded because you visit it a lot, so the pages you love open faster."
+    /// "You visit BBC a lot so it was preloaded for faster viewing."
+    private static func headStartFrequent(_ site: String) -> String {
+        "You visit \(site) a lot so it was preloaded for faster viewing."
+    }
 
-    /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes). `frequent`: on
-    /// one of the sites you visit most (otherwise it was loaded as you rested on a link).
-    func instant(frequent: Bool) {
+    /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes). `frequentSite`:
+    /// its name, when it's one of the sites you visit most (otherwise it was loaded as you rested
+    /// on a link).
+    func instant(frequentSite: String?) {
         guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > 600 else { return }
         Self.lastInstant = Date()
         post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start",
-                    detail: frequent
-                        ? Self.headStartFrequent
-                        : "This page was preloaded before you clicked, so it opened faster."))
+                    detail: frequentSite.map(Self.headStartFrequent)
+                        ?? "This page was preloaded before you clicked, so it opened faster."))
     }
 
     private func post(_ notice: Notice) {
@@ -85,7 +88,7 @@ final class NoticeCenter: ObservableObject {
             if which == "headstart" {
                 Self.lastInstant = .distantPast
                 self.post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start",
-                                 detail: Self.headStartFrequent))
+                                 detail: Self.headStartFrequent("BBC")))
                 return
             }
             self.post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: "Force Field", detail: "32 ads and trackers stopped on this page"))

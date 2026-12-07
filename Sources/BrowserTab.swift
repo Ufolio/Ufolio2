@@ -858,7 +858,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         dropParked(&parkedForwardStack)   // a new page: Forward no longer leads anywhere
         if let model, model.selectedTab === self {
             let host = url.host?.lowercased().strippingWWW
-            model.notices.instant(frequent: host != nil && model.history.frequentSites().contains { $0.host == host })
+            model.notices.instant(frequentSite: host.flatMap { h in model.history.frequentSites().first { $0.host == h }?.title })
         }
         // A new tab's empty start page isn't somewhere to go Back to (Back used to lead to it).
         if previous.url != nil { park(previous, on: &parkedBackStack) } else { close(parked: previous) }
