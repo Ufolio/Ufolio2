@@ -679,7 +679,9 @@ final class BrowserModel: NSObject, ObservableObject {
         sessionSave?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            let pinned = self.tabs.filter { $0.url != nil && $0.isPinned }
+            // (Not giant data: addresses: megabytes in the preferences file slowed every save.)
+            func keep(_ tab: BrowserTab) -> Bool { (tab.url?.absoluteString.utf8.count ?? .max) < 16_384 }
+            let pinned = self.tabs.filter { keep($0) && $0.isPinned }
             // Every open window's tabs, this one's first: each window used to overwrite the
             // others', so with two windows open only one window's tabs came back next launch.
             // Minimised windows, and windows while Ufolio is hidden (⌘H), count too: they aren't
@@ -688,7 +690,7 @@ final class BrowserModel: NSObject, ObservableObject {
                 guard model !== self, !model.isPrivate, !model.windowClosed, let window = model.window else { return false }
                 return window.isVisible || window.isMiniaturized || NSApp.isHidden
             }
-            let saved = ([self] + others).flatMap { model in model.tabs.filter { $0.url != nil && !(model !== self && $0.isPinned) } }
+            let saved = ([self] + others).flatMap { model in model.tabs.filter { keep($0) && !(model !== self && $0.isPinned) } }
             let d = UserDefaults.standard
             d.set(pinned.compactMap { $0.url?.absoluteString }, forKey: "pinnedTabs")
             d.set(pinned.map { $0.spaceID?.uuidString ?? "" }, forKey: "pinnedTabSpaces")
