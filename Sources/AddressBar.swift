@@ -219,6 +219,7 @@ struct AddressTextField: NSViewRepresentable {
         field.cell?.wraps = false
         field.placeholderString = placeholder
         field.delegate = context.coordinator
+        field.identifier = BrowserModel.addressFieldID
         register(field)
         field.onPasteAndGo = { [weak field, weak coordinator = context.coordinator] text in
             guard let field, let coordinator else { return }

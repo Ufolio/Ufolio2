@@ -20,6 +20,8 @@ struct BrowserWindow: View {
     private var tint: Chrome.Tint? { model.isPrivate ? PrivateChrome.tint : model.chromeColor.map(SiteColor.tint) }
     /// Where the address bar is, so its suggestions line up underneath it.
     @State private var addressFrame: CGRect = .zero
+    /// Where Compact mode's slim bar has its address field (the toolbar's comes and goes over it).
+    @State private var stripAddressFrame: CGRect = .zero
     @State private var showWelcome = false
     @State private var showSyncGuide = false
     /// What's new, waiting for the sync guide to close.
@@ -102,11 +104,7 @@ struct BrowserWindow: View {
         .onChange(of: tabLayout) { _, _ in
             DispatchQueue.main.async { TrafficLights.align(in: model.window) }
         }
-        // Compact mode: ⌘L brings the address bar back; the window buttons show with the tabs.
-        .onChange(of: model.addressFocusToken) { _, _ in
-            guard compact else { return }
-            if sideTabs { revealSide = true } else { revealTop = true }
-        }
+        // (Compact mode keeps its address bar showing, so ⌘L goes straight to it.)
         .onChange(of: compact) { _, on in
             revealTop = false; revealSide = false
             CompactMode.showWindowButtons(!on, in: model.window)
@@ -114,6 +112,8 @@ struct BrowserWindow: View {
         }
         .onChange(of: revealTop || revealSide) { _, showing in
             guard compact else { return }
+            // Suggestions go back under the slim bar's address field once the toolbar's has gone.
+            if !showing, stripAddressFrame.width > 0 { addressFrame = stripAddressFrame }
             CompactMode.showWindowButtons(showing, in: model.window)
             DispatchQueue.main.async { TrafficLights.align(in: model.window) }
         }
@@ -313,10 +313,39 @@ struct BrowserWindow: View {
     /// Typing in the address bar keeps Compact mode's chrome out while the pointer wanders.
     private var editingAddress: Bool { model.addressField?.currentEditor() != nil }
 
+    /// Compact mode's slim bar: just the address bar, always there (the rest of the chrome still
+    /// slides in from the edge over it).
+    private var compactAddressStrip: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 84)   // clear of the window buttons when they show
+            compactAddressField
+            Spacer(minLength: 84)
+        }
+        .padding(.vertical, 5)
+        .frame(height: 40)
+        .background(WindowDragArea(model: model))
+        .background(tint?.frame ?? .clear)
+        .environment(\.colorScheme, tint?.scheme ?? systemScheme)
+    }
+
+    /// The slim bar's address field (tabs down the side: in the top row, by the tools).
+    private var compactAddressField: some View {
+        SelectedTab(model: model) { tab in
+            AddressBar(model: model, tab: tab, suggestions: suggestions, onGo: go)
+                .frame(maxWidth: 620)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("window")) } action: {
+                    stripAddressFrame = $0
+                    if !(revealTop || revealSide) { addressFrame = $0 }
+                }
+        }
+        .layoutPriority(1)
+    }
+
     /// Tabs along the top: the tab row in the title bar, the toolbar, then the page.
     private var topLayout: some View {
         VStack(spacing: 0) {
             if compact {
+                compactAddressStrip
                 UpdateGateBanner()
                 FindBarHost(model: model)
             } else { topChrome }
@@ -374,7 +403,15 @@ struct BrowserWindow: View {
             VStack(spacing: 0) {
                 // The top row: bookmarks (if shown), and the tools in their glass capsule at the right.
                 HStack(spacing: 0) {
-                    if showBookmarkBar { BookmarkBar(model: model) } else { WindowDragArea(model: model) }
+                    if compact {
+                        // Compact mode: the address bar stays, with the column tucked away.
+                        HStack(spacing: 0) {
+                            Spacer(minLength: 84)
+                            compactAddressField
+                            Spacer(minLength: 8)
+                        }
+                        .background(WindowDragArea(model: model))
+                    } else if showBookmarkBar { BookmarkBar(model: model) } else { WindowDragArea(model: model) }
                     // Burner Email in a glass circle of its own, then the tools.
                     if showBurnerMail { GlassCluster { BurnerMailButton(model: model) }.padding(.leading, 8) }
                     // The tools: icons only. Force Field lives in the address bar, Stealth in More (⇧⌘N).

@@ -969,7 +969,25 @@ final class BrowserModel: NSObject, ObservableObject {
     }
 
     /// The window's address field (set by the field itself), so focusing it is direct.
-    weak var addressField: NSTextField?
+    /// Compact mode can have two (the slim bar, and the toolbar's as it slides in): when the one
+    /// last set has gone with the toolbar, it's the other one still in the window.
+    var addressField: NSTextField? {
+        get {
+            if let field = storedAddressField, field.window != nil { return field }
+            guard let found = window?.contentView.flatMap(Self.findAddressField) else { return storedAddressField }
+            storedAddressField = found
+            return found
+        }
+        set { storedAddressField = newValue }
+    }
+    private weak var storedAddressField: NSTextField?
+    static let addressFieldID = NSUserInterfaceItemIdentifier("ufolio.addressField")
+
+    private static func findAddressField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.identifier == addressFieldID, !field.isHiddenOrHasHiddenAncestor { return field }
+        for child in view.subviews { if let found = findAddressField(in: child) { return found } }
+        return nil
+    }
 
     /// Puts the cursor in the address bar, ready to type. A brand-new tab's bar may still be
     /// settling, so it checks it really got the cursor and tries again for a moment if not.
