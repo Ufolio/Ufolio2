@@ -55,11 +55,17 @@ final class NoticeCenter: ObservableObject {
                     detail: "\(subject) — open Cloak in the toolbar to read it"))
     }
 
-    /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes).
-    func instant() {
+    private static let headStartFrequent = "This site was preloaded because you visit it a lot, so the pages you love open faster."
+
+    /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes). `frequent`: on
+    /// one of the sites you visit most (otherwise it was loaded as you rested on a link).
+    func instant(frequent: Bool) {
         guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > 600 else { return }
         Self.lastInstant = Date()
-        post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start", detail: "This page loaded before you clicked"))
+        post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start",
+                    detail: frequent
+                        ? Self.headStartFrequent
+                        : "This page was preloaded before you clicked, so it opened faster."))
     }
 
     private func post(_ notice: Notice) {
@@ -68,13 +74,20 @@ final class NoticeCenter: ObservableObject {
         hide?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.dismiss() }
         hide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (notice.long ? 10 : 3.4), execute: work)
+        // Time to read it: a longer line stays up a little longer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (notice.long ? 10 : max(3.4, Double(notice.detail.count) / 17)), execute: work)
     }
 
     /// Testing only (UFOLIO_NOTICE_TEST=1): a sample notice a few seconds after the window opens.
     func showSampleIfAsked() {
-        guard ProcessInfo.processInfo.environment["UFOLIO_NOTICE_TEST"] != nil else { return }
+        guard let which = ProcessInfo.processInfo.environment["UFOLIO_NOTICE_TEST"] else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            if which == "headstart" {
+                Self.lastInstant = .distantPast
+                self.post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start",
+                                 detail: Self.headStartFrequent))
+                return
+            }
             self.post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: "Force Field", detail: "32 ads and trackers stopped on this page"))
         }
     }
@@ -135,7 +148,7 @@ private struct NoticeText: View {
                     .font(.system(size: 12.5))
                     .foregroundStyle(.primary.opacity(0.78))
                     .lineSpacing(1.5)
-                    .lineLimit(notice.long ? nil : 2)
+                    .lineLimit(notice.long ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)

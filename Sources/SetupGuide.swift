@@ -238,8 +238,13 @@ struct SetupGuide: View {
 
     private var welcomeArt: some View {
         VStack(spacing: 22) {
-            UFOZapperScene()
+            // The website's mothership, beaming the ads up (the same scene as the Force Field panel).
+            GuardIllustration(on: true, blocked: 0, scale: 0.8, onlyWhenKey: true)
                 .frame(height: 210)
+                // The ads rise in from below: faded in over the bottom rather than cut off at an edge.
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
+                                             .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 14) {
                 Highlight(symbol: "bolt.fill", color: .orange, text: "Blazing fast: ads and trackers stopped before they reach the page")
                     .staggered(0, base: 0.25)

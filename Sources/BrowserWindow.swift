@@ -71,6 +71,8 @@ struct BrowserWindow: View {
         Group {
             if sideTabs { sideLayout } else { topLayout }
         }
+        // Tabs down the side use Ufolio's own look, not the website's colour (however the layout was changed).
+        .onChange(of: tabLayout) { _, _ in model.refreshChromeColor() }
         .ignoresSafeArea(.container, edges: .top)
         .background(windowGlass)
         .coordinateSpace(name: "window")
@@ -341,9 +343,6 @@ struct BrowserWindow: View {
             // down the side it's a rounded card set into the frosted window).
             ZStack(alignment: .topLeading) {
                 PageArea(model: model)
-                if let tab = model.selectedTab {
-                    ProgressLine(tab: tab)
-                }
             }
             .environment(\.pageCornerRadius, 0)
             // Bookmarks & History (⇧⌘L) slides in over the page's edge, so the page never resizes.
@@ -406,7 +405,6 @@ struct BrowserWindow: View {
                 HStack(spacing: 0) {
                     ZStack(alignment: .topLeading) {
                         PageArea(model: model)
-                        if let tab = model.selectedTab { ProgressLine(tab: tab) }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false))
@@ -527,6 +525,13 @@ struct MoreMenuButton: View {
             MorePanel(model: model, openWindow: openWindow) { showing = false }
         }
         .fluidTestOpens("more", $showing)
+        #if UFOLIO_TESTS
+        // UFOLIO_SHOW_MORE: the menu opens by itself after a few seconds (to look at it).
+        .onAppear {
+            guard ProcessInfo.processInfo.environment["UFOLIO_SHOW_MORE"] != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 7) { showing = true }
+        }
+        #endif
     }
 }
 
@@ -572,12 +577,9 @@ private struct MorePanel: View {
             }
             divider
             zoomRow
+            layoutRow
             divider
             group {
-                row(tabLayout == TabLayout.side.rawValue ? "rectangle.topthird.inset.filled" : "sidebar.squares.left",
-                    tabLayout == TabLayout.side.rawValue ? "Tabs Along the Top" : "Tabs Down the Side") {
-                    tabLayout = (tabLayout == TabLayout.side.rawValue ? TabLayout.top : TabLayout.side).rawValue
-                }
                 row(compactMode ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
                     compactMode ? "Leave Compact Mode" : "Compact Mode", .compactMode) { CompactMode.toggle() }
                 row("gearshape", "Settings", shortcutText: "⌘,") { SettingsOpener.open() }
@@ -610,12 +612,56 @@ private struct MorePanel: View {
         }
     }
 
+    /// The two layouts side by side, the one in use highlighted: a click switches straight over.
+    private var layoutRow: some View {
+        HStack(spacing: 4) {
+            // Icon and name spaced as in the rows above and below.
+            HStack(spacing: 10) {
+                Image(systemName: "rectangle.3.group").font(.system(size: 13)).foregroundStyle(.secondary).frame(width: 22)
+                Text("Layout").font(.system(size: 13))
+            }
+            Spacer()
+            HStack(spacing: 2) {
+                layoutChoice(.top, symbol: "rectangle.topthird.inset.filled", title: "Top")
+                layoutChoice(.side, symbol: "sidebar.left", title: "Side")
+            }
+            .padding(2)
+            .background(Capsule().fill(Color.primary.opacity(0.07)))
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 34)
+    }
+
+    private func layoutChoice(_ layout: TabLayout, symbol: String, title: String) -> some View {
+        let selected = (TabLayout(rawValue: tabLayout) ?? .top) == layout
+        return Button {
+            guard !selected else { return }
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) { tabLayout = layout.rawValue }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 10.5, weight: .semibold))
+                Text(title).font(.system(size: 12, weight: selected ? .semibold : .regular))
+            }
+            .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.75))
+            .padding(.horizontal, 10)
+            .frame(height: 22)
+            .background { if selected { Capsule().fill(Color.accentColor) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(layout == .top ? "Tabs along the top" : "Tabs down the side")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private var zoomRow: some View {
         let zoom = model.selectedTab?.webView.pageZoom ?? 1
         let _ = zoomRevision
         return HStack(spacing: 4) {
-            Image(systemName: "plus.magnifyingglass").font(.system(size: 13)).foregroundStyle(.secondary).frame(width: 22)
-            Text("Zoom").font(.system(size: 13))
+            // Icon and name spaced as in the rows above and below.
+            HStack(spacing: 10) {
+                Image(systemName: "plus.magnifyingglass").font(.system(size: 13)).foregroundStyle(.secondary).frame(width: 22)
+                Text("Zoom").font(.system(size: 13))
+            }
             Spacer()
             ZoomButton(symbol: "minus") { model.selectedTab?.zoom(by: -0.1); zoomRevision += 1 }
                 .disabled(zoom <= 0.3)   // greyed out at the smallest size (pressing it did nothing)
@@ -1111,9 +1157,18 @@ struct ShieldsPanel: View {
         }
         .padding(14)
         .frame(width: 372)
-        // Its own frosting over the popover's glass, which on its own let the page behind show
-        // through the readings and the chart (a busy site made them hard to read).
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.8))
+        // The whole panel is the website's night sky, the saucer glowing at the top, in Day and
+        // Night alike (over the popover's glass, the page behind used to show through).
+        .background {
+            ZStack {
+                LinearGradient(colors: [GuardPalette.panelTop, GuardPalette.panelBottom], startPoint: .top, endPoint: .bottom)
+                EllipticalGradient(colors: [GuardPalette.violet.opacity(shieldsUp ? 0.34 : 0.12), .clear],
+                                   center: .init(x: 0.5, y: 0.13), startRadiusFraction: 0, endRadiusFraction: 0.5)
+            }
+            .ignoresSafeArea()
+        }
+        .presentationBackground(GuardPalette.panelTop)
+        .environment(\.colorScheme, .dark)
         .animation(.smooth(duration: 0.26), value: shieldsUp)
         // The chart moved on to this hour (it only moved when something was blocked, so after a
         // quiet spell its bars sat in the wrong hours).
@@ -1123,20 +1178,21 @@ struct ShieldsPanel: View {
     // MARK: The animation and the count
 
     private var heroTile: some View {
-        // A night-sky card, as on the website, the same in light and dark mode: the animation
-        // (ads rising into view from below its edge), then the status line, white on the night.
-        // (It used to float on the panel over a fading haze, which in light mode left the white
-        // status line on pale grey, and the ads appeared in a pile at the bottom.)
-        VStack(spacing: 0) {
+        // Straight on the panel's night sky, as on the website: no card of its own. The ads rise
+        // in from below, faded in over the bottom rather than cut off at an edge, then the status
+        // line, white on the night.
+        VStack(spacing: 2) {
             GuardIllustration(on: shieldsUp, blocked: tab.blockedOnPage)
-                .frame(height: 168)
-                .clipped()
+                .frame(height: 176)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.7),
+                                             .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .accessibilityHidden(true)
             VStack(spacing: 3) {
                 HStack(spacing: 6) {
                     Circle().fill(shieldsUp ? ForceFieldColor.lit : Color.orange).frame(width: 6, height: 6)
                     Text(shieldsUp ? "Force Field Active" : (blockingMode == .off ? "Force Field Off Everywhere" : "Force Field Off for This Site"))
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.95))
                 }
                 // The count itself is in the "This page" tile below (it used to be shown twice).
                 if !shieldsUp {
@@ -1145,21 +1201,9 @@ struct ShieldsPanel: View {
                         .foregroundStyle(.white.opacity(0.68))
                 }
             }
-            .padding(.top, 8)
-            .padding(.bottom, 12)
+            .padding(.bottom, 6)
         }
         .frame(maxWidth: .infinity)
-        .background {
-            ZStack {
-                LinearGradient(colors: [GuardPalette.skyTop, GuardPalette.skyBottom], startPoint: .top, endPoint: .bottom)
-                // A soft violet glow round the saucer, brighter while Force Field is on.
-                EllipticalGradient(colors: [GuardPalette.violet.opacity(shieldsUp ? 0.30 : 0.10), .clear],
-                                   center: .init(x: 0.5, y: 0.3), startRadiusFraction: 0, endRadiusFraction: 0.55)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.07)))
-        .environment(\.colorScheme, .dark)
     }
 
     // MARK: Readings
@@ -1192,7 +1236,7 @@ struct ShieldsPanel: View {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(hours.indices, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(i >= 21 ? ForceFieldColor.on : Color.primary.opacity(0.18))
+                        .fill(i >= 21 ? ForceFieldColor.lit : GuardPalette.lavender.opacity(0.26))
                         .frame(height: max(3, 54 * CGFloat(hours[i]) / CGFloat(peak)))
                         .frame(maxWidth: .infinity)
                         // (No tooltip: the panel can close under the pointer, which crashed tooltips.)
@@ -1440,7 +1484,7 @@ private struct GuardStatTile: View {
             HStack(spacing: 4) {
                 Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                if let badge { Text(badge).font(.system(size: 10, weight: .semibold)).foregroundStyle(ForceFieldColor.on) }
+                if let badge { Text(badge).font(.system(size: 10, weight: .semibold)).foregroundStyle(ForceFieldColor.lit) }
             }
             Text(value)
                 .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -1450,13 +1494,13 @@ private struct GuardStatTile: View {
                 let peak = max(1, sparkline.max() ?? 1)
                 HStack(alignment: .bottom, spacing: 1.5) {
                     ForEach(sparkline.indices, id: \.self) { i in
-                        Capsule().fill(i == sparkline.count - 1 ? ForceFieldColor.on : Color.primary.opacity(0.25))
+                        Capsule().fill(i == sparkline.count - 1 ? ForceFieldColor.lit : GuardPalette.lavender.opacity(0.35))
                             .frame(width: 2.5, height: max(2, 12 * CGFloat(sparkline[i]) / CGFloat(peak)))
                     }
                 }
                 .frame(height: 12, alignment: .bottom)
             } else if let meter {
-                Capsule().fill(Color.primary.opacity(0.1)).frame(height: 4)
+                Capsule().fill(GuardPalette.lavender.opacity(0.14)).frame(height: 4)
                     .overlay(alignment: .leading) {
                         GeometryReader { geo in Capsule().fill(Color.orange).frame(width: max(4, geo.size.width * meter)) }
                     }
@@ -1529,6 +1573,11 @@ enum GuardPalette {
     /// The website's night sky, top to bottom.
     static let skyTop = Color(red: 0.10, green: 0.08, blue: 0.22)
     static let skyBottom = Color(red: 0.05, green: 0.04, blue: 0.12)
+    /// The Force Field panel, top to bottom: a little more purple than the sky, so it reads as purple.
+    static let panelTop = Color(red: 0.15, green: 0.11, blue: 0.30)
+    static let panelBottom = Color(red: 0.08, green: 0.06, blue: 0.18)
+    /// Lavender, for quiet marks on the panel (the chart's older hours).
+    static let lavender = Color(red: 0.74, green: 0.66, blue: 1.0)
 
     static func tint(for symbol: String) -> Color {
         switch symbol {
@@ -1583,8 +1632,9 @@ private struct GuardAction: View {
 private extension View {
     /// The Force Field panel's groups: a flat fill with a hairline edge, like System Settings.
     func guardCard() -> some View {
-        background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+        // Faint glass on the panel's purple: a lavender-white wash and a hairline edge.
+        background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(GuardPalette.lavender.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(GuardPalette.lavender.opacity(0.13)))
     }
 
     /// Rolling-number animation.
@@ -1598,15 +1648,23 @@ private extension View {
 struct GuardIllustration: View {
     let on: Bool
     let blocked: Int
+    /// The website picture's scale (the panel's 0.62; larger on the setup guide's welcome).
+    var scale: CGFloat = 0.62
+    /// Its own stars (off over a sky that already has them).
+    var stars = true
+    /// Still whenever its window isn't the one you're using (a window left open behind the browser),
+    /// not only once it's behind another app.
+    var onlyWhenKey = false
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
     /// Still once the panel's window is behind another, rather than drawing on unseen.
     @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion || activeState == .inactive)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 60,
+                                paused: reduceMotion || activeState == .inactive || (onlyWhenKey && activeState != .key))) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
-                GuardScene(on: on, blocked: blocked, t: t, size: geo.size)
+                GuardScene(on: on, blocked: blocked, t: t, size: geo.size, scale: scale, stars: stars)
             }
         }
         .animation(.easeInOut(duration: 0.5), value: on)
@@ -1622,6 +1680,9 @@ private struct GuardScene: View {
     let blocked: Int
     let t: Double
     let size: CGSize
+    /// The website picture's scale here.
+    let scale: CGFloat
+    let stars: Bool
 
     private static func hex(_ v: UInt32) -> Color {
         Color(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
@@ -1657,14 +1718,12 @@ private struct GuardScene: View {
                 1.0 + (d * 0.37).truncatingRemainder(dividingBy: 0.9), 0.008 + (d * 0.0013).truncatingRemainder(dividingBy: 0.006))
     }
 
-    /// The website picture's scale in the panel.
-    private let scale: CGFloat = 0.62
     private let top: CGFloat = 8
 
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
-            drawStars(ctx, w: w, h: h)
+            if stars { drawStars(ctx, w: w, h: h) }
             if on { drawBeam(ctx, w: w, h: h) }
             drawAds(ctx, w: w, h: h)
             // The saucer bobs gently (the website's 6-second hover, 8 points up and back).

@@ -856,7 +856,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         // counter used to keep showing the previous page's number).
         for (identifier, blockedURL) in Preloader.takeBlocked() { noteBlocked(identifier, url: blockedURL, in: view) }
         dropParked(&parkedForwardStack)   // a new page: Forward no longer leads anywhere
-        if model?.selectedTab === self { model?.notices.instant() }
+        if let model, model.selectedTab === self {
+            let host = url.host?.lowercased().strippingWWW
+            model.notices.instant(frequent: host != nil && model.history.frequentSites().contains { $0.host == host })
+        }
         // A new tab's empty start page isn't somewhere to go Back to (Back used to lead to it).
         if previous.url != nil { park(previous, on: &parkedBackStack) } else { close(parked: previous) }
         refreshNavigation()

@@ -1032,7 +1032,10 @@ struct AppearanceSettings: View {
 
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
-                Toggle("Colour the toolbar to match the website", isOn: $siteColor)
+                // Tabs down the side always use Ufolio's own look: shown off, and can't be switched on.
+                Toggle("Colour the toolbar to match the website",
+                       isOn: Binding(get: { siteColor && tabLayout != TabLayout.side.rawValue }, set: { siteColor = $0 }))
+                    .disabled(tabLayout == TabLayout.side.rawValue)
                     .onChange(of: siteColor) { _, _ in for m in BrowserModel.all.allObjects { m.refreshChromeColor() } }
                 Toggle("Show a preview when you hover a tab", isOn: $tabPreviews)
                 Toggle("Pop playing videos out into Picture in Picture when you switch tabs", isOn: $autoPiP)

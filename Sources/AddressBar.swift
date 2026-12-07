@@ -60,6 +60,9 @@ struct AddressBar: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(showSiteSettings ? Color.accentColor : .secondary)
                     .frame(width: 14, height: 18)
+                    // Loading: a thin ring filling round the padlock, in place of a line racing
+                    // across the top of the page. Gone once the page is in.
+                    .overlay { LoadingRing(tab: tab) }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -512,5 +515,28 @@ enum URLResolver {
         return parts.count == 4 && parts.allSatisfy { part in
             !part.isEmpty && part.count <= 3 && part.allSatisfy(\.isASCII) && (Int(part).map { (0...255).contains($0) } ?? false)
         }
+    }
+}
+
+/// How far the page has loaded: a ring round the padlock, filling clockwise from the top over a
+/// faint track, fading away once it's done.
+private struct LoadingRing: View {
+    @ObservedObject var tab: BrowserTab
+
+    var body: some View {
+        let shown = tab.isLoading && tab.url != nil
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.1), lineWidth: 1.5)
+            Circle()
+                .trim(from: 0, to: max(0.06, min(1, tab.progress)))
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.smooth(duration: 0.3), value: tab.progress)
+        }
+        .frame(width: 19, height: 19)
+        .opacity(shown ? 1 : 0)
+        .animation(.easeOut(duration: 0.35), value: shown)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
