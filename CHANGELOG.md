@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.61.0-beta.10
+
+- Bug fixes and performance improvements
+- Updates: a notice when an update is ready, installed for you after a week
+- Toolbar: takes on the website's colour
+- Tabs: Search Tabs (⇧⌘A)
+- Site Settings: click the padlock
+- Crash recovery: your tabs come back
+
 ## 0.61.0-beta.9
 
 - Bug fixes and performance improvements
