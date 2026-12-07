@@ -653,7 +653,7 @@ extension BrowserModel: WKWebExtensionWindow {
     func frame(for context: WKWebExtensionContext) -> CGRect { window?.frame ?? .zero }
     func screenFrame(for context: WKWebExtensionContext) -> CGRect { window?.screen?.frame ?? .zero }
     func focus(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        window?.makeKeyAndOrderFront(nil)
+        window?.bringForward()
         completionHandler(nil)
     }
 }

@@ -1116,3 +1116,12 @@ struct BookmarkNameField: View {
             .onAppear { DispatchQueue.main.async { focused = true } }
     }
 }
+
+extension NSWindow {
+    /// Brings the window to the front and makes it key, back up from the Dock first if it was
+    /// minimised (on its own, bringing a minimised window forward did nothing you could see).
+    func bringForward() {
+        if isMiniaturized { deminiaturize(nil) }
+        makeKeyAndOrderFront(nil)
+    }
+}

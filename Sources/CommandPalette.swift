@@ -152,7 +152,7 @@ final class PaletteModel: ObservableObject {
                     guard let model, let tab else { return }
                     if let space = tab.spaceID, space != model.spaceID { model.switchSpace(to: space) }
                     model.selectedID = tab.id
-                    model.window?.makeKeyAndOrderFront(nil)
+                    model.window?.bringForward()
                 }))
             }
         }

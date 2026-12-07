@@ -286,7 +286,7 @@ private struct HistoryWindowContent: View {
     private func reopen(_ tab: ClosedTab) {
         if let model = BrowserModel.all.allObjects.first(where: { !$0.isPrivate && $0.profileID == profile && $0.window != nil }) {
             model.reopenClosedTab(tab)
-            model.window?.makeKeyAndOrderFront(nil)
+            model.window?.bringForward()
         } else {
             RecentlyClosed.shared.take(tab)   // off the list, as when a window reopens it
             HistoryRow.open([tab.url], newTab: true)
@@ -483,7 +483,7 @@ private struct HistoryRow: View {
         func attempt(_ tries: Int) {
             if let model = BrowserModel.frontmostNormal, model.window != nil {
                 for (i, url) in urls.enumerated() { model.open(url, inNewTab: newTab || i > 0) }
-                model.window?.makeKeyAndOrderFront(nil)
+                model.window?.bringForward()
             } else if tries < 20 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { attempt(tries + 1) }
             }
