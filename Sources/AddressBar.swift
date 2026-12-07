@@ -53,14 +53,27 @@ struct AddressBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: leadingSymbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 14)
-                .help(leadingSymbol == "lock.open" ? "Parts of this page aren’t sent securely"
-                      : leadingSymbol == "lock.fill" ? "Secure connection" : "")
-                .accessibilityLabel(leadingSymbol == "lock.open" ? "Not fully secure" : leadingSymbol == "lock.fill" ? "Secure connection" : "")
-                .accessibilityHidden(!leadingSymbol.hasPrefix("lock"))
+            if let host = siteHost {
+                // The padlock (or globe): click for Site Settings.
+                Button { showSiteSettings.toggle() } label: {
+                    Image(systemName: leadingSymbol)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(showSiteSettings ? Color.accentColor : .secondary)
+                        .frame(width: 14, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help((leadingSymbol == "lock.open" ? "Parts of this page aren’t sent securely. "
+                       : leadingSymbol == "lock.fill" ? "Secure connection. " : "") + "Click for Site Settings")
+                .accessibilityLabel((leadingSymbol == "lock.open" ? "Not fully secure" : leadingSymbol == "lock.fill" ? "Secure connection" : "Website") + ", Site Settings")
+                .butterPopover(isPresented: $showSiteSettings) { SiteSettingsPanel(host: host, privately: model.isPrivate) }
+            } else {
+                Image(systemName: leadingSymbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 14)
+                    .accessibilityHidden(true)
+            }
 
             AddressTextField(
                 register: { [weak model] field in model?.addressField = field },
@@ -151,6 +164,13 @@ struct AddressBar: View {
             suggestions.dismiss()
         }
         .onChange(of: showFullAddress) { _, _ in if !isEditing { text = display(model.selectedTab?.url, hovering: hovering) } }
+    }
+
+    @State private var showSiteSettings = false
+    /// The site, when there's one to have settings for (not while typing, not a blank tab).
+    private var siteHost: String? {
+        guard !isEditing, let url = tab.url, url.scheme?.hasPrefix("http") == true, let host = url.host, !host.isEmpty else { return nil }
+        return host
     }
 
     private var leadingSymbol: String {
