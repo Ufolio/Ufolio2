@@ -936,7 +936,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     func tearDown() {
         // A floating video goes first, so WebKit isn't left with a window for a page that's gone.
-        if !isAsleep, WebKitExtras.isPictureInPictureActive(webView) { WebKitExtras.togglePictureInPicture(webView) }
+        if !isAsleep, hasPageView, WebKitExtras.isPictureInPictureActive(webView) { WebKitExtras.togglePictureInPicture(webView) }
         // A paused page is unfrozen before it closes: its page process can be kept for a moment and
         // reused for the next visit to that site, which then loaded frozen (a YouTube video that
         // wouldn't play until Ufolio restarted).
