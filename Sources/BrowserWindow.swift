@@ -747,7 +747,8 @@ private struct TabPage: View {
                 if covered {
                     ZStack {
                         Color(nsColor: tab.webView.underPageBackgroundColor ?? .windowBackgroundColor)
-                        if let picture = tab.snapshot ?? tab.previewImage {
+                        // Only a full-size picture: the small tab preview, stretched, flashed blurry.
+                        if let picture = tab.snapshot {
                             Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         }
