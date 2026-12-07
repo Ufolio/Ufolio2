@@ -240,6 +240,19 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// The page's own colour, for the toolbar (nil: none, such as a new tab or a start page).
     private(set) var siteColor: NSColor?
 
+    /// A page changing its colour as it scrolls or animates: the toolbar follows at most ten
+    /// times a second (each change redraws the whole window's chrome).
+    private var siteColorQueued = false
+    private func updateSiteColorSoon() {
+        guard !siteColorQueued else { return }
+        siteColorQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { return }
+            self.siteColorQueued = false
+            self.updateSiteColor()
+        }
+    }
+
     func updateSiteColor() {
         var color: NSColor?
         // Ufolio's own pages over the site (crashed, couldn't load, Reader) keep Ufolio's colours.
@@ -388,8 +401,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         }
         bind(\.isLoading) { tab, value in if tab.isLoading != value { tab.isLoading = value } }
         // The page's colour for the toolbar (as Safari does): its theme colour, else its background.
-        bind(\.themeColor) { tab, _ in tab.updateSiteColor() }
-        bind(\.underPageBackgroundColor) { tab, _ in tab.updateSiteColor() }
+        bind(\.themeColor) { tab, _ in tab.updateSiteColorSoon() }
+        bind(\.underPageBackgroundColor) { tab, _ in tab.updateSiteColorSoon() }
         // Progress arrives many times a second; only noticeable steps are passed on, so the tab
         // bar, address bar and toolbar aren't redrawn for every tiny change.
         bind(\.estimatedProgress) { tab, value in
