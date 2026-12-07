@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.61.0-beta.12
+
+- Bug fixes and performance improvements
+- Compact Mode: the address bar stays visible
+- Layout: switch between tabs along the top and down the side from the More menu
+- Force Field: a new look
+
 ## 0.61.0-beta.11
 
 - Bug fixes and performance improvements
