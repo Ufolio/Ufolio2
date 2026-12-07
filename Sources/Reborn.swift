@@ -230,10 +230,7 @@ struct RebornSidebar: View {
         VStack(spacing: 0) {
             topRow
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
-                    tiles
-                    RebornTabList(model: model)
-                }
+                RebornTabList(model: model)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
             }
@@ -254,42 +251,6 @@ struct RebornSidebar: View {
         .background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
     }
 
-    /// Pinned tabs first, then favourites not open as one: up to eight, four to a row.
-    @ViewBuilder private var tiles: some View {
-        let pinned = model.visibleTabs.filter(\.isPinned)
-        let pinnedHosts = Set(pinned.compactMap { $0.url?.host?.lowercased() })
-        // One tile per site: two bookmarks on the same site would show the same badge twice.
-        var seen = pinnedHosts
-        let favourites = model.isPrivate ? [] : Array(bookmarks.items(in: nil)
-            .filter { seen.insert($0.url.host?.lowercased() ?? $0.url.absoluteString).inserted }
-            .prefix(max(0, 8 - pinned.count)))
-        if !pinned.isEmpty || !favourites.isEmpty {
-            // Not a lazy grid: SwiftUI's kept hold of tiles (and their closed tabs) after they'd gone.
-            TileGrid(minimum: 50, spacing: 10) {
-                ForEach(pinned.prefix(8)) { tab in
-                    let id = tab.id
-                    RebornTile(title: tab.displayTitle, url: tab.url, selected: id == model.selectedTab?.id,
-                               playing: tab.isPlayingAudio) { [weak model] in model?.selectedID = id }
-                        .contextMenu { TabMenuItems(model: model, tab: tab, vertical: true) }
-                }
-                ForEach(favourites) { bookmark in
-                    let host = bookmark.url.host
-                    RebornTile(title: bookmark.title, url: bookmark.url,
-                               selected: host != nil && model.selectedTab?.url?.host == host, playing: false) { [weak model] in
-                        guard let model else { return }
-                        // Already open: go to it rather than opening it twice.
-                        if let open = model.visibleTabs.first(where: { host != nil && $0.url?.host == host }) {
-                            model.selectedID = open.id
-                        } else {
-                            model.open(bookmark.url, inNewTab: !(model.selectedTab?.isBlank ?? true) || NSEvent.modifierFlags.contains(.command))
-                        }
-                    }
-                }
-            }
-            .padding(.top, 4)
-            .padding(.bottom, 22)
-        }
-    }
 }
 
 /// A favourite or pinned site: its badge on a white tile.
@@ -342,7 +303,8 @@ private struct RebornTabList: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let others = model.visibleTabs.filter { !$0.isPinned }
+        // Every tab, pinned ones first (there's no grid of tiles above them any more).
+        let others = model.visibleTabs.filter(\.isPinned) + model.visibleTabs.filter { !$0.isPinned }
         VStack(alignment: .leading, spacing: 3) {
             header
             ForEach(others) { tab in

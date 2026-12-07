@@ -494,10 +494,10 @@ struct BrowserWindow: View {
                     WindowTabBar(model: model, toolbarColor: .clear, leadingInset: 10, showsSpaceAndNewTab: true)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                // Bookmarks, centred under the address pill (Settings › Show Bookmarks Bar).
+                // Bookmarks, starting under the address pill's left edge (Settings › Show Bookmarks Bar).
                 if showBookmarkBar && !model.isPrivate {
                     // Tucked up close under the address pill, with room before the page.
-                    BookmarkBar(model: model, centreX: addressFrame.width > 0 ? addressFrame.midX : nil)
+                    BookmarkBar(model: model, leadingX: addressFrame.width > 0 ? addressFrame.minX : nil)
                         .padding(.top, -7)
                         .padding(.bottom, 7)
                 }
@@ -554,17 +554,21 @@ struct BrowserWindow: View {
             }
             // Back and forward in one glass capsule with a hairline between, as in Safari.
             SelectedTab(model: model) { RebornNavButtons(tab: $0) }
-            Spacer(minLength: 12)
+            // Tabs along the top: the address centred in the window, as in Safari. Tabs down the
+            // side: it starts right beside back and forward.
+            if !sideTabs { Spacer(minLength: 12) }
             SelectedTab(model: model) { tab in
                 AddressBar(model: model, tab: tab, suggestions: suggestions, onGo: go)
-                    .frame(maxWidth: 660)
+                    .frame(maxWidth: sideTabs ? .infinity : 820)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("window")) } action: { addressFrame = $0 }
             }
             .layoutPriority(1)
-            Spacer(minLength: 12)
+            .padding(.leading, 2)
+            .padding(.trailing, 6)
+            if !sideTabs { Spacer(minLength: 12) }
             // Force Field for the site in front, in a glass circle of its own.
             SelectedTab(model: model) { tab in
-                if tab.url?.scheme?.hasPrefix("http") == true { GlassCluster { ShieldsButton(tab: tab) } }
+                if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
             }
             GlassCluster {
                 if !model.isPrivate { BurnerMailButton(model: model) }   // Cloak
@@ -1130,6 +1134,8 @@ enum ToolbarIcon {
     static let disabledColor = Color.primary.opacity(0.25)
     /// Every toolbar button's slot: the full height of its glass (`Chrome.controlHeight`).
     static let button = CGSize(width: Chrome.controlHeight, height: Chrome.controlHeight)
+    /// Reborn: how far the hover circle sits inside a button's slot (so two never meet).
+    static let hoverInset: CGFloat = 4
     /// The filled form of a symbol where SF Symbols has one (envelope → envelope.fill), else the
     /// symbol itself (chevrons, plus, the magnifying glass have no fill).
     static func filled(_ name: String) -> String {
@@ -1156,6 +1162,16 @@ extension View {
     /// colour). (A glow, then a grey square on hover, both looked cheap.)
     func toolbarButtonShape(hovering: Bool, pressed: Bool = false, enabled: Bool = true) -> some View {
         frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
+            .background {
+                // Reborn, as in Safari: a soft circle behind the button you point at, inset so it
+                // sits inside its glass and never touches the next button's.
+                if Reborn.isOn && enabled && (hovering || pressed || ToolbarIcon.lightAll) {
+                    Circle()
+                        .fill(Color.primary.opacity(pressed ? 0.13 : 0.08))
+                        .padding(ToolbarIcon.hoverInset)
+                        .transition(.opacity)
+                }
+            }
             .contentShape(Rectangle())
     }
 }
@@ -1259,6 +1275,7 @@ struct ShieldsButton: View {
     }
 
     @State private var pulse = false
+    @State private var hovering = false
     @State private var lastPulse = Date.distantPast
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
 
@@ -1278,8 +1295,14 @@ struct ShieldsButton: View {
         return Image(systemName: shieldsUp ? "shield.lefthalf.filled" : "shield.slash")
             .font(ToolbarIcon.font)
             .foregroundStyle(shieldsUp ? ForceFieldColor.on : Color.secondary)
+            .toolbarButtonShape(hovering: hovering, pressed: showing)
+            .onHover { hovering = $0 }
+            .animation(.snappy(duration: 0.16), value: hovering)
+            // A true circle: its glass is exactly as wide as it is tall, and nothing beside it in
+            // the toolbar can squeeze it.
+            .background { Color.clear.ufolioGlass(in: Circle(), edge: 0.12) }
             .frame(width: Chrome.controlHeight, height: Chrome.controlHeight)
-            .ufolioGlass(in: Circle(), edge: 0.12)
+            .fixedSize()
             .overlay(alignment: .topTrailing) {
                 if count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")

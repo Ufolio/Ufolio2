@@ -80,7 +80,7 @@ struct AddressBar: View {
                 text: $text,
                 isEditing: $isEditing,
                 placeholder: "Search \((SearchEngine(rawValue: engine) ?? .google).name) or enter a website",
-                centered: Reborn.isOn && !isEditing,
+                centered: false,
                 focusToken: model.addressFocusToken,
                 onBeginEditing: {
                     text = tab.url?.absoluteString ?? ""
@@ -135,14 +135,15 @@ struct AddressBar: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: Reborn.isOn ? 40 : Chrome.controlHeight)
+        .frame(height: Chrome.controlHeight)
         .background {
             if Reborn.isOn {
                 // Reborn: a soft grey pill on the white toolbar; white with a fine ring while typing.
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                // A capsule the height of the glass buttons beside it, as in Safari.
+                Capsule()
                     .fill(isEditing ? Color(nsColor: .textBackgroundColor) : Reborn.pill.opacity(hovering ? 1 : 0.92))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(isEditing ? 0.45 : 0), lineWidth: 1.5))
+                    .overlay(Capsule()
+                        .strokeBorder(Color.accentColor.opacity(isEditing ? 0.55 : 0), lineWidth: 2))
                     .shadow(color: .black.opacity(isEditing ? 0.08 : 0), radius: 8, y: 2)
             }
         }
