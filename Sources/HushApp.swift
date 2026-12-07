@@ -466,7 +466,8 @@ enum SettingsWindow {
 
     /// Lets go of the window (when memory is short), unless it's open.
     static func releaseNow() {
-        guard let w = window, !w.isVisible else { return }
+        // (Minimised counts as open: it used to be emptied in the Dock, and a second one opened.)
+        guard let w = window, !w.isVisible, !w.isMiniaturized else { return }
         w.contentViewController = nil
         window = nil
         // The old window's close-watcher goes too (a new one is made with the next window).
