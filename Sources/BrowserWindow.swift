@@ -133,6 +133,7 @@ struct BrowserWindow: View {
                 // A link preview doesn't outlive its window.
                 model.closePreview()
                 model.stealthWindowClosed()
+                model.normalWindowClosed()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
