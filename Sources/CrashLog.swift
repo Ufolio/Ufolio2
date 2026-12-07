@@ -23,6 +23,8 @@ enum CrashLog {
 
     private static var installed = false
     private static var unexpected: String?
+    /// Ufolio didn't quit cleanly last time: its tabs come back whatever the launch setting.
+    private(set) static var crashedLastTime = false
 
     /// At launch: collects the record of a crash last time (if any), then gets ready for the next.
     static func install() {
@@ -31,6 +33,7 @@ enum CrashLog {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: pendingFile), !data.isEmpty, let text = String(data: data, encoding: .utf8) {
             unexpected = text
+            crashedLastTime = true
             append(text)
         }
         // A fresh, empty file, held open for the crash handler.
@@ -83,7 +86,7 @@ enum CrashLog {
             DialogHost.show(HushDialog(
                 art: .symbol("exclamationmark.triangle.fill"), theme: .caution, motion: .pulse,
                 title: "Ufolio quit unexpectedly last time",
-                message: "Sorry about that. A note of what happened was kept on your Mac (it’s never sent anywhere). Your tabs from last time are back if you chose to restore them.",
+                message: "Sorry about that. A note of what happened was kept on your Mac (it’s never sent anywhere). Your tabs from last time are back, just as you left them.",
                 choices: [.init(title: "View Details"), .init(title: "OK", role: .primary)],
                 completion: { choice, _ in if choice == 0 { NSWorkspace.shared.open(logFile) } }), in: nil)
         }

@@ -550,6 +550,11 @@ struct Favicon: View {
     @State private var image: NSImage?
     @Environment(\.isPrivateWindow) private var isPrivateWindow
 
+    init(url: URL?, size: CGFloat, offline: Bool = false) {
+        self.url = url; self.size = size; self.offline = offline
+        _image = State(initialValue: FaviconCache.memoryImage(for: url))
+    }
+
     var body: some View {
         Group {
             if let image {
@@ -564,6 +569,7 @@ struct Favicon: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
         .task(id: url?.host) {
+            if let now = FaviconCache.memoryImage(for: url) { if image !== now { image = now }; return }
             image = await FaviconCache.shared.icon(for: url, saveToDisk: !isPrivateWindow, offline: offline)
         }
     }
@@ -603,7 +609,15 @@ struct SiteIcon {
 actor FaviconCache {
     static let shared = FaviconCache()
     /// Bounded: a few hundred icons at most, and macOS can take the memory back when it needs it.
-    private let cache: NSCache<NSString, IconBox> = {
+    /// An icon already in memory, straight away (no waiting on the actor): a view made again
+    /// shows its icon from its first frame, instead of a coloured letter tile that then flicked
+    /// to the icon (squares flashing all over the window whenever rows were rebuilt).
+    nonisolated static func memoryImage(for url: URL?) -> NSImage? {
+        guard let host = url?.host else { return nil }
+        return shared.cache.object(forKey: host as NSString)?.icon.image
+    }
+
+    private nonisolated let cache: NSCache<NSString, IconBox> = {
         let c = NSCache<NSString, IconBox>()
         c.countLimit = 300
         c.totalCostLimit = 24_000_000

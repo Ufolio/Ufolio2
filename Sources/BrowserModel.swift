@@ -538,7 +538,7 @@ final class BrowserModel: NSObject, ObservableObject {
         sleepTimer?.tolerance = 15
         // The first window after launch can bring back last time's tabs.
         if !isPrivate, !Self.didRestoreSession,
-           LaunchBehavior(rawValue: Prefs.string(Prefs.launchBehavior)) == .restore,
+           LaunchBehavior(rawValue: Prefs.string(Prefs.launchBehavior)) == .restore || CrashLog.crashedLastTime,
            let saved = UserDefaults.standard.stringArray(forKey: "lastSession"), !saved.isEmpty {
             Self.didRestoreSession = true
             let savedSpaces = UserDefaults.standard.stringArray(forKey: "lastSessionSpaces") ?? []
@@ -560,8 +560,15 @@ final class BrowserModel: NSObject, ObservableObject {
                 restored[index] = addRestoredTab(url, space: space ?? SpaceStore.shared.defaultSpace.id, title: title)
             }
             // Only that tab loads now (selecting wakes it); the rest wait until you click them.
-            if let wanted, let tab = restored[wanted], tab.spaceID == spaceID {
+            // The Orbit of the tab you were on (the one remembered could differ, which hid every
+            // restored tab behind a blank one).
+            if let wanted, let tab = restored[wanted] {
+                if let space = tab.spaceID, space != spaceID { spaceID = space }
                 selectedID = tab.id
+            } else if !restored.values.contains(where: { $0.spaceID == spaceID }),
+                      let first = restored.sorted(by: { $0.key < $1.key }).first?.value, let space = first.spaceID {
+                spaceID = space
+                selectedID = first.id
             } else {
                 selectedID = restored.sorted { $0.key < $1.key }.map(\.value).first { $0.spaceID == spaceID }?.id ?? visibleTabs.first?.id
             }
