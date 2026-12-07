@@ -19,7 +19,7 @@
 
 ## At a glance
 
-- **Small but mighty.** A 9 MB download, about 60 MB of memory for the app itself, and every
+- **Small but mighty.** A download of under 10 MB, about 60 MB of memory for the app itself, and every
   feature you'd expect from a browser, plus plenty you won't find anywhere else.
 - **Extraordinarily fast.** Pages start loading before you click, your usual first site is ready
   the moment Ufolio opens, and Back and Forward are instant.
@@ -27,8 +27,8 @@
   stays light even with 250 tabs open, and every one wakes exactly where you left it.
 - **An ad blocker at its core.** Force Field stops ads and trackers before they download, so pages
   land sooner and use less data. On YouTube it blocks what it can (see below).
-- **Everything else on board:** Cloak, Chrome and Safari extensions, Split View, Orbits,
-  Profiles, Link Preview, Docked Sites, Compact Mode, a Command Palette, Stealth windows, a
+- **Everything else on board:** Cloak, Sync through iCloud, Chrome and Safari extensions,
+  Split View, Orbits, Profiles, Link Preview, Compact Mode, a Command Palette, Stealth windows, a
   password vault, Send to iPhone and more.
 
 ---
@@ -69,7 +69,7 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 - **Performance modes**: Automatic, Performance, Balanced, Battery Saver and Eco.
 
 ### 🛸 Tiny craft, big power
-- **A 9 MB download** (14 MB installed): one app for both Apple Silicon and Intel Macs.
+- **Under 10 MB to download**: one app for both Apple Silicon and Intel Macs.
 - **About 60 MB of memory** for the app itself. Web pages run in WebKit's own processes, just like
   in Safari, and a closed tab hands its memory straight back.
 - No stowaway copy of Chrome: Ufolio uses the WebKit already on your Mac.
@@ -89,11 +89,14 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 - **Jams annoyances**: "Sign in with Google" pop-ups, push-notification prompts and newsletter
   pop-ups. Chat widgets too, if you like.
 - **Per-site shield settings**: Standard, Strict or Off, plus script and cookie blocking, for each site.
+- **"Turn off your ad blocker" walls**: when a site covers the page with one, Ufolio offers to
+  remove it, along with the dark backdrop and the scroll lock, and does it for you on that site
+  from then on. If a wall won't budge, Element Zapper is one click away.
 - **Element Zapper**: point your ray gun at anything annoying on a page and it's gone for good.
 - **Filter lists recharge themselves** every week.
 
 ### 👽 Cloaked by design
-- **Cloak** (new in beta): beam down a free throwaway address for sign-ups, straight from
+- **Cloak**: beam down a free throwaway address for sign-ups, straight from
   the toolbar. Its inbox lands right inside Ufolio, with verification codes and confirmation links
   picked out for you, and one click fills it into the page. Done with it? Burn it before the spam
   mothership locks on. Your real address stays off the radar.
@@ -119,13 +122,12 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 - **Frosted glass everywhere**, in Day and Night themes. With tabs along the top the page fills
   the window edge to edge; down the side it sits as a rounded card.
 - **A calm toolbar**: Force Field sits inside the address bar as a small shield with what it
-  stopped on the page; the rest are simple icons (More, Downloads while something downloads, and
-  your extensions), named when you point at them.
-- **Start page skies**: frosted glass, your desktop picture, a fresh Photo of the Day, Apple's
-  macOS wallpapers or your own photo.
+  stopped on the page. Cloak has a glass circle of its own, and Sync, Downloads, your extensions,
+  New Tab and More share one glass capsule, each named when you point at it.
+- **A calm start page** on frosted glass: the Ufolio logo, a greeting and your sites.
 - **Tabs along the top or down the side**, in a frosted column you can resize or shrink to icons.
-- **Smooth as butter**: switches that glide on a soft spring, drop-downs that flow open, and
-  **Reduce Motion** if you prefer everything instant.
+- **Smooth as butter**: new tabs and the Bookmarks & History sidebar glide in on a soft spring,
+  switches glide and drop-downs flow open, with **Reduce Motion** if you prefer everything instant.
 - A **System Settings-style control deck**, and a friendly **setup guide** on your first flight.
 
 ### 🪐 A joy to pilot
@@ -134,7 +136,10 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 - **Split View**, with links dragged from one side opening on the other, plus **Reader** and
   **quick translation**.
 - **Link Preview**: ⌥-click a link to peek at it in a floating card without leaving your page.
-- **Docked Sites**: keep chat or music in a panel beside every page.
+- **Sync**: bookmarks, history, open tabs and settings, the same on every Mac you use, through
+  your own iCloud Drive. No account and no Ufolio servers.
+- **Search Tabs (⇧⌘A)** to find any open tab, and a **History center** with Recently Closed tabs
+  and export.
 - **Compact Mode**: hide the tabs and toolbar so the page fills the window (More menu ›
   Compact Mode).
 - **Picture in Picture** that pops a playing video out when you switch tabs, and back in when you
@@ -145,8 +150,8 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
 - **Smart address bar** with live suggestions from Google, DuckDuckGo, Bing, Brave Search or Ecosia.
 - **Bookmarks with folders**, a Bookmarks & History sidebar, and bookmark import and export that
   works with every browser.
-- **A calm start page**: a greeting with how many ads Ufolio has blocked, then your favourites,
-  suggestions and recently closed tabs.
+- **A start page that gets out of the way**: a greeting with how many ads Ufolio has blocked,
+  then your favourites, suggestions and recently closed tabs.
 - **Recently closed tabs** one click away, and your session restored when you return.
 - **Easy abduction**: beam your bookmarks and favourite sites over from Safari, Chrome, Brave,
   Edge, Arc, Vivaldi or Firefox, right from the setup guide.
@@ -183,9 +188,10 @@ All settings live in **Ufolio Browser › Settings…** (⌘,).
 
 - Live search suggestions send what you type in the address bar to your chosen search engine,
   like every browser does. You can turn them off in Settings › General.
-- Personalise Start Page sends the town or postcode you type to Apple to find the place, and
-  only its rough position (to about 1 km) to Open-Meteo for the weather. It's off until you
-  set it up.
+- Sync goes through your own iCloud Drive, Mac to Mac. Ufolio never sees it.
+- Force Field's rules and Ufolio's live pack (wording and feature switches) are downloaded from
+  this repository every few hours: plain downloads with no identifiers, each signed with the
+  project's key, so a changed copy is refused.
 - The blocked-ads counter uses WebKit's own reporting of blocked requests, the same one
   Safari uses.
 - Site icons come from each site directly, not through a third-party icon service.
@@ -267,6 +273,17 @@ python3 tests/youtube/run.py --publish
 </details>
 
 <details>
+<summary><b>Changing wording and switches without a release</b></summary>
+
+The live pack (`live/live.json`) holds the wording of Ufolio's notices and banners, and switches
+that turn features off everywhere if one misbehaves. Raise its `"version"`, edit and push to
+`main`: GitHub Actions (`.github/workflows/live.yml`) checks it, signs it with the
+`HUSH_UPDATE_KEY` secret and publishes it to the `live-pack` branch. Copies of Ufolio pick it up
+within about 4 hours. Every key and switch is listed in [live/README.md](live/README.md).
+
+</details>
+
+<details>
 <summary><b>Project layout</b></summary>
 
 | File | What it does |
@@ -281,11 +298,9 @@ python3 tests/youtube/run.py --publish
 | `Sources/VerticalTabs.swift` | Tabs down the side |
 | `Sources/Spaces.swift` | Orbits (Spaces) and Profiles |
 | `Sources/CommandPalette.swift` | The Command Palette (⌘K) |
-| `Sources/Backgrounds.swift` | Start page backgrounds |
 | `Sources/Performance.swift` | Performance modes, Tab Sleep and Memory Saver |
 | `Sources/Bookmarks.swift` | Bookmarks, bookmarks bar and site icons |
 | `Sources/StartPage.swift`, `Sources/StartData.swift` | The start page and recently closed tabs |
-| `Sources/PersonaliseStartPage.swift` | Personalise Start Page: town and postcode search |
 | `Sources/SettingsStore.swift` | Every setting's key and default |
 | `Sources/SettingsView.swift` | The Settings window and its sections |
 | `Sources/ContentBlocker.swift` | Force Field: blocking, per-site on/off, blocked counter |
@@ -293,9 +308,14 @@ python3 tests/youtube/run.py --publish
 | `Sources/RemoteRules.swift` | Force Field's rules pack from GitHub: remote off-switches and extra rules |
 | `Sources/FilterConverter.swift` | Turns imported filter lists into WebKit rules |
 | `Sources/ElementZapper.swift` | Click-to-hide for page elements |
+| `Sources/AdWall.swift` | Spots and removes "turn off your ad blocker" walls |
+| `Sources/LivePack.swift` | The live pack: wording and feature switches from GitHub |
+| `Sources/BurnerMail.swift`, `Sources/BurnerMailView.swift` | Cloak: throwaway addresses and their inbox |
+| `Sources/Sync.swift`, `Sources/SyncWindow.swift` | Sync through iCloud Drive |
+| `Sources/HistoryWindow.swift` | The History center |
 | `Sources/CleanLinks.swift` | Removes tracking tags from links |
 | `Sources/Lookalike.swift` | Look-alike impostor site warnings |
-| `Sources/Location.swift` | Website permissions and start page weather |
+| `Sources/Location.swift` | Website permissions (location) |
 | `Sources/Autofill.swift` | Passwords, cards and contact AutoFill |
 | `Sources/Vault.swift` | The encrypted password and card vault |
 | `Sources/Speed.swift` | Speed settings, preconnecting, Head Start, benchmarks |
