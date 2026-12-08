@@ -49,7 +49,7 @@ final class AdWall: NSObject, WKScriptMessageHandler {
               let body = message.body as? [String: Any], body["type"] as? String == "found",
               let webView = message.webView, let tab = tabs.object(forKey: webView) else { return }
         let site = ContentBlocker.normalize(message.frameInfo.securityOrigin.host)
-        guard !site.isEmpty, tab.adWall == .none else { return }
+        guard !site.isEmpty, tab.adWall == .none, Live.isOn("adWall", host: site) else { return }
         if autoSites.contains(site) {
             remove(in: tab, remember: false)
         } else {

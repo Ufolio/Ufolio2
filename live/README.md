@@ -80,3 +80,74 @@ within about 4 hours (or a couple of minutes after they next open).
 | `adWall` | Spotting "turn off your ad blocker" messages and offering to remove them |
 
 Force Field's own switches and rules are in `rules/forcefield.json`.
+
+## Switches for some copies only (`targeted`)
+
+A targeted switch wins over the plain one, for the copies its audience covers:
+
+```json
+"targeted": [
+  { "switch": "adWall", "on": false, "audience": { "maxVersion": "0.62.0", "channels": ["beta"] } }
+]
+```
+
+An audience can give `minVersion`, `maxVersion` (both included) and `channels` (`stable`, `beta`,
+`experimental`). Left out, it covers everyone.
+
+## Announcements
+
+Shown once per `id` as a notice, at launch or when a new pack arrives. Give a new one a new id.
+
+```json
+"announcements": [
+  { "id": "welcome-pushquick", "title": "Something new", "detail": "Short and friendly.",
+    "symbol": "sparkles", "color": "green", "until": "2026-12-31",
+    "audience": { "channels": ["beta"] } }
+]
+```
+
+`symbol` is an SF Symbol (a megaphone if left out), `color` is `green`, `amber` or `blue`, and
+`until` is the last day it can show. Keep `detail` under about 100 characters: longer notices open
+when clicked.
+
+## Site fixes (`sites`)
+
+Per site (and its subdomains; `www.` is ignored):
+
+```json
+"sites": {
+  "example.com": { "off": ["headStart", "adWall"], "userAgent": "chrome" }
+}
+```
+
+`off` can hold `headStart`, `forceField`, `adWall`, `autoPiP` and `tabPreviews`. `userAgent` is
+`chrome` or `firefox`, for sites that turn Safari away.
+
+## Lists (`lists`)
+
+| Key | What it does |
+| --- | --- |
+| `trackingTags` | More link tags Clean Links strips (added to the built-in ones) |
+| `protectedSites` | More sites look-alike addresses are checked against |
+| `suggestions` | Search suggestion addresses by engine (`google`, `duckduckgo`, `bing`, `brave`, `ecosia`), https, with `{query}` |
+| `starterBookmarks` | A new install's bookmarks: `[{ "title": "…", "url": "https://…" }]`, up to 12 |
+| `warmSites` | Sites a new copy warms up during the setup guide, up to 10 |
+
+## Numbers (`tuning`)
+
+Values outside the limits are pulled back inside them.
+
+| Key | Default | Limits | What it sets |
+| --- | --- | --- | --- |
+| `pushQuick.checkHours` | 4 | 1–24 | How often Ufolio looks for a new pack |
+| `notices.gapSeconds` | 180 | 30–3600 | Least time between two tips |
+| `notices.headStartGapSeconds` | 600 | 60–86400 | Least time between two Head Start notices |
+| `headStart.preloadSeconds` | 30 | 5–120 | How long a preloaded page is kept |
+| `tabPreviews.delaySeconds` | 0.6 | 0.2–2 | How long the pointer rests before a tab preview |
+| `heavyPage.megabytes` | 250 | 100–2000 | Memory use that counts as a heavy page |
+
+## Settings wording (`ui:` keys)
+
+Any Settings section title, sidebar name, switch title, switch description or footnote can be
+reworded with a `text` key of `ui:` followed by its exact English, for example
+`"ui:Show search suggestions": "Suggest as I type"`.

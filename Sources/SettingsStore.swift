@@ -316,6 +316,12 @@ enum SearchEngine: String, CaseIterable, Identifiable {
     /// Each engine's public suggestion endpoint; all answer in the
     /// OpenSearch format: ["query", ["suggestion", …]].
     func suggestionURL(_ query: String) -> URL? {
+        // PushQuick: a new address for an engine that moved its suggestions (https only).
+        if let template = LivePack.shared.lists?.suggestions?[rawValue], template.hasPrefix("https://"), template.contains("{query}"),
+           let encoded = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+           let url = URL(string: template.replacingOccurrences(of: "{query}", with: encoded)) {
+            return url
+        }
         var components: URLComponents?
         switch self {
         case .google:

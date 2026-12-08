@@ -368,6 +368,8 @@ final class ContentBlocker: ObservableObject {
 
     func isShieldsDown(_ host: String) -> Bool {
         let h = Self.normalize(host)
+        // PushQuick can lower Force Field for a site it breaks, until its rules are fixed.
+        if LivePack.shared.siteFix(for: h)?.off?.contains("forceField") == true { return true }
         return shieldsDown.contains { h == $0 || h.hasSuffix("." + $0) }
             || sessionShieldsDown.contains { h == $0 || h.hasSuffix("." + $0) }
     }

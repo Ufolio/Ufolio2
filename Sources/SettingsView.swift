@@ -168,7 +168,7 @@ struct SettingsView: View {
                         let tabs = group.tabs.filter(visibleTabs.contains)
                         if !tabs.isEmpty {
                             if query.isEmpty, !group.title.isEmpty {
-                                Text(group.title)
+                                Text(Live.ui(group.title))
                                     .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(SettingsColors.text3)
                                     .padding(.leading, 10)
@@ -227,7 +227,7 @@ struct SettingsView: View {
             // section's name in small type over a solid strip with a hairline, as on Apple's pages.
             ZStack {
                 VisualEffect(material: .headerView, blending: .withinWindow).opacity(scrolled ? 1 : 0)
-                Text(tab.title)
+                Text(Live.ui(tab.title))
                     .font(.system(size: 13, weight: .semibold))
                     .tracking(-0.1)
                     .opacity(scrolled ? 1 : 0)
@@ -278,7 +278,7 @@ private struct SidebarRow: View {
         Button(action: action) {
             HStack(spacing: 11) {
                 IconTile(symbol: tab.symbol, colors: tab.colors, size: 26)
-                Text(tab.title)
+                Text(Live.ui(tab.title))
                     .font(.system(size: 13.5, weight: chosen ? .semibold : .medium))
                     .tracking(-0.15)
                     .foregroundStyle(chosen ? Color.accentColor : Color.primary)
@@ -582,7 +582,7 @@ struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text)
+        Text(Live.ui(text))
             .font(.system(size: 17, weight: .bold))
             .tracking(-0.45)
             .foregroundStyle(.primary)
@@ -639,7 +639,7 @@ struct SettingsHeader: View {
                 .tracking(-0.2)
                 .foregroundStyle(Color.accentColor)
                 .padding(.bottom, 4)
-            Text(tab.title)
+            Text(Live.ui(tab.title))
                 .font(.system(size: 38, weight: .bold))
                 .tracking(-1.5)
                 .padding(.bottom, 8)
@@ -705,8 +705,8 @@ struct DescribedToggle: View {
                     IconTile(symbol: icon.0, colors: icon.1, size: 26)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    Text(detail).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
+                    Text(Live.ui(title))
+                    Text(Live.ui(detail)).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -719,7 +719,7 @@ struct Footnote: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
+        Text(Live.ui(text)).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -298,7 +298,7 @@ final class PerformanceCenter: ObservableObject {
     // MARK: Power Mode
 
     /// A tab using more than this is "heavy" (a big web app, a map, a 4K video…).
-    static let heavyTabBytes: UInt64 = 250 * 1_048_576
+    static var heavyTabBytes: UInt64 { UInt64(Live.number("heavyPage.megabytes", 250, min: 100, max: 2_000)) * 1_048_576 }
     /// How long after the heavy work stops before Ufolio drops back to its usual limit.
     private static let powerCooldown: TimeInterval = 180
     private var lastNeededPower = Date.distantPast

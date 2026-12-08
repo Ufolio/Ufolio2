@@ -598,8 +598,8 @@ enum Preloader {
     /// Starts loading `url` for `tab`, replacing any earlier preload. `lifetime`: how long it's
     /// kept if not opened (a press on a link that never became a click, say on a web app that
     /// handles its own links, is let go after 2 seconds rather than 30).
-    static func preload(_ url: URL, for tab: BrowserTab?, lifetime: TimeInterval = 30, pressed: Bool = false) {
-        guard enabled, Live.isOn("headStart"), let tab, !tab.isPrivate, !tab.isAsleep, !tab.javaScriptOff,
+    static func preload(_ url: URL, for tab: BrowserTab?, lifetime: TimeInterval = Live.number("headStart.preloadSeconds", 30, min: 5, max: 120), pressed: Bool = false) {
+        guard enabled, Live.isOn("headStart", host: url.host), let tab, !tab.isPrivate, !tab.isAsleep, !tab.javaScriptOff,
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", let host = url.host else { return }
         if let here = tab.url, same(here, url) { return }
         if let entry = current, entry.tabID == tab.id, same(entry.url, url), !entry.failed { return }

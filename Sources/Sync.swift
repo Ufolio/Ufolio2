@@ -428,7 +428,7 @@ final class UfolioSync: ObservableObject {
         // Joining Macs already syncing: Ufolio's untouched starter bookmarks don't come along
         // (you may have removed them on your other Macs); the others' bookmarks take their place.
         if first && joining {
-            let starters = Set((BookmarkStore.starters + BookmarkStore.earlierStarters).map { "\($0.title)|\(BookmarkStore.key($0.url))" })
+            let starters = Set((BookmarkStore.starters + BookmarkStore.earlierStarters + BookmarkStore.currentStarters).map { "\($0.title)|\(BookmarkStore.key($0.url))" })
             local.removeAll { $0.folder == nil && starters.contains("\($0.title)|\(BookmarkStore.key($0.url))") }
         }
         var here = Set<String>()

@@ -331,6 +331,15 @@ final class BookmarkStore: ObservableObject {
         ("Amazon", URL(string: "https://www.amazon.co.uk")!),
     ]
 
+    /// The starters a new install gets: PushQuick's when it has some, else the built-in ones.
+    static var currentStarters: [(title: String, url: URL)] {
+        let pushed = (LivePack.shared.lists?.starterBookmarks ?? []).prefix(12).compactMap { s -> (title: String, url: URL)? in
+            guard !s.title.isEmpty, s.title.count < 60, let url = URL(string: s.url), url.scheme == "https" else { return nil }
+            return (s.title, url)
+        }
+        return pushed.isEmpty ? starters : pushed
+    }
+
     /// What earlier versions started with (so Sync still recognises them as untouched starters).
     static let earlierStarters: [(title: String, url: URL)] = [
         ("Google", URL(string: "https://www.google.com")!),
@@ -344,7 +353,7 @@ final class BookmarkStore: ObservableObject {
             items = AppPaths.load([Bookmark].self, from: fileURL) ?? []
         } else {
             // A few starters on first launch; easy to remove (right-click › Remove).
-            items = Self.starters.map { Bookmark(title: $0.title, url: $0.url) }
+            items = Self.currentStarters.map { Bookmark(title: $0.title, url: $0.url) }
             save()
         }
     }

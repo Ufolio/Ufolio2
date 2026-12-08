@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.0-beta.1
+
+- Bug fixes and performance improvements
+- PushQuick: announcements, site fixes and more can now reach you without a new version
+- Notices: click a cut-off notice to read all of it
+
 ## 0.62.0
 
 - Bug fixes and performance improvements

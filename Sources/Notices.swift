@@ -26,7 +26,7 @@ final class NoticeCenter: ObservableObject {
     private static var lastInstant = Date.distantPast
 
     private static var allowed: Bool {
-        Prefs.bool(Prefs.showNotices) && Date().timeIntervalSince(lastShown) > 180
+        Prefs.bool(Prefs.showNotices) && Date().timeIntervalSince(lastShown) > Live.number("notices.gapSeconds", 180, min: 30, max: 3_600)
     }
 
     /// After a page loaded with a lot blocked (once per site per session).
@@ -59,6 +59,14 @@ final class NoticeCenter: ObservableObject {
                     detail: Live.text("notice.cloak.detail", "\(subject) — open Cloak in the toolbar to read it", ["subject": subject])))
     }
 
+    /// A PushQuick announcement (see LivePack.swift): shown however recently another notice was,
+    /// since each one is shown only once.
+    func announce(title: String, detail: String, symbol: String?, color: String?) {
+        let tile = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil ? $0 : nil } ?? "megaphone.fill"
+        let colors = color == "green" ? Self.green : color == "amber" ? Self.amber : Self.blue
+        post(Notice(symbol: tile, colors: colors, title: title, detail: detail, long: detail.count > 100))
+    }
+
     /// A "turn off your ad blocker" message was removed from the page (always shown: you asked
     /// for it, or it's a site you said yes for before).
     func adWallRemoved() {
@@ -81,7 +89,7 @@ final class NoticeCenter: ObservableObject {
     /// (Worked out only when the notice will show, and after the page is on screen: finding your
     /// most-visited sites can mean going through all of history.)
     func instant(frequentSite: @escaping () -> String?) {
-        guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > 600 else { return }
+        guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > Live.number("notices.headStartGapSeconds", 600, min: 60, max: 86_400) else { return }
         Self.lastInstant = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.postHeadStart(frequentSite())

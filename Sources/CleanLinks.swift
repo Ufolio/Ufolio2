@@ -41,10 +41,12 @@ enum CleanLinks {
             ?? (host.hasPrefix("amazon.") || host.contains(".amazon.") ? amazon : [])
         // Work on the raw, still-encoded pieces, so everything kept stays exactly as it was.
         let pieces = query.split(separator: "&", omittingEmptySubsequences: false)
+        // More tags from PushQuick, for new trackers between versions.
+        let extra = LivePack.shared.lists?.trackingTags?.lazy.map { $0.lowercased() }.filter { !$0.isEmpty && $0.count <= 40 } ?? []
         let kept = pieces.filter { piece in
             let rawName = piece.split(separator: "=", maxSplits: 1).first.map(String.init) ?? ""
             let name = (rawName.removingPercentEncoding ?? rawName).lowercased()
-            if everywhere.contains(name) || siteRules.contains(name) { return false }
+            if everywhere.contains(name) || siteRules.contains(name) || extra.contains(name) { return false }
             if prefixes.contains(where: name.hasPrefix) { return false }
             return true
         }

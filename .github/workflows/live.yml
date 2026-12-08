@@ -1,4 +1,5 @@
-# PushQuick: publishes live/live.json: Ufolio's wording and feature switches, changed without
+# PushQuick: publishes live/live.json: Ufolio's wording, switches, announcements, site fixes,
+# lists and numbers, changed without
 # a new version. Checks it, signs it with Ufolio's update key and puts it on the live-pack branch,
 # where copies of Ufolio fetch it every 4 hours. See live/README.md.
 name: PushQuick
@@ -36,6 +37,38 @@ jobs:
               assert len(t) < 600, f"text {k} is too long"
           for k, s in (p.get("switches") or {}).items():
               assert isinstance(s, bool), f"switch {k} must be true or false"
+          chans = {"stable", "beta", "experimental"}
+          def audience(a, where):
+              if a is None: return
+              assert isinstance(a, dict), f"{where}: audience must be an object"
+              for k in ("minVersion", "maxVersion"):
+                  if k in a: assert re.fullmatch(r"\d+\.\d+\.\d+(-[a-z]+\.\d+)?", a[k]), f"{where}: {k} looks wrong"
+              assert set(a.get("channels") or []) <= chans, f"{where}: channels are stable, beta, experimental"
+          for i, t in enumerate(p.get("targeted") or []):
+              assert isinstance(t.get("switch"), str) and isinstance(t.get("on"), bool), f"targeted {i} needs switch and on"
+              audience(t.get("audience"), f"targeted {i}")
+          ids = set()
+          for a in p.get("announcements") or []:
+              i = a.get("id"); assert isinstance(i, str) and i, "every announcement needs an id"
+              assert i not in ids, f"announcement id {i} is used twice"; ids.add(i)
+              for k in ("title", "detail"): assert isinstance(a.get(k), str) and a[k].strip(), f"announcement {i} needs {k}"
+              assert a.get("color") in (None, "green", "amber", "blue"), f"announcement {i}: color is green, amber or blue"
+              if "until" in a: assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", a["until"]), f"announcement {i}: until is YYYY-MM-DD"
+              audience(a.get("audience"), f"announcement {i}")
+          feats = {"headStart", "forceField", "adWall", "autoPiP", "tabPreviews"}
+          for host, f in (p.get("sites") or {}).items():
+              assert re.fullmatch(r"[a-z0-9.-]+\.[a-z]+", host), f"site {host} should be a plain host name"
+              assert set(f.get("off") or []) <= feats, f"site {host}: off holds {sorted(feats)}"
+              assert f.get("userAgent") in (None, "chrome", "firefox"), f"site {host}: userAgent is chrome or firefox"
+          L = p.get("lists") or {}
+          for k in ("trackingTags", "protectedSites", "warmSites"):
+              assert all(isinstance(x, str) and x for x in L.get(k) or []), f"lists.{k} must be words"
+          for e, u in (L.get("suggestions") or {}).items():
+              assert u.startswith("https://") and "{query}" in u, f"lists.suggestions.{e} must be https with {{query}}"
+          for b in L.get("starterBookmarks") or []:
+              assert isinstance(b.get("title"), str) and str(b.get("url", "")).startswith("https://"), "starter bookmarks need a title and an https url"
+          for k, n in (p.get("tuning") or {}).items():
+              assert isinstance(n, (int, float)) and not isinstance(n, bool), f"tuning {k} must be a number"
           try:
               live = json.load(urllib.request.urlopen("https://raw.githubusercontent.com/${{ github.repository }}/live-pack/live.json", timeout=20))
               if v <= live["version"]:

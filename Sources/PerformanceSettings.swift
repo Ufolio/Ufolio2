@@ -202,8 +202,8 @@ private struct SettingsSwitch: View {
         HStack(spacing: 12) {
             IconTile(symbol: symbol, colors: colors, size: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(Live.ui(title))
+                Text(Live.ui(detail)).font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 16)

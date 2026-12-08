@@ -1127,6 +1127,17 @@ extension BrowserTab: WKNavigationDelegate {
                 webView.load(URLRequest(url: clean))
                 return
             }
+            // PushQuick site fix: a site that turns Safari away is told it's another browser (and
+            // every other site gets Ufolio's own user agent back). The page is asked for again
+            // with the right one, before anything of it has loaded.
+            let agent = LivePack.shared.userAgent(for: url.host)
+            if (webView.customUserAgent ?? "").isEmpty ? agent != nil : webView.customUserAgent != agent,
+               action.request.httpMethod ?? "GET" == "GET" {
+                decisionHandler(.cancel, preferences)
+                webView.customUserAgent = agent
+                webView.load(action.request)
+                return
+            }
             // Look-alike sites: stop before anything loads and explain.
             if action.navigationType != .backForward, let host = url.host, let match = Lookalike.check(host: host) {
                 decisionHandler(.cancel, preferences)
