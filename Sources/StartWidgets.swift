@@ -280,13 +280,12 @@ struct StartBackdrop: View {
 // MARK: - Widgets
 
 extension View {
-    /// The start page's cards (widgets, the favourites dock, panels): Liquid Glass on macOS 26,
-    /// tinted (the weather's sky, or a breath of Ufolio green); the green popup glass before.
+    /// The start page's cards (widgets, the favourites dock, panels): pure Liquid Glass on macOS
+    /// 26, untinted and unfrosted; the green popup glass before (the weather's sky as its tint).
     @ViewBuilder
     func startGlass<S: InsettableShape>(in shape: S, tint: Color? = nil) -> some View {
         if #available(macOS 26.0, *) {
-            environment(\.colorScheme, .dark)
-                .glassEffect(.regular.tint(tint ?? GreenGlass.nightTop.opacity(0.35)), in: shape)
+            glassEffect(.regular, in: shape)
         } else {
             background { if let tint { shape.fill(tint) } }
                 .popupGlass(in: shape)

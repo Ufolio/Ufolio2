@@ -198,18 +198,24 @@ private struct NoticeText: View {
     let notice: NoticeCenter.Notice
     var shown = true
 
+    /// The card's width for its words: short notices stay compact, longer ones widen, and the
+    /// card grows as tall as the words need, so nothing is ever cut off.
+    static func width(for notice: NoticeCenter.Notice) -> CGFloat {
+        let length = notice.title.count + notice.detail.count
+        return notice.long || length > 150 ? 380 : length > 80 ? 330 : 290
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(notice.title)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(notice.long ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(notice.detail)
                     .font(.system(size: 12.5))
                     .foregroundStyle(.primary.opacity(0.78))
                     .lineSpacing(1.5)
-                    .lineLimit(notice.long ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
@@ -231,7 +237,7 @@ private struct NoticeCard: View {
             NoticeText(notice: notice)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(width: notice.long ? 360 : 290)
+        .frame(width: NoticeText.width(for: notice))
         .fixedSize(horizontal: false, vertical: true)
         .ufolioGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.22), radius: 14, y: 6) }
@@ -261,7 +267,7 @@ private struct GlassNotice: View {
                     NoticeText(notice: notice, shown: wordsShown)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 11)
-                .frame(width: notice.long ? 360 : 290)
+                .frame(width: NoticeText.width(for: notice))
                 .fixedSize(horizontal: false, vertical: true)
                 .glassEffect(.regular.interactive(), in: cardShape)
                 .glassEffectID("notice", in: glass)
