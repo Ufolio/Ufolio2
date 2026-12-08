@@ -83,17 +83,38 @@ final class NoticeCenter: ObservableObject {
                   ["site": site])
     }
 
-    /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes). `frequentSite`:
+    /// A page Ufolio had loaded ahead was swapped in: told once a day for each site (and at most
+    /// every ten minutes in all). `host`: the site's address. `frequentSite`:
     /// its name, when it's one of the sites you visit most (otherwise it was loaded as you rested
     /// on a link).
     /// (Worked out only when the notice will show, and after the page is on screen: finding your
     /// most-visited sites can mean going through all of history.)
-    func instant(frequentSite: @escaping () -> String?) {
-        guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > Live.number("notices.headStartGapSeconds", 600, min: 60, max: 86_400) else { return }
+    func instant(host: String?, frequentSite: @escaping () -> String?) {
+        guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > Live.number("notices.headStartGapSeconds", 600, min: 60, max: 86_400),
+              Self.firstToday(host) else { return }
         Self.lastInstant = Date()
+        Self.markToday(host)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.postHeadStart(frequentSite())
         }
+    }
+
+    /// The sites whose Head Start notice has shown today (site → day), kept only for today.
+    private static let headStartDaysKey = "headStartNoticeDays"
+    private static var today: String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+    private static func firstToday(_ host: String?) -> Bool {
+        guard let host else { return true }
+        return (UserDefaults.standard.dictionary(forKey: headStartDaysKey)?[host] as? String) != today
+    }
+    private static func markToday(_ host: String?) {
+        guard let host else { return }
+        let day = today
+        var days = (UserDefaults.standard.dictionary(forKey: headStartDaysKey) as? [String: String] ?? [:]).filter { $0.value == day }
+        days[host] = day
+        UserDefaults.standard.set(days, forKey: headStartDaysKey)
     }
 
     private func postHeadStart(_ frequentSite: String?) {
@@ -157,12 +178,15 @@ final class NoticeCenter: ObservableObject {
     }
 }
 
-/// Where notices appear: the page's bottom-right corner.
+/// Where notices appear: the page's bottom-right corner, with "Update ready" above any other.
 struct NoticeHost: View {
     @ObservedObject var center: NoticeCenter
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
+        VStack(alignment: .trailing, spacing: 10) {
+            UpdateNoticeHost()
+                .padding(.horizontal, 14)
+                .padding(.bottom, center.current == nil ? 14 : 0)
             if let notice = center.current {
                 Group {
                     if #available(macOS 26.0, *), !NoticeMotion.reduced {
@@ -177,9 +201,10 @@ struct NoticeHost: View {
                 .id(notice.id)
                 .onTapGesture { center.tapped() }
                 .onHover { center.holding($0) }
-                .padding(14)
+                .padding([.horizontal, .bottom], 14)
             }
         }
+        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: center.current?.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 }

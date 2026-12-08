@@ -40,7 +40,7 @@ struct StartPage: View {
         let suggestions = showSuggestions
             ? PopularSites.mix(yours: history.frequentSites(limit: 12, excluding: favouriteHosts)
                                 .filter { !hideAdult || !AdultSites.isAdult($0.url) },
-                               excluding: favouriteHosts, hidden: history.hiddenHosts)
+                               excluding: favouriteHosts, hidden: history.hiddenHosts, count: 9)
             : []
         let profile = model.profileID
         let closedTabs = showClosed ? closed.tabs.filter { $0.profile == profile && (!hideAdult || !AdultSites.isAdult($0.url)) } : []
@@ -178,12 +178,21 @@ struct StartPage: View {
     /// Favourites on a dock of glass: one row, as many as fit.
     private func favouritesDock(width: CGFloat) -> some View {
         let fits = max(1, Int((width - 28 + 8) / (80 + 8)))
-        return HStack(spacing: 8) {
-            ForEach(bookmarks.items(in: nil).prefix(min(fits, 12))) { bookmark in
-                FavouriteTile(bookmark: bookmark, model: model)
+        return VStack(alignment: .leading, spacing: 8) {
+            // Headed like Popular Sites and Recently Closed.
+            Text("Bookmarks")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+            HStack(spacing: 8) {
+                ForEach(bookmarks.items(in: nil).prefix(min(fits, 12))) { bookmark in
+                    FavouriteTile(bookmark: bookmark, model: model)
+                }
             }
+            .frame(maxWidth: .infinity)
         }
-        .padding(.top, 14)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
         .padding(.bottom, 10)
         .frame(width: width)   // the same width as the widgets and the panels
         .startGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -195,7 +204,7 @@ struct StartPage: View {
         let roomForBoth = width >= 760
         let showSuggestions = !suggestions.isEmpty
         let showClosed = !closedTabs.isEmpty && (roomForBoth || !showSuggestions)
-        let columns = (showClosed ? width - 296 : width) >= 620 ? 3 : 2
+        let columns = (showClosed ? width - 296 : width) >= 480 ? 3 : 2
         return HStack(alignment: .top, spacing: 16) {
             if showSuggestions {
                 StartPanel(title: "Popular Sites") {
@@ -203,8 +212,8 @@ struct StartPage: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 } content: {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
-                        ForEach(suggestions.prefix(columns * 2)) { site in SuggestionRow(site: site, model: model) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 3) {
+                        ForEach(suggestions.prefix(columns * 3)) { site in SuggestionRow(site: site, model: model) }
                     }
                 }
             }
@@ -402,26 +411,27 @@ private struct SuggestionRow: View {
         Button {
             model.open(site.url, inNewTab: NSEvent.modifierFlags.contains(.command))
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                         .fill(LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.7)], startPoint: .top, endPoint: .bottom))
                     if let icon, icon.isLarge {
                         Image(nsImage: icon.image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
                     } else {
-                        Favicon(url: site.url, size: 18)
+                        Favicon(url: site.url, size: 16)
                     }
                 }
-                .frame(width: 34, height: 34)
-                .shadow(color: .black.opacity(0.2), radius: 3, y: 1.5)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(site.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-                    Text(site.host).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                .frame(width: 28, height: 28)
+                .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(site.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(site.host).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(6)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
             .modifier(RowHover { inside in
                 if inside {
                     Speed.preconnect(site.url, in: model.selectedTab?.webView)

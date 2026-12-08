@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 import AppKit
 import CoreLocation
 import CryptoKit
@@ -827,7 +828,7 @@ struct CalendarWidget: View {
                 Group {
                     switch size {
                     case .small:
-                        MonthGrid(today: date).frame(width: 132)
+                        MonthGrid(today: date).frame(maxWidth: 150)
                     case .medium:
                         HStack(spacing: 14) {
                             VStack(alignment: .leading, spacing: 0) {
@@ -841,7 +842,7 @@ struct CalendarWidget: View {
                                     .foregroundStyle(.secondary)
                             }
                             .frame(width: 122, alignment: .leading)
-                            MonthGrid(today: date).frame(width: 132)
+                            MonthGrid(today: date).frame(maxWidth: 150)
                         }
                     case .large:
                         if width >= 440 {
@@ -886,7 +887,7 @@ struct CalendarWidget: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 13)
+            .padding(.vertical, 10)
         }
     }
 
@@ -914,14 +915,14 @@ private struct MonthGrid: View {
         let symbols = cal.veryShortStandaloneWeekdaySymbols
         let weekdays = (0..<7).map { symbols[($0 + cal.firstWeekday - 1) % 7] }
         let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
-        VStack(alignment: .leading, spacing: 5 * scale) {
+        VStack(alignment: .leading, spacing: 4 * scale) {
             if showsMonth {
                 Text(today.formatted(.dateTime.month(.wide)).uppercased())
                     .font(.system(size: 11 * min(scale, 1.15), weight: .bold))
                     .foregroundStyle(Color(red: 1, green: 0.32, blue: 0.3))
                     .padding(.leading, 3)
             }
-            LazyVGrid(columns: columns, spacing: 2.5 * scale) {
+            LazyVGrid(columns: columns, spacing: 1.5 * scale) {
                 ForEach(0..<7, id: \.self) { i in
                     Text(weekdays[i]).font(.system(size: 8.5 * scale, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
                 }
@@ -933,18 +934,18 @@ private struct MonthGrid: View {
                         if n == day || pointed {
                             Circle().fill(Self.red)
                                 .overlay(Circle().strokeBorder(.white, lineWidth: max(1.2, 1.1 * scale)).opacity(pointed ? 1 : 0))
-                                .frame(width: 16 * scale, height: 16 * scale)
+                                .frame(width: 17 * scale, height: 17 * scale)
                                 .scaleEffect(n == day && !appeared ? 0.2 : 1)
                                 .opacity(n == day && !appeared ? 0 : 1)
                                 .transition(.scale(scale: 0.4).combined(with: .opacity))
                         }
                         if n >= 1 {
                             Text("\(n)")
-                                .font(.system(size: 9.5 * scale, weight: n == day || pointed ? .bold : .medium))
+                                .font(.system(size: 11.5 * scale, weight: n == day || pointed ? .bold : .medium))
                                 .foregroundStyle(.white.opacity(n == day || pointed ? 1 : n < day ? 0.55 : 0.88))
                         }
                     }
-                    .frame(height: 15 * scale)
+                    .frame(height: 16 * scale)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .onHover { inside in
@@ -1400,24 +1401,47 @@ private struct TemperatureRange: View {
     }
 }
 
-/// Type a town or postcode.
+/// Type a town or postcode: places appear as you type, and a click picks one. Apple finds the
+/// places (as Maps does); Ufolio never asks macOS where you are.
 private struct TownEntry: View {
     let done: () -> Void
+    @StateObject private var search = TownSearch()
     @State private var text = ""
-    @State private var searching = false
+    @State private var choosing: String?
     @State private var failed = false
+    @State private var highlighted = 0
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Your Town").font(.system(size: 14, weight: .semibold))
             HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Town or postcode", text: $text)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
                     .focused($focused)
-                    .onSubmit(find)
-                if searching { ProgressView().controlSize(.small) }
-                Button("Set", action: find).disabled(text.trimmingCharacters(in: .whitespaces).count < 2 || searching)
+                    .onSubmit(chooseHighlighted)
+                    .onKeyPress(.downArrow) { move(1); return .handled }
+                    .onKeyPress(.upArrow) { move(-1); return .handled }
+                if choosing != nil || search.searching { ProgressView().controlSize(.small) }
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.white.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(focused ? 0.22 : 0.1)))
+            if !search.results.isEmpty {
+                VStack(spacing: 1) {
+                    ForEach(Array(search.results.enumerated()), id: \.element.id) { index, result in
+                        row(result, highlighted: index == highlighted)
+                            .onHover { if $0 { highlighted = index } }
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            } else if search.noMatches {
+                Text("No places match “\(text.trimmingCharacters(in: .whitespaces))”.")
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    .transition(.opacity)
             }
             if failed {
                 Label("Ufolio couldn’t find that place.", systemImage: "exclamationmark.circle")
@@ -1429,19 +1453,141 @@ private struct TownEntry: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
-        .frame(width: 300)
+        .frame(width: 320)
+        .animation(.smooth(duration: 0.22), value: search.results.map(\.id))
         .animation(.smooth, value: failed)
+        .onChange(of: text) { _, new in
+            failed = false
+            highlighted = 0
+            search.query = new
+        }
         .onAppear { focused = true }
     }
 
-    private func find() {
-        searching = true
-        failed = false
+    private func row(_ result: TownSearch.Result, highlighted: Bool) -> some View {
+        Button { choose(result) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "mappin.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white, Color(red: 1, green: 0.27, blue: 0.25))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(result.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                    if !result.subtitle.isEmpty {
+                        Text(result.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                if choosing == result.id { ProgressView().controlSize(.mini) }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 34)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(highlighted ? 0.12 : 0)))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func move(_ by: Int) {
+        guard !search.results.isEmpty else { return }
+        highlighted = min(max(0, highlighted + by), search.results.count - 1)
+    }
+
+    private func chooseHighlighted() {
+        if search.results.indices.contains(highlighted) { choose(search.results[highlighted]); return }
+        // Nothing listed yet: look the words up directly.
+        guard text.trimmingCharacters(in: .whitespaces).count >= 2 else { return }
+        choosing = "typed"
         Task {
             let place = await LocalWeather.lookUp(text)
-            searching = false
+            choosing = nil
             if let place { LocalWeather.shared.save(place); done() } else { failed = true }
         }
+    }
+
+    private func choose(_ result: TownSearch.Result) {
+        guard choosing == nil else { return }
+        choosing = result.id
+        failed = false
+        Task {
+            let place = await search.place(for: result)
+            choosing = nil
+            if let place { LocalWeather.shared.save(place); done() } else { failed = true }
+        }
+    }
+}
+
+/// Places matching what's typed, updated as you type (MapKit's search completion: towns, cities
+/// and postcodes, not businesses).
+@MainActor
+final class TownSearch: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    struct Result: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let subtitle: String
+    }
+
+    @Published private(set) var results: [Result] = []
+    @Published private(set) var searching = false
+    @Published private(set) var noMatches = false
+    private let completer = MKLocalSearchCompleter()
+    private var completions: [String: MKLocalSearchCompletion] = [:]
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = .address
+    }
+
+    var query = "" {
+        didSet {
+            let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if q.count < 2 {
+                completer.cancel()
+                results = []; completions = [:]; searching = false; noMatches = false
+            } else {
+                searching = true
+                completer.queryFragment = q
+            }
+        }
+    }
+
+    nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        MainActor.assumeIsolated {
+            var seen = Set<String>()
+            var list: [Result] = []
+            var map: [String: MKLocalSearchCompletion] = [:]
+            for c in completer.results where list.count < 6 {
+                let id = c.title + "|" + c.subtitle
+                guard seen.insert(id).inserted else { continue }
+                map[id] = c
+                list.append(Result(id: id, title: c.title, subtitle: c.subtitle))
+            }
+            completions = map
+            results = list
+            searching = false
+            noMatches = list.isEmpty
+        }
+    }
+
+    nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        MainActor.assumeIsolated {
+            searching = false
+            results = []
+            noMatches = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    }
+
+    /// The chosen place's name and rough position (rounded to about 1 km).
+    func place(for result: Result) async -> LocalWeather.Place? {
+        guard let completion = completions[result.id] else { return await LocalWeather.lookUp(result.title) }
+        let request = MKLocalSearch.Request(completion: completion)
+        guard let item = try? await MKLocalSearch(request: request).start().mapItems.first else {
+            return await LocalWeather.lookUp(result.title + " " + result.subtitle)
+        }
+        let coordinate = item.placemark.coordinate
+        return LocalWeather.Place(name: item.placemark.locality ?? result.title,
+                                  latitude: (coordinate.latitude * 100).rounded() / 100,
+                                  longitude: (coordinate.longitude * 100).rounded() / 100)
     }
 }
 
