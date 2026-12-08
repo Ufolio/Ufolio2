@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "text": {
     "notice.headStart.frequent": "We preloaded {site} because you visit it often. Preloading makes your favourite sites open faster.",
     "update.readyTitle": "Update Ready!",
@@ -15,7 +15,7 @@
   },
   "announcements": [
     {
-      "id": "pushquick-test-2",
+      "id": "pushquick-test-3",
       "title": "Hello from PushQuick!",
       "detail": "This announcement arrived without an update. PushQuick is working.",
       "symbol": "megaphone.fill",
