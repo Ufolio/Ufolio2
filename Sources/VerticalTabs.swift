@@ -58,6 +58,9 @@ struct SideTabBar: View {
                     HStack(spacing: 0) { SidebarButton(model: model); SelectedTab(model: model) { NavButtons(tab: $0, reload: false) } }
                     SidebarButton(model: model)
                 }
+                // First call on the row's space: sharing it with the spacer, it was offered too
+                // little and dropped Reload even in a wide column.
+                .layoutPriority(1)
             }
         }
         .environment(\.toolbarHoverCircles, true)

@@ -947,44 +947,109 @@ struct SyncBeam: View {
     /// Sync window stayed open anywhere.
     @Environment(\.controlActiveState) private var activeState
 
+    // The scene, in a 360 × 190 frame: a Mac at each end, the saucer above the middle, and an
+    // arc from one to the other passing under the saucer's beam.
+    private static let left = CGPoint(x: 60, y: 140), right = CGPoint(x: 300, y: 140)
+    private static let start = CGPoint(x: 60, y: 104), end = CGPoint(x: 300, y: 104), bend = CGPoint(x: 180, y: 36)
+    /// One trip along the arc, in seconds (the next trip comes back the other way).
+    private static let trip = 2.6
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: PerformanceCenter.shared.isPowerSaving ? 1.0 / 30 : 1.0 / 60, paused: !active || reduceMotion || activeState == .inactive)) { context in
+        let still = !active || reduceMotion
+        TimelineView(.animation(minimumInterval: PerformanceCenter.shared.isPowerSaving ? 1.0 / 30 : 1.0 / 60,
+                                paused: still || activeState == .inactive)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
+            let leg = Int(t / Self.trip)
+            let p = (t / Self.trip).truncatingRemainder(dividingBy: 1)
+            let head = Self.eased(p)
+            let outbound = leg.isMultiple(of: 2)           // laptop → desktop, then back
+            // How close the comet is to the middle (the saucer lights up as it passes under).
+            let under = still ? 0 : exp(-pow((head - 0.5) / 0.13, 2))
+            // The Mac it's arriving at glows, with a ring spreading out, over the trip's last stretch.
+            let arrival = still ? 0 : max(0, (p - 0.82) / 0.18)
             ZStack {
-                Path { p in
-                    p.move(to: CGPoint(x: 60, y: 130))
-                    p.addQuadCurve(to: CGPoint(x: 300, y: 130), control: CGPoint(x: 180, y: 30))
-                }
-                .stroke(Color.accentColor.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 6]))
-                if active {
-                    ForEach(0..<4, id: \.self) { i in
-                        let raw = (t * 0.32 + Double(i) / 4).truncatingRemainder(dividingBy: 1)
-                        let u = i.isMultiple(of: 2) ? raw : 1 - raw
-                        let x = (1 - u) * (1 - u) * 60 + 2 * (1 - u) * u * 180 + u * u * 300
-                        let y = (1 - u) * (1 - u) * 130 + 2 * (1 - u) * u * 30 + u * u * 130
-                        Circle().fill(Color.accentColor.gradient)
-                            .frame(width: 7, height: 7)
-                            .shadow(color: Color.accentColor.opacity(0.7), radius: 5)
-                            .position(x: x, y: y)
-                            .opacity(sin(u * .pi))
-                    }
-                }
-                mac("laptopcomputer").position(x: 60, y: 150)
-                mac("desktopcomputer").position(x: 300, y: 150)
-                SaucerArt(beam: active ? 0.55 + 0.45 * sin(t * 1.6) : 0.3)
+                track
+                if !still { comet(head: head, outbound: outbound) }
+                device("laptopcomputer", at: Self.left, glow: !outbound ? arrival : 0)
+                device("desktopcomputer", at: Self.right, glow: outbound ? arrival : 0)
+                SaucerArt(beam: active ? 0.4 + 0.6 * under : 0.3)
                     .frame(width: 96, height: 96)
-                    .offset(y: active ? sin(t * 1.2) * 5 : 0)
-                    .position(x: 180, y: 56)
-                    .shadow(color: Color.accentColor.opacity(0.3), radius: 16)
+                    .offset(y: still ? 0 : sin(t * 1.1) * 4)
+                    .position(x: 180, y: 52)
+                    .shadow(color: Color.accentColor.opacity(0.25 + 0.3 * under), radius: 18)
             }
             .frame(width: 360, height: 190)
+            .opacity(active ? 1 : 0.75)
         }
     }
 
-    private func mac(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 50, weight: .thin))
-            .foregroundStyle(.primary.opacity(0.85))
-            .symbolRenderingMode(.hierarchical)
+    /// Slow out of one Mac, quick across, gentle into the other.
+    private static func eased(_ p: Double) -> Double { p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2 }
+
+    private static func arc(reversed: Bool) -> Path {
+        Path { path in
+            path.move(to: reversed ? end : start)
+            path.addQuadCurve(to: reversed ? start : end, control: bend)
+        }
+    }
+
+    private static func point(at u: Double, reversed: Bool) -> CGPoint {
+        let u = reversed ? 1 - u : u
+        return CGPoint(x: (1 - u) * (1 - u) * start.x + 2 * (1 - u) * u * bend.x + u * u * end.x,
+                       y: (1 - u) * (1 - u) * start.y + 2 * (1 - u) * u * bend.y + u * u * end.y)
+    }
+
+    /// The path between the Macs: a fine line, brightest in the middle, on a faint glow.
+    private var track: some View {
+        let fade = LinearGradient(colors: [Color.accentColor.opacity(0.08), Color.accentColor.opacity(0.4), Color.accentColor.opacity(0.08)],
+                                  startPoint: .leading, endPoint: .trailing)
+        return ZStack {
+            Self.arc(reversed: false).stroke(fade, style: StrokeStyle(lineWidth: 6, lineCap: .round)).blur(radius: 5).opacity(0.5)
+            Self.arc(reversed: false).stroke(fade, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+        }
+    }
+
+    /// A short streak of light with a bright head, travelling the arc.
+    private func comet(head: Double, outbound: Bool) -> some View {
+        let path = Self.arc(reversed: !outbound)
+        let tail = max(0, head - 0.2)
+        let tip = Self.point(at: head, reversed: !outbound)
+        let fade = sin(head * .pi)   // in from one Mac, out into the other
+        return ZStack {
+            path.trimmedPath(from: tail, to: head)
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 9, lineCap: .round)).blur(radius: 7).opacity(0.75)
+            path.trimmedPath(from: tail, to: head)
+                .stroke(LinearGradient(colors: [Color.accentColor.opacity(0), Color.accentColor, .white],
+                                       startPoint: outbound ? .leading : .trailing, endPoint: outbound ? .trailing : .leading),
+                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            Circle().fill(.white).frame(width: 6, height: 6)
+                .shadow(color: Color.accentColor, radius: 6).shadow(color: .white.opacity(0.8), radius: 2)
+                .position(tip)
+        }
+        .opacity(fade)
+    }
+
+    /// A Mac on a pane of frosted glass; `glow` (0–1) as something arrives.
+    private func device(_ symbol: String, at point: CGPoint, glow: Double) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return ZStack {
+            // The ring spreading out as it arrives.
+            shape.strokeBorder(Color.accentColor.opacity(0.6 * (1 - glow)), lineWidth: 1.5)
+                .frame(width: 78, height: 78)
+                .scaleEffect(1 + 0.35 * glow)
+                .opacity(glow > 0 ? 1 : 0)
+            shape.fill(.ultraThinMaterial)
+                .overlay(shape.fill(Color.accentColor.opacity(0.18 * glow)))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.05)],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .frame(width: 78, height: 78)
+                .shadow(color: Color.accentColor.opacity(0.45 * glow), radius: 16)
+                .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+            Image(systemName: symbol)
+                .font(.system(size: 36, weight: .thin))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.primary.opacity(0.85 + 0.15 * glow))
+        }
+        .position(point)
     }
 }

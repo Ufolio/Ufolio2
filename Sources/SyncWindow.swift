@@ -488,14 +488,21 @@ private struct PairingEntry: View {
                 .font(.system(size: 12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
+                // Frosted like the cards around it (the standard field was a heavy black box here).
                 TextField("XXXX-XXXX-XXXX-XXXX", text: $typed)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 14, design: .monospaced))
-                    .frame(width: 220)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14, weight: .medium, design: .monospaced))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(width: 230)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(wrong ? Color.orange.opacity(0.8) : Color.primary.opacity(0.14), lineWidth: 1))
                     .onSubmit(pair)
                     .onChange(of: typed) { wrong = false }
                 Button(checking ? "Checking…" : "Pair", action: pair)
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(checking || SyncLock.normalized(typed) == nil)
             }
             if wrong {
