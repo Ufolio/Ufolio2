@@ -1250,7 +1250,7 @@ private struct ShieldsButtonExtras: ViewModifier {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { pulse = false }
             }
         }
-        .popover(isPresented: $showing, arrowEdge: .bottom) {
+        .glassPopover(isPresented: $showing, arrowEdge: .bottom) {
             ShieldsPanel(tab: tab, shieldsUp: shieldsUp)
         }
         .fluidTestOpens("shield", $showing)
@@ -2122,11 +2122,13 @@ struct VisualEffect: NSViewRepresentable {
     var blending: NSVisualEffectView.BlendingMode = .withinWindow
     /// Forces light or dark frosting (Stealth windows are always dark); nil follows the system.
     var appearance: NSAppearance? = nil
+    /// Frosted even while its window isn't the one in front (popups: a popover is never key).
+    var alwaysActive = false
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = material
         view.blendingMode = blending
-        view.state = .followsWindowActiveState
+        view.state = alwaysActive ? .active : .followsWindowActiveState
         view.appearance = appearance
         return view
     }
@@ -2390,7 +2392,7 @@ struct LaunchCardOverlay<Card: View>: View {
                             Color.clear.onAppear { size = inner.size }
                         }
                     )
-                    .ufolioGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), edge: 0.08)
+                    .popupGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.35), radius: 40, y: 18) }
                     .scaleEffect(scale(in: geo.size) * (appeared ? 1 : 0.96))

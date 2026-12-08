@@ -240,7 +240,7 @@ struct SpaceButton: View {
         .onHover { hovering = $0 }
         .help("\(space.name) — click to switch Orbit (⌃1–9)")
         .accessibilityLabel("Orbit: \(space.name)")   // (VoiceOver read out the symbol's name)
-        .popover(item: $editing, arrowEdge: .bottom) { space in
+        .glassPopover(item: $editing, arrowEdge: .bottom) { space in
             SpaceEditor(space: space, isNew: !store.spaces.contains { $0.id == space.id }) { result in
                 if let result {
                     if store.spaces.contains(where: { $0.id == result.id }) {
@@ -381,7 +381,7 @@ struct SpacesSettings: View {
                         Button { editing = space } label: { Image(systemName: "slider.horizontal.3") }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Edit name, icon, colour and profile")
-                            .popover(isPresented: Binding(get: { editing?.id == space.id }, set: { if !$0 { editing = nil } })) {
+                            .glassPopover(isPresented: Binding(get: { editing?.id == space.id }, set: { if !$0 { editing = nil } })) {
                                 SpaceEditor(space: space, isNew: false) { result in
                                     if let result { store.update(result) }
                                     editing = nil

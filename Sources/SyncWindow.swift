@@ -38,6 +38,7 @@ enum SyncWindow {
         w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
         w.tabbingMode = .disallowed
+        w.appearance = NSAppearance(named: .darkAqua)   // dark glass, like every popup
         w.setContentSize(NSSize(width: 480, height: 640))
         return w
     }
@@ -62,15 +63,10 @@ enum SyncWindow {
 private struct SyncManage: View {
     @ObservedObject private var sync = UfolioSync.shared
     @State private var confirmStop = false
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
-            VisualEffect(material: .fullScreenUI, blending: .behindWindow)
-            RadialGradient(colors: [Color(hue: 0.56, saturation: 0.55, brightness: 0.85).opacity(scheme == .dark ? 0.4 : 0.5), .clear],
-                           center: .topLeading, startRadius: 0, endRadius: 600)
-            RadialGradient(colors: [Color(hue: 0.7, saturation: 0.5, brightness: 0.8).opacity(scheme == .dark ? 0.3 : 0.4), .clear],
-                           center: .bottomTrailing, startRadius: 0, endRadius: 600)
+            PopupGlassBackground(blending: .behindWindow)
             ScrollView {
                 VStack(spacing: 18) {
                     SyncBeam(active: sync.isOn)

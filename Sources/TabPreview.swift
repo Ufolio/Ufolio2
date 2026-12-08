@@ -41,7 +41,7 @@ enum TabPreviewPanel {
         let panel = self.panel ?? make()
         self.panel = panel
         let host = NSHostingView(rootView: TabPreviewCard(tab: tab)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .popupGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous), blending: .behindWindow)
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.12))))
         let size = host.fittingSize
         panel.contentView = host

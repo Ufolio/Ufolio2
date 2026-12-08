@@ -22,7 +22,7 @@ struct BurnerMailButton: View {
         .help(mail.account == nil ? "Cloak: a throwaway address for sign-ups"
               : mail.unread > 0 ? "Cloak: \(mail.unread) new" : "Cloak: \(mail.account!.address)")
         .accessibilityLabel(mail.unread > 0 ? "Cloak, \(mail.unread) new" : "Cloak")
-        .popover(isPresented: $showing, arrowEdge: .bottom) {
+        .glassPopover(isPresented: $showing, arrowEdge: .bottom) {
             BurnerMailPanel(model: model)
         }
         .fluidTestOpens("burner", $showing)

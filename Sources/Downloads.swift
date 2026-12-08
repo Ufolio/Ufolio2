@@ -493,7 +493,7 @@ struct DownloadsButton: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .popover(isPresented: $showing, arrowEdge: .bottom) { DownloadsList() }
+                .glassPopover(isPresented: $showing, arrowEdge: .bottom) { DownloadsList() }
                 .onAppear { downloads.prune() }
         }
     }

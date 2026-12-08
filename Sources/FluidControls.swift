@@ -104,7 +104,7 @@ struct FluidPicker<Value: Hashable>: View {
         .animation(FluidSwitch.spring, value: open)
         .animation(.easeOut(duration: 0.15), value: selection)
         .fixedSize()
-        .popover(isPresented: $open, arrowEdge: .bottom) {
+        .glassPopover(isPresented: $open, arrowEdge: .bottom) {
             FluidPickerList(options: options, selection: selection) { picked in
                 withAnimation(.easeOut(duration: 0.15)) { selection = picked }
                 // A moment to see the tick move, then the panel goes.

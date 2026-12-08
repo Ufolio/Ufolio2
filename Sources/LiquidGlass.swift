@@ -68,3 +68,48 @@ extension View {
         }
     }
 }
+
+/// Every popup's look (toolbar panels, dialogs, What's New, Sync, AutoFill, tab previews): dark
+/// frosted glass with a deep navy tint and soft blue and violet glows, the same in Light and Dark Mode.
+struct PopupGlassBackground: View {
+    var blending: NSVisualEffectView.BlendingMode = .behindWindow
+
+    var body: some View {
+        ZStack {
+            VisualEffect(material: .hudWindow, blending: blending, appearance: NSAppearance(named: .darkAqua), alwaysActive: true)
+            LinearGradient(colors: [Color(hue: 0.63, saturation: 0.55, brightness: 0.17).opacity(0.72),
+                                    Color(hue: 0.7, saturation: 0.5, brightness: 0.1).opacity(0.8)],
+                           startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [Color(hue: 0.6, saturation: 0.75, brightness: 0.62).opacity(0.22), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 360)
+            RadialGradient(colors: [Color(hue: 0.74, saturation: 0.65, brightness: 0.55).opacity(0.16), .clear],
+                           center: .bottomTrailing, startRadius: 0, endRadius: 360)
+        }
+    }
+}
+
+extension View {
+    /// A popover's content on popup glass, filling the popover.
+    func popupGlass() -> some View {
+        environment(\.colorScheme, .dark)
+            .background(PopupGlassBackground().ignoresSafeArea())
+    }
+
+    /// A floating card on popup glass, with a fine light edge. In-window cards blend with the
+    /// page behind them; a card that is its own window (a tab preview) with the desktop.
+    func popupGlass<S: InsettableShape>(in shape: S, blending: NSVisualEffectView.BlendingMode = .withinWindow) -> some View {
+        environment(\.colorScheme, .dark)
+            .background(PopupGlassBackground(blending: blending).clipShape(shape))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.05)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+
+    /// SwiftUI's popover with popup glass, the popover itself dark too (its arrow and edge).
+    func glassPopover<C: View>(isPresented: Binding<Bool>, arrowEdge: Edge = .top, @ViewBuilder content: @escaping () -> C) -> some View {
+        popover(isPresented: isPresented, arrowEdge: arrowEdge) { content().popupGlass().preferredColorScheme(.dark) }
+    }
+
+    func glassPopover<Item: Identifiable, C: View>(item: Binding<Item?>, arrowEdge: Edge = .top, @ViewBuilder content: @escaping (Item) -> C) -> some View {
+        popover(item: item, arrowEdge: arrowEdge) { content($0).popupGlass().preferredColorScheme(.dark) }
+    }
+}

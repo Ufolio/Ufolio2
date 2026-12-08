@@ -472,6 +472,7 @@ final class AutofillCenter: NSObject, WKScriptMessageHandler {
 
         let pop = NSPopover()
         pop.behavior = .transient
+        pop.appearance = NSAppearance(named: .darkAqua)   // every popup is dark glass
         pop.animates = true
         pop.contentViewController = NSHostingController(rootView: AutofillMenu(
             rows: options.map { option in

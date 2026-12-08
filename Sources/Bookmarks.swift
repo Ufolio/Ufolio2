@@ -524,7 +524,7 @@ private struct BookmarkChip: View {
             Divider()
             Button { model.bookmarks.remove(bookmark) } label: { Label("Remove", systemImage: "trash") }
         }
-        .popover(isPresented: $renaming, arrowEdge: .bottom) {
+        .glassPopover(isPresented: $renaming, arrowEdge: .bottom) {
             HStack {
                 TextField("Name", text: $newTitle)
                     .textFieldStyle(.roundedBorder)

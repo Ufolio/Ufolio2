@@ -37,7 +37,7 @@ private struct ButterPopoverAnchor<Content: View>: NSViewRepresentable {
         // Its own hosting view starts a fresh environment: Stealth is passed on, or icons shown in
         // a Stealth window's panels were saved to disk.
         let privately = context.environment.isPrivateWindow
-        context.coordinator.build = { AnyView(content().environment(\.isPrivateWindow, privately)) }
+        context.coordinator.build = { AnyView(content().environment(\.isPrivateWindow, privately).popupGlass()) }
         context.coordinator.prewarmSoon()
         return view
     }
@@ -45,7 +45,7 @@ private struct ButterPopoverAnchor<Content: View>: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {
         let coordinator = context.coordinator
         let privately = context.environment.isPrivateWindow
-        coordinator.build = { AnyView(content().environment(\.isPrivateWindow, privately)) }
+        coordinator.build = { AnyView(content().environment(\.isPrivateWindow, privately).popupGlass()) }
         coordinator.closed = { if isPresented { isPresented = false } }
         if shown { coordinator.show() } else { coordinator.close() }
     }
@@ -69,12 +69,12 @@ private struct ButterPopoverAnchor<Content: View>: NSViewRepresentable {
         /// Builds the panel a little after the window settles, so the first click is quick too.
         func prewarmSoon() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 + Double.random(in: 0...1.5)) { [weak self] in
-                guard let self, let window = self.anchor?.window, self.popover == nil else { return }
+                guard let self, self.anchor?.window != nil, self.popover == nil else { return }
                 self.prepare()
                 guard let view = self.host?.view else { return }
                 // Laid out and drawn once in a window nobody sees, so its text, symbols and layers
                 // are ready: the first opening was otherwise 60–130 ms, the rest about 30.
-                Butter.drawOffscreen(view, appearance: window.effectiveAppearance)
+                Butter.drawOffscreen(view, appearance: NSAppearance(named: .darkAqua))
             }
         }
 
@@ -105,7 +105,7 @@ private struct ButterPopoverAnchor<Content: View>: NSViewRepresentable {
             opens += 1
             // Fresh values for this opening; the panel itself is already built, so it's a quick update.
             host?.rootView = AnyView(build().environment(\.butterOpenCount, opens))
-            popover?.appearance = anchor.effectiveAppearance
+            popover?.appearance = NSAppearance(named: .darkAqua)   // every popup is dark glass
             popover?.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         }
 
