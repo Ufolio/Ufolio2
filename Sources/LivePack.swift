@@ -125,9 +125,15 @@ final class LivePack: @unchecked Sendable {
            let sig = try? String(contentsOf: savedSignature, encoding: .utf8),
            isSigned(data, signature: sig),
            let saved = try? JSONDecoder().decode(Pack.self, from: data) {
-            pack = saved
+            // A pack set aside for crashing Ufolio keeps only its number (see startUpdates).
+            pack = saved.version == UserDefaults.standard.integer(forKey: Self.setAsideKey) ? Pack(version: saved.version) : saved
         }
     }
+
+    /// Crash-loop guard: launches in a row that followed a crash while this pack was in use, and
+    /// the pack set aside after two of them.
+    private static let crashesKey = "pushQuick.crashesInARow"
+    private static let setAsideKey = "pushQuick.setAsideVersion"
 
     // MARK: Reading
 
@@ -226,6 +232,18 @@ final class LivePack: @unchecked Sendable {
             return
         }
         #endif
+        // If Ufolio crashed twice in a row with this pack in use, set it aside: built-in wording
+        // and behaviour until a newer pack arrives (a bad pack can't keep Ufolio crashing).
+        let defaults = UserDefaults.standard
+        if pack.version > 0, defaults.integer(forKey: Self.setAsideKey) != pack.version {
+            let crashes = CrashLog.crashedLastTime ? defaults.integer(forKey: Self.crashesKey) + 1 : 0
+            defaults.set(crashes, forKey: Self.crashesKey)
+            if crashes >= 2 {
+                defaults.set(pack.version, forKey: Self.setAsideKey)
+                pack = Pack(version: pack.version)
+                NSLog("Ufolio: PushQuick pack %d set aside after two crashes in a row", pack.version)
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 110) {
             self.checkForUpdate()
             Announcements.showDue()   // one already downloaded and not yet seen
@@ -258,6 +276,7 @@ final class LivePack: @unchecked Sendable {
                 NSLog("Ufolio: a live pack wasn't signed by Ufolio, so it was ignored")
                 return
             }
+            UserDefaults.standard.set(0, forKey: Self.crashesKey)   // a new pack starts with a clean slate
             try? data.write(to: savedFile, options: .atomic)
             try? sigData.write(to: savedSignature, options: .atomic)
             pack = next

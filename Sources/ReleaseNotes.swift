@@ -43,12 +43,33 @@ struct ReleaseNotes {
     /// update that skipped versions (0.51.5 straight to 0.51.7) only showed the newest one's notes.
     func notes(since lastSeen: String?, upTo current: String) -> Version? {
         guard let start = versions.firstIndex(where: { $0.version == current }) else { return nil }
-        var sections: [Section] = []
+        var picked: [Version] = []
         for version in versions[start...].prefix(5) {
             if version.version == lastSeen { break }
-            sections += version.sections
+            picked.append(version)
+        }
+        // Several versions: each untitled section is named after its version (they all read
+        // "What's new" before), and a line already listed for a newer version isn't repeated.
+        var sections: [Section] = []
+        var listed = Set<String>()
+        for version in picked {
+            for section in version.sections {
+                let items = section.items.filter { listed.insert($0.lowercased()).inserted }
+                guard !items.isEmpty else { continue }
+                let heading = picked.count > 1 && section.heading.isEmpty ? Self.name(of: version.version) : section.heading
+                sections.append(Section(heading: heading, items: items))
+            }
         }
         return Version(version: current, intro: versions[start].intro, sections: sections, title: versions[start].title)
+    }
+
+    /// "0.63.0-beta.2" → "0.63.0 Beta 2", "0.62.0-exp.1" → "0.62.0 Experimental 1".
+    static func name(of version: String) -> String {
+        let halves = version.split(separator: "-", maxSplits: 1)
+        guard halves.count == 2 else { return version }
+        let label = halves[1].split(separator: ".")
+        let kind = label.first.map { $0 == "beta" ? "Beta" : $0 == "exp" ? "Experimental" : $0.capitalized } ?? ""
+        return ([String(halves[0]), kind] + label.dropFirst().map(String.init)).joined(separator: " ")
     }
 
     static func parse(_ text: String) -> ReleaseNotes {
