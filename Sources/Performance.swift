@@ -440,7 +440,8 @@ final class PerformanceCenter: ObservableObject {
             now.timeIntervalSince(c.tab.lastActive) * (Double(c.bytes) / 1_048_576 + 50)
         }
         for candidate in candidates.sorted(by: { cost($0) > cost($1) }) where over > 0 {
-            candidate.tab.sleep()
+            // Not a tab with something typed and not sent: that one is checked first and left awake.
+            candidate.tab.sleepUnlessTyping()
             over -= Int64(candidate.bytes)
         }
     }

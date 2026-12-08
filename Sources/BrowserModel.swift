@@ -391,7 +391,7 @@ final class BrowserModel: NSObject, ObservableObject {
                 if state == .paused, seconds > 0, Date().timeIntervalSince(tab.lastActive) < seconds * 2 { return }
                 // Something typed and not sent yet (a comment, an email, a form): left awake, as
                 // sleeping reloads the page and the text was lost.
-                tab.webView.callAsyncJavaScript(Self.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self, weak tab] result in
+                tab.webView.callAsyncJavaScript(BrowserTab.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self, weak tab] result in
                     guard let self, let tab, tab !== self.selectedTab, !tab.isAsleep,
                           !(self.splitPair.map { $0.contains(tab.id) && $0.contains(self.selectedID) } ?? false) else { return }
                     if case .success(let typed as Bool) = result, typed { return }
@@ -404,13 +404,6 @@ final class BrowserModel: NSObject, ObservableObject {
     /// Whether the page has text you've typed and not sent: a text area whose text differs from
     /// what the page put there, or a focused rich-text editor with something in it. Not search
     /// boxes (they keep your last search, and the tab would never sleep).
-    private static let typingCheck = """
-    for (const f of document.querySelectorAll('textarea:not([role=combobox]):not([aria-autocomplete])')) {
-      if (f.value.trim().length > 2 && f.value !== f.defaultValue) return true;
-    }
-    const a = document.activeElement;
-    return !!(a && a.isContentEditable && (a.innerText || '').trim().length > 0);
-    """
 
     /// Private windows: nothing is saved, and sites get a separate, in-memory set of cookies.
     let isPrivate: Bool

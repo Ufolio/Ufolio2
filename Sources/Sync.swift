@@ -188,6 +188,7 @@ final class UfolioSync: ObservableObject {
         generation += 1
         soonAt = .distantFuture
         timer?.invalidate(); timer = nil
+        stopWatchingFolder()
         observers.removeAll()
         soon?.cancel()
         if removeThisMac, let folder = Self.folder {
@@ -225,13 +226,44 @@ final class UfolioSync: ObservableObject {
             }.store(in: &observers)
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in self?.syncSoon(after: 1) }.store(in: &observers)
+        // Your other Macs' changes: macOS says when the sync folder changes (iCloud bringing in a
+        // newer file), so they arrive in seconds without Ufolio checking every 45 seconds.
+        watchFolder()
         timer?.invalidate()
-        // Every 45 seconds while you're using Ufolio, every 5 minutes otherwise.
-        timer = Timer.scheduledTimer(withTimeInterval: 45, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            if NSApp.isActive || Date().timeIntervalSince(self.lastSynced ?? .distantPast) > 300 { self.syncSoon(after: 0) }
+        // Every 5 minutes, in case a change slipped past the folder watch.
+        timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            self?.syncSoon(after: 0)
         }
-        timer?.tolerance = 10
+        timer?.tolerance = 60
+    }
+
+    private var folderStream: FSEventStreamRef?
+
+    private func watchFolder() {
+        stopWatchingFolder()
+        guard let folder = Self.folder else { return }
+        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
+                                           retain: nil, release: nil, copyDescription: nil)
+        let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
+            guard let info else { return }
+            // (On the main queue: the stream is scheduled there.) This Mac's own writes land
+            // here too, and come to nothing: nothing new is read, so nothing is written back.
+            Unmanaged<UfolioSync>.fromOpaque(info).takeUnretainedValue().syncSoon(after: 1)
+        }
+        guard let stream = FSEventStreamCreate(nil, callback, &context, [folder.path] as CFArray,
+                                               FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 2,
+                                               FSEventStreamCreateFlags(kFSEventStreamCreateFlagNone)) else { return }
+        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamStart(stream)
+        folderStream = stream
+    }
+
+    private func stopWatchingFolder() {
+        guard let stream = folderStream else { return }
+        FSEventStreamStop(stream)
+        FSEventStreamInvalidate(stream)
+        FSEventStreamRelease(stream)
+        folderStream = nil
     }
 
     private var settingsSeen: [String] = []

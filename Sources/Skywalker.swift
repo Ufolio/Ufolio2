@@ -406,3 +406,23 @@ final class CacheWarmer: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) { completionHandler(nil) }
 }
+
+/// Whether the Mac's connection is metered: Low Data Mode is on, or it's a phone's hotspot (or
+/// another connection macOS marks as expensive). Watched for the whole session, cheaply.
+enum Connection {
+    private static let lock = NSLock()
+    private static var metered = false
+    private static let monitor: NWPathMonitor = {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            let now = path.isExpensive || path.isConstrained
+            lock.withLock { metered = now }
+        }
+        monitor.start(queue: .global(qos: .utility))
+        return monitor
+    }()
+    static var isMetered: Bool {
+        _ = monitor   // starts watching on first use
+        return lock.withLock { metered }
+    }
+}

@@ -576,7 +576,9 @@ enum Preloader {
     private static let delegate = Delegate()
 
     static var enabled: Bool {
-        Speed.enabled && Prefs.bool(Prefs.preloadPages) && !PerformanceCenter.shared.isPowerSaving
+        // Not on a metered connection (Low Data Mode, an iPhone's hotspot): pages you might not
+        // open would use your data. Connecting early (a few hundred bytes) still happens.
+        Speed.enabled && Prefs.bool(Prefs.preloadPages) && !PerformanceCenter.shared.isPowerSaving && !Connection.isMetered
     }
 
     /// The same page, however it was written (trailing slash, #section).

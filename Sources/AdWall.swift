@@ -218,8 +218,19 @@ final class AdWall: NSObject, WKScriptMessageHandler {
         watch.t = setTimeout(scan, 600);
       });
       if (document.body) watch.observe(document.body, { childList: true, subtree: true });
-      for (const t of [1500, 4000, 9000, 20000]) setTimeout(scan, t);
+      for (const t of [1500, 4000, 9000, 20000, 60000]) setTimeout(scan, t);
       setTimeout(() => watch.disconnect(), 30000);
+      // Some sites raise their wall once you start reading (after a scroll), not as the page
+      // opens: a look shortly after each of the first three scrolls, then no more listening.
+      let scrolls = 0;
+      const onScroll = () => {
+        clearTimeout(onScroll.t);
+        onScroll.t = setTimeout(() => {
+          scan();
+          if (++scrolls >= 3) removeEventListener('scroll', onScroll);
+        }, 900);
+      };
+      addEventListener('scroll', onScroll, { passive: true });
     })();
     """#
 }

@@ -508,6 +508,31 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// picture wakes it.
     func forceSleep() { sleep(force: true) }
 
+    /// Whether something typed on the page hasn't been sent yet: a text box changed from how the
+    /// page drew it, or an editor (a comment, an email being written) with text in it. Sleeping
+    /// reloads the page, and rich editors don't get their text back.
+    static let typingCheck = """
+    for (const f of document.querySelectorAll('textarea:not([role=combobox]):not([aria-autocomplete])')) {
+      if (f.value.trim().length > 2 && f.value !== f.defaultValue) return true;
+    }
+    const a = document.activeElement;
+    if (a && a.isContentEditable && (a.innerText || '').trim().length > 0) return true;
+    // An editor that lost focus (you clicked elsewhere on the page) still holds your draft.
+    for (const e of document.querySelectorAll('[contenteditable=""][role=textbox], [contenteditable=true][role=textbox]')) {
+      if ((e.innerText || '').trim().length > 2) return true;
+    }
+    return false;
+    """
+
+    /// Sleeps the tab unless something typed on its page hasn't been sent yet (see typingCheck).
+    func sleepUnlessTyping() {
+        webView.callAsyncJavaScript(Self.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, !self.isAsleep, self.model?.selectedTab !== self else { return }
+            if case .success(let typed as Bool) = result, typed { return }
+            self.sleep()
+        }
+    }
+
     func sleep(force: Bool = false) {
         guard !isAsleep, url != nil, force || (!isLoading && model?.selectedTab !== self) else { return }
         let config = WKSnapshotConfiguration()
