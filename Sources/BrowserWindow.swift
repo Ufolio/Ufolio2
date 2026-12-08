@@ -998,6 +998,7 @@ struct NavButtons: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            StartPageButton(tab: tab)
             ToolbarIconButton(symbol: "chevron.left", help: "Back (⌘[)") { tab.goBack() }
                 .disabled(!tab.canGoBack)
             ToolbarIconButton(symbol: "chevron.right", help: "Forward (⌘])") { tab.goForward() }
@@ -1007,6 +1008,44 @@ struct NavButtons: View {
                                   help: tab.isLoading ? "Stop" : "Reload (⌘R)") { tab.reload() }
                     .disabled(tab.isBlank)
             }
+        }
+    }
+}
+
+/// Back to the start page from anywhere: a small round button holding Ufolio's icon. It goes to
+/// a start page already open in this window, or opens one in a new tab, so the page you're on
+/// stays where it is.
+struct StartPageButton: View {
+    @ObservedObject var tab: BrowserTab
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: go) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 19, height: 19)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(.primary.opacity(hovering ? 0.14 : 0.07)))
+                .overlay(Circle().strokeBorder(.primary.opacity(0.1)))
+                .scaleEffect(hovering ? 1.06 : 1)
+                .contentShape(Circle())
+                .frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
+        }
+        .buttonStyle(.plain)
+        .help("Start Page (⇧⌘H)")
+        .keyboardShortcut("h", modifiers: [.command, .shift])
+        .accessibilityLabel("Start Page")
+        .onHover { hovering = $0 }
+        .animation(.snappy(duration: 0.18), value: hovering)
+    }
+
+    private func go() {
+        guard let model = tab.model, !(model.selectedTab?.isBlank ?? false) else { return }
+        if let start = model.visibleTabs.first(where: \.isBlank) {
+            model.selectedID = start.id
+        } else {
+            model.newTab()
         }
     }
 }

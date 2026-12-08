@@ -184,6 +184,8 @@ struct NoticeHost: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 10) {
+            HolidayNoticeHost()
+                .padding(.horizontal, 14)
             UpdateNoticeHost()
                 .padding(.horizontal, 14)
                 .padding(.bottom, center.current == nil ? 14 : 0)
