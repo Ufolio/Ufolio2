@@ -151,3 +151,11 @@ Values outside the limits are pulled back inside them.
 Any Settings section title, sidebar name, switch title, switch description or footnote can be
 reworded with a `text` key of `ui:` followed by its exact English, for example
 `"ui:Show search suggestions": "Suggest as I type"`.
+
+## Safety
+
+- Try a pack in a test build first: build with `UFOLIO_TESTS=1` and open it with
+  `UFOLIO_PACK_TEST=/path/to/live.json`; its announcements show a few seconds after launch.
+- If Ufolio crashes twice in a row with a pack in use, it sets that pack aside and uses its
+  built-in wording and behaviour until a newer pack arrives. To recover, publish a fixed pack with a
+  higher `version`.
