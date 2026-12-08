@@ -166,6 +166,7 @@ final class PerformanceCenter: ObservableObject {
         MainActor.assumeIsolated {
             CacheWarmer.stop()                   // no pages loaded ahead while memory is short
             SettingsWindow.releaseNow()          // rebuilt next time you open Settings
+            BackdropStore.shared.releaseIfHidden() // the start page's picture, decoded again when one opens
         }
         #if UFOLIO_TESTS
         FileHandle.standardError.write("pressure: \(trigger) \(critical ? "critical" : "warning"), auto-free \(Prefs.bool(Prefs.freeMemoryAutomatically))\n".data(using: .utf8)!)

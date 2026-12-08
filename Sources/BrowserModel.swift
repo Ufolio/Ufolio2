@@ -31,7 +31,6 @@ final class BrowserModel: NSObject, ObservableObject {
             selectedSince = Date()
             old?.lastActive = Date()
             old?.backCacheReleased = false   // a fresh idle spell starts
-            old?.memoryReleased = false
             // A link preview belongs to the page it was opened from.
             if preview != nil, selectedID != oldValue { closePreview() }
             // Pause sound and video in the tab you leave (Eco, or Settings › Performance),
@@ -308,7 +307,6 @@ final class BrowserModel: NSObject, ObservableObject {
             tab.backCacheReleased = true
             WebKitExtras.clearBackForwardCache(tab.webView)
         }
-        lightSleepIdleTabs()
         let minutes = PerformanceCenter.shared.sleepMinutes   // shorter in Power Saver
         guard minutes > 0 else { return }
         sleepBackgroundTabs(idleFor: minutes * 60)
@@ -318,46 +316,6 @@ final class BrowserModel: NSObject, ObservableObject {
         // back to your mail or a map after a short while meant a reload.)
         let heavy = PerformanceCenter.shared.heavyTabIDs
         if !heavy.isEmpty, minutes * 60 > 1200 { sleepBackgroundTabs(idleFor: 1200, only: heavy) }
-    }
-
-    /// Light sleep: background tabs left alone for half an hour give back the memory their page
-    /// can rebuild, once per idle spell, staying awake and exactly as they were. Skipped for a
-    /// tab whose page process also draws something on screen (the tab in front, Split View, a
-    /// tab playing sound, using the camera, or in Picture in Picture), or that's still loading.
-    /// Testing only. Read once: asking for the environment builds the whole table each time, and
-    /// this was asked every minute in every window.
-    private static let lightSleepEnabled = false
-    private static let lightSleepOff = ProcessInfo.processInfo.environment["UFOLIO_LIGHTSLEEP_OFF"] != nil
-
-    private func lightSleepIdleTabs() {
-        // Off: telling a page's process to give back memory threw away its drawn tiles, so pages
-        // (and any on screen sharing that process) flashed in big squares as they redrew, and a
-        // tab you went back to showed grey first. Smooth and steady comes first.
-        guard Self.lightSleepEnabled, Prefs.bool(Prefs.freeMemoryAutomatically), !Self.lightSleepOff else { return }
-        let onScreen = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
-        let selected = selectedTab, now = Date()
-        let recent = recentTabIDs
-        func busy(_ tab: BrowserTab) -> Bool {
-            tab === selected || recent.contains(tab.id) || (onScreen?.contains(tab.id) ?? false) || tab.isLoading || tab.isPlayingAudio
-                || tab.webView.cameraCaptureState != .none || tab.webView.microphoneCaptureState != .none
-                || WebKitExtras.isPictureInPictureActive(tab.webView)
-        }
-        let awake = tabs.filter { !$0.isAsleep && $0.hasPageView }
-        // Processes showing a page anywhere (any window's tab in front, or its Split View
-        // partner) are left alone too: a tab here sharing one with a page on screen in another
-        // window had that page's drawn tiles thrown away, so it flashed in big squares as it redrew.
-        var busyProcesses = Set(awake.filter(busy).map { WebKitExtras.processID($0.webView) })
-        for model in BrowserModel.all.allObjects where model !== self {
-            for tab in model.tabs where tab.hasPageView && (tab === model.selectedTab || model.splitPair?.contains(tab.id) == true) {
-                busyProcesses.insert(WebKitExtras.processID(tab.webView))
-            }
-        }
-        for tab in awake where !tab.memoryReleased && !busy(tab) && now.timeIntervalSince(tab.lastActive) > 1800 {
-            let pid = WebKitExtras.processID(tab.webView)
-            guard pid > 0, !busyProcesses.contains(pid) else { continue }
-            tab.memoryReleased = true
-            WebKitExtras.releaseMemory(tab.webView)
-        }
     }
 
     /// Sleeps background tabs idle for at least `seconds`, unless they're playing media

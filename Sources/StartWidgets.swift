@@ -166,6 +166,15 @@ final class BackdropStore: ObservableObject {
         return dir
     }
 
+    /// Lets go of the decoded picture (up to ~18 MB) when no start page is showing.
+    func releaseIfHidden() {
+        let showing = BrowserModel.all.allObjects.contains { $0.window?.isVisible == true && $0.selectedTab?.isBlank == true }
+        guard !showing, image != nil else { return }
+        loading?.cancel()
+        image = nil
+        loadedKey = nil
+    }
+
     func choose(_ choice: String) {
         UserDefaults.standard.set(choice, forKey: Prefs.startBackdrop)
         refresh()
@@ -358,7 +367,7 @@ struct WidgetCard<Content: View, Menu: View>: View {
             .overlay(Circle().strokeBorder(.white.opacity(0.18)))
             .padding(7)
             .contentShape(Rectangle())
-            .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            .pointerStyle(.columnResize)
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { value in
@@ -432,6 +441,7 @@ struct StartWidgetsRow: View {
                     .offset(x: lifted ? dragX : 0)
                     .zIndex(lifted ? 1 : 0)
                     .gesture(drag(id))
+                    .pointerStyle(lifted ? .grabActive : nil)
             }
         }
         .animation(.spring(response: 0.38, dampingFraction: 0.78), value: order)
@@ -453,7 +463,6 @@ struct StartWidgetsRow: View {
                 if dragging != id {
                     dragging = id
                     startX = slotX(ids.firstIndex(of: id) ?? 0, in: ids)
-                    NSCursor.closedHand.push()
                 }
                 // Where the widget's middle is now, and the slot it's nearest.
                 let middle = startX + value.translation.width + width(id) / 2
@@ -477,7 +486,6 @@ struct StartWidgetsRow: View {
                 dragX = startX + value.translation.width - slotX(ids.firstIndex(of: id) ?? 0, in: ids)
             }
             .onEnded { _ in
-                NSCursor.pop()
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.72)) {
                     dragging = nil
                     dragX = 0

@@ -116,7 +116,13 @@ enum VideoCodecs {
             try { p.setPlaybackQualityRange(pick, pick); } catch (e) {}
             try { p.setPlaybackQuality && p.setPlaybackQuality(pick); } catch (e) {}
           }
-          setInterval(function () { if (!document.hidden) apply(false); }, 1500);
+          // Only when a video starts (and once more a moment later, as YouTube lists its streams
+          // just after): nothing runs while nothing plays.
+          document.addEventListener('playing', function (e) {
+            if (!e.target || e.target.tagName !== 'VIDEO') return;
+            apply(false);
+            setTimeout(function () { apply(false); }, 1200);
+          }, true);
           document.addEventListener('fullscreenchange', function () { setTimeout(function () { apply(true); }, 400); });
           document.addEventListener('webkitfullscreenchange', function () { setTimeout(function () { apply(true); }, 400); });
         })();
