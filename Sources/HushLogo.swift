@@ -216,14 +216,24 @@ struct AnimatedHushLogo: View {
 struct AlienTitle: View {
     var text = "Ufolio"
     var size: CGFloat = 50
+    /// At Christmas: snow lying along the top of every letter.
+    var snowy = false
 
     var body: some View {
         HStack(spacing: size * 0.02) {
             ForEach(Array(text.enumerated()), id: \.offset) { i, letter in
-                Text(String(letter))
-                    .font(.system(size: size, weight: .black, design: .rounded))
+                let glyph = Text(String(letter)).font(.system(size: size, weight: .black, design: .rounded))
+                glyph
                     .foregroundStyle(LinearGradient(colors: [Color(red: 0.70, green: 1.0, blue: 0.45), Color(red: 0.25, green: 0.80, blue: 0.45)],
                                                     startPoint: .top, endPoint: .bottom))
+                    // At Christmas, a white copy of the letter just above it: a rim of snow
+                    // along its top edges, curves and all.
+                    .background {
+                        if snowy {
+                            glyph.foregroundStyle(LinearGradient(colors: [.white, Color(red: 0.86, green: 0.92, blue: 1)], startPoint: .top, endPoint: .bottom))
+                                .offset(y: -size * 0.075)
+                        }
+                    }
                     .rotationEffect(.degrees([-8.0, 6, -5, 9, -7, 5][i % 6]))
                     .offset(y: CGFloat([2.0, -4, 3, -2, 4, -3][i % 6]) * size / 50)
                     .scaleEffect([1.0, 0.92, 1.06, 0.95, 1.04, 0.97][i % 6])

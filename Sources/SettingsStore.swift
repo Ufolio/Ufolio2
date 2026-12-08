@@ -48,6 +48,8 @@ enum Prefs {
     static let torrentSiteMode = "torrentSiteMode"
     static let torrentFakeWarnings = "torrentFakeWarnings"
     static let startGreeting = "startShowGreeting"
+    /// Holiday touches: snow on the logo at Christmas, the holiday notice.
+    static let festivities = "festivities"
     static let startBookmarks = "startShowBookmarks"
     static let startFrequent = "startShowFrequent"
     static let startRecentlyClosed = "startShowRecentlyClosed"
@@ -150,6 +152,7 @@ enum Prefs {
         torrentSiteMode: true,
         torrentFakeWarnings: true,
         startGreeting: true,
+        festivities: true,
         startBookmarks: true,
         startFrequent: true,
         startRecentlyClosed: true,

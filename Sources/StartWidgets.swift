@@ -1698,6 +1698,7 @@ struct StartCustomiser: View {
     @AppStorage(Prefs.startFrequent) private var suggestions = true
     @AppStorage(Prefs.startRecentlyClosed) private var closed = true
     @AppStorage(Prefs.startGreeting) private var greeting = true
+    @AppStorage(Prefs.festivities) private var festivities = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -1719,6 +1720,7 @@ struct StartCustomiser: View {
                 row("Popular Sites", "flame.fill", $suggestions)
                 row("Recently Closed", "clock.arrow.circlepath", $closed)
                 row("Greeting", "hand.wave.fill", $greeting)
+                row("Festivities", "snowflake", $festivities)
             }
         }
         .padding(18)

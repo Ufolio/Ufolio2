@@ -72,7 +72,7 @@ struct HolidayNoticeHost: View {
             asked = true
             // A moment after the window opens, once the page has settled.
             try? await Task.sleep(for: .seconds(2.5))
-            guard Prefs.bool(Prefs.showNotices) || Holiday.testing,
+            guard (Prefs.bool(Prefs.showNotices) && Prefs.bool(Prefs.festivities)) || Holiday.testing,
                   let today = Holiday.testing ? Holiday.current(on: Self.testDate) : Holiday.current(),
                   Holiday.claimToday() else { return }
             shown = today
@@ -173,7 +173,7 @@ private struct HolidayGlass: ViewModifier {
 }
 
 /// A lumpy little drift of snow, flat underneath.
-private struct SnowCap: Shape {
+struct SnowCap: Shape {
     func path(in r: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.maxY * 0.75))
@@ -423,5 +423,84 @@ enum ChristmasScene {
         z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
         z ^= z >> 31
         return Double(z % 10_000) / 10_000
+    }
+}
+
+
+// MARK: - The start page's logo at Christmas
+
+/// Snow falling around Ufolio's logo on the start page, as Google dresses its logo for a
+/// holiday. Flakes that reach the icon or the lettering settle there and melt into the snow
+/// already lying on them. Drawn from the clock alone, 30 frames a second, only while the start
+/// page is showing.
+struct LogoSnow: View {
+    /// Where flakes come to rest, in this view's space: (left, right, the height they land at).
+    let landings: [(CGFloat, CGFloat, CGFloat)]
+    @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+            let t = reduceMotion ? 4.0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
+            Canvas(rendersAsynchronously: false) { gc, size in
+                if scheme == .light { gc.addFilter(.shadow(color: Color(red: 0.2, green: 0.3, blue: 0.5).opacity(0.35), radius: 1)) }
+                draw(in: &gc, size: size, t: t)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func draw(in gc: inout GraphicsContext, size: CGSize, t: Double) {
+        let h = Double(size.height), w = Double(size.width)
+        for i in 0..<44 {
+            let speed = 10 + rand(i, 1) * 13
+            let r = 0.8 + rand(i, 2) * 1.5
+            let span = h + 12
+            let y = (t * speed + rand(i, 3) * span).truncatingRemainder(dividingBy: span) - 6
+            let x = rand(i, 4) * w + sin(t * (0.5 + rand(i, 5) * 0.6) + Double(i)) * 7
+            var drawY = y
+            var alpha = 0.55 + 0.4 * rand(i, 6)
+            // Landed: it stays put where it fell and melts into the snow there.
+            if let landing = landings.first(where: { x >= Double($0.0) && x <= Double($0.1) && y >= Double($0.2) }) {
+                let since = (y - Double(landing.2)) / speed
+                guard since < 1.4 else { continue }
+                drawY = Double(landing.2)
+                alpha *= 1 - since / 1.4
+            }
+            // Thinning out softly in every direction from the logo: no edges anywhere.
+            let dx = (x - w / 2) / (w / 2), dy = (drawY - h * 0.45) / (h * 0.55)
+            alpha *= max(0, 1 - (dx * dx + dy * dy))
+            alpha *= min(1, max(0, drawY) / 30)
+            guard alpha > 0.01 else { continue }
+            gc.fill(Path(ellipseIn: CGRect(x: x - r, y: drawY - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(alpha)))
+        }
+    }
+
+    private func rand(_ i: Int, _ channel: Int) -> Double {
+        var z = UInt64(truncatingIfNeeded: (i + 5_000) &* 73_856_093 ^ channel &* 19_349_663) &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        z ^= z >> 31
+        return Double(z % 10_000) / 10_000
+    }
+}
+
+/// The drift on top of the logo's icon, building up over the first few seconds.
+struct GrowingSnowCap: View {
+    let width: CGFloat
+    @State private var grown = false
+    @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
+
+    var body: some View {
+        SnowCap()
+            .fill(LinearGradient(colors: [.white, Color(red: 0.86, green: 0.91, blue: 0.99)], startPoint: .top, endPoint: .bottom))
+            .frame(width: width, height: width * 0.22)
+            .shadow(color: .black.opacity(0.18), radius: 1.5, y: 1)
+            .scaleEffect(x: 1, y: grown || reduceMotion ? 1 : 0.15, anchor: .bottom)
+            .opacity(grown || reduceMotion ? 1 : 0.4)
+            .onAppear { withAnimation(.easeOut(duration: 8)) { grown = true } }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

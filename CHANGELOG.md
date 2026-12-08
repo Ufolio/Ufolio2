@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.0-beta.6
+- CHRISTMAS: snow falls and settles on the Ufolio logo, plus a festive notice with Ufolio's aliens in the snow (turn off with Festivities in Customise)
+- START PAGE BUTTON: a round button by Back takes you to the start page from anywhere (⇧⌘H)
+- Weather: places appear as you type your town
+- Updates: the update notice now sits in the corner and tidies itself away
+- Start page: 9 Popular Sites, a Favourites heading and bigger calendar numbers
+- Head Start: its notice shows once a day for each site
+- Bug fixes and performance improvements
+
 ## 0.63.0-beta.5
 - WIDGETS: small, medium and large designs for each widget, chosen from a new widget gallery
 - WEATHER: animated sky for the weather right now, plus a 5-day forecast on the large widget

@@ -15,6 +15,7 @@ struct StartPage: View {
     @AppStorage(Prefs.startFrequent) private var showSuggestions = true
     @AppStorage(Prefs.startShowAdult) private var showAdult = false
     @AppStorage(Prefs.startWidgets) private var showWidgets = true
+    @AppStorage(Prefs.festivities) private var festive = true
     /// Each part's measured height (and the header's), so the page can tell which parts fit.
     /// A new start page begins with the last one's, so its first layout is already right.
     @State private var partHeights: [Part: CGFloat] = StartPage.lastPartHeights
@@ -157,9 +158,12 @@ struct StartPage: View {
 
     /// The logo, then the greeting with how many ads Ufolio has blocked so far.
     private func header(picture: Bool) -> some View {
-        VStack(spacing: 6) {
+        let christmas = Holiday.testing || (festive && Holiday.current() != nil)
+        return VStack(spacing: 6) {
             DeveloperUnlockLogo()
-            AlienTitle(size: 44)
+                // At Christmas, snow settles on the icon…
+                .overlay(alignment: .top) { if christmas { GrowingSnowCap(width: 48).offset(y: -5) } }
+            AlienTitle(size: 44, snowy: christmas)
             HStack(spacing: 8) {
                 if showGreeting {
                     Text(greeting)
@@ -169,6 +173,14 @@ struct StartPage: View {
             }
             .font(.system(size: 14, weight: picture ? .medium : .regular))
             .foregroundStyle(picture ? AnyShapeStyle(.white.opacity(0.88)) : AnyShapeStyle(.secondary))
+        }
+        // …and on the lettering, falling from above the logo.
+        .overlay(alignment: .top) {
+            if christmas {
+                LogoSnow(landings: [(238, 282, 60), (186, 334, 136)])
+                    .frame(width: 520, height: 230)
+                    .offset(y: -62)
+            }
         }
         // Only on a picture: an invisible shadow would still draw the header off screen.
         .modifier(PictureShadow(on: picture))
@@ -180,7 +192,7 @@ struct StartPage: View {
         let fits = max(1, Int((width - 28 + 8) / (80 + 8)))
         return VStack(alignment: .leading, spacing: 8) {
             // Headed like Popular Sites and Recently Closed.
-            Text("Bookmarks")
+            Text("Favourites")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
