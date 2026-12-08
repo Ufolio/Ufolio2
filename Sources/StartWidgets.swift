@@ -276,8 +276,8 @@ struct StartBackdrop: View {
         .clipped()
         .allowsHitTesting(false)
         .onAppear {
+            settled = true   // already in place: only a newly arrived picture settles
             store.refresh()
-            withAnimation(.easeOut(duration: 1.6)) { settled = true }
         }
         .onChange(of: store.generation) { _, _ in
             settled = false
@@ -302,35 +302,142 @@ extension View {
     }
 }
 
-/// A widget's size, as on the Mac's desktop: small (square) or medium (twice as wide).
-enum WidgetSize: String {
-    case small, medium
-    var width: CGFloat { self == .small ? 156 : 328 }
+/// A widget's size, as on macOS: small, medium (twice as wide) and large (twice as wide and
+/// twice as tall). Each size has its own designed layout: nothing is stretched or dragged to size.
+enum WidgetSize: String, CaseIterable, Identifiable {
+    case small, medium, large
+    var id: String { rawValue }
+    var shares: Int { self == .small ? 1 : 2 }
+    var title: String { rawValue.capitalized }
+    /// The size the gallery draws it at.
+    var canonical: CGSize {
+        switch self {
+        case .small: CGSize(width: 160, height: WidgetLayout.unit)
+        case .medium: CGSize(width: 336, height: WidgetLayout.unit)
+        case .large: CGSize(width: 336, height: WidgetLayout.unit * 2 + WidgetLayout.spacing)
+        }
+    }
+}
+
+/// The widgets, their saved sizes ("clock:medium,calendar:small,…"; all small until you choose)
+/// and where each goes in the row.
+enum WidgetLayout {
+    static let key = "startWidgetSizes"
+    static let all = ["clock", "calendar", "weather"]
+    static let unit: CGFloat = 156
+    static let spacing: CGFloat = 16
+
+    static func size(_ id: String, in saved: String) -> WidgetSize {
+        for pair in saved.split(separator: ",") {
+            let parts = pair.split(separator: ":")
+            if parts.count == 2, parts[0] == id, let size = WidgetSize(rawValue: String(parts[1])) { return size }
+        }
+        return .small
+    }
+
+    static func setting(_ id: String, to size: WidgetSize, in saved: String) -> String {
+        all.map { "\($0):\(($0 == id ? size : self.size($0, in: saved)).rawValue)" }.joined(separator: ",")
+    }
+
+    static func name(_ id: String) -> String {
+        switch id {
+        case "clock": "Clock"
+        case "calendar": "Calendar"
+        default: "Weather"
+        }
+    }
+
+    static func blurb(_ id: String) -> String {
+        switch id {
+        case "clock": "The time, at a glance."
+        case "calendar": "Today and the month ahead."
+        default: "Your town’s weather, by the hour and the day."
+        }
+    }
+
+    /// Each widget's place in a row `width` wide. The row is shared out like the favourites
+    /// below it, so it always spans the same width. Beside a large widget, smaller ones stack
+    /// two to a column, as on macOS.
+    /// The narrowest a small widget's design fits in (the calendar's month).
+    static let minimumShare: CGFloat = 156
+
+    static func frames(_ ids: [String], width: CGFloat, size: (String) -> WidgetSize) -> (rects: [String: CGRect], height: CGFloat, width: CGFloat) {
+        let anyLarge = ids.contains { size($0) == .large }
+        var columns: [[String]] = []
+        for id in ids {
+            if anyLarge, size(id) != .large, let last = columns.last, last.count == 1, size(last[0]) != .large {
+                columns[columns.count - 1].append(id)
+            } else {
+                columns.append([id])
+            }
+        }
+        let shares = columns.map { column in column.map { size($0).shares }.max() ?? 1 }
+        let total = CGFloat(shares.reduce(0, +))
+        let share = max(minimumShare, (width - spacing * (total - 1)) / total)
+        var rects: [String: CGRect] = [:]
+        var x: CGFloat = 0
+        for (index, column) in columns.enumerated() {
+            let n = CGFloat(shares[index])
+            var w = (share * n + spacing * (n - 1)).rounded()
+            // The last column takes up any rounding, so the row ends exactly at the page's edge.
+            if index == columns.count - 1, width - x >= w - 2 { w = width - x }
+            for (row, id) in column.enumerated() {
+                rects[id] = CGRect(x: x, y: CGFloat(row) * (unit + spacing), width: w,
+                                   height: size(id) == .large ? unit * 2 + spacing : unit)
+            }
+            x += w + spacing
+        }
+        return (rects, anyLarge ? unit * 2 + spacing : unit, max(width, x - spacing))
+    }
 }
 
 private struct WidgetSizeKey: EnvironmentKey { static let defaultValue = WidgetSize.small }
+private struct WidgetWidthKey: EnvironmentKey { static let defaultValue: CGFloat = 156 }
+private struct WidgetHeightKey: EnvironmentKey { static let defaultValue: CGFloat = 156 }
+private struct WidgetPreviewKey: EnvironmentKey { static let defaultValue = false }
 private struct WidgetResizeKey: EnvironmentKey { static let defaultValue: @MainActor (WidgetSize) -> Void = { _ in } }
+private struct WidgetGalleryKey: EnvironmentKey { static let defaultValue: @MainActor () -> Void = {} }
 extension EnvironmentValues {
     var widgetSize: WidgetSize {
         get { self[WidgetSizeKey.self] }
         set { self[WidgetSizeKey.self] = newValue }
     }
+    var widgetWidth: CGFloat {
+        get { self[WidgetWidthKey.self] }
+        set { self[WidgetWidthKey.self] = newValue }
+    }
+    var widgetHeight: CGFloat {
+        get { self[WidgetHeightKey.self] }
+        set { self[WidgetHeightKey.self] = newValue }
+    }
+    /// Drawn in the gallery: shows sample content where there's none yet.
+    var widgetPreview: Bool {
+        get { self[WidgetPreviewKey.self] }
+        set { self[WidgetPreviewKey.self] = newValue }
+    }
     var resizeWidget: @MainActor (WidgetSize) -> Void {
         get { self[WidgetResizeKey.self] }
         set { self[WidgetResizeKey.self] = newValue }
     }
+    var openWidgetGallery: @MainActor () -> Void {
+        get { self[WidgetGalleryKey.self] }
+        set { self[WidgetGalleryKey.self] = newValue }
+    }
 }
 
-/// A widget: a rounded pane of Liquid Glass, lifting as you point at it. Resized from its menu,
-/// or by dragging the grip at its corner (it follows the pointer, then springs to a size).
+/// A widget: a rounded pane of Liquid Glass that stays still, as on macOS. Pointing at it, a
+/// faint light follows the pointer across the glass and its edge catches the light. Its menu
+/// offers the sizes and the gallery.
 struct WidgetCard<Content: View, Menu: View>: View {
     var tint: Color? = nil
     let content: Content
     let menu: Menu
     @Environment(\.widgetSize) private var size
+    @Environment(\.widgetWidth) private var width
+    @Environment(\.widgetHeight) private var height
     @Environment(\.resizeWidget) private var resize
-    @State private var hovering = false
-    @State private var stretch: CGFloat = 0
+    @Environment(\.openWidgetGallery) private var openGallery
+    @State private var pointer: CGPoint?
 
     init(tint: Color? = nil, @ViewBuilder content: () -> Content, @ViewBuilder menu: () -> Menu = { EmptyView() }) {
         self.tint = tint
@@ -341,111 +448,101 @@ struct WidgetCard<Content: View, Menu: View>: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         content
-            .frame(width: size.width + stretch, height: 156)
-            .startGlass(in: shape, tint: tint)
-            .overlay(alignment: .bottomTrailing) { grip.opacity(hovering || stretch != 0 ? 1 : 0) }
-            .shadow(color: .black.opacity(hovering ? 0.3 : 0.16), radius: hovering ? 18 : 8, y: hovering ? 9 : 4)
-            .offset(y: hovering ? -3 : 0)
-            .onHover { hovering = $0 }
-            .animation(.spring(response: 0.32, dampingFraction: 0.78), value: hovering)
-            .animation(.spring(response: 0.42, dampingFraction: 0.8), value: size)
-            .contextMenu {
-                menu
-                Section("Size") {
-                    Toggle("Small", isOn: Binding(get: { size == .small }, set: { if $0 { resize(.small) } }))
-                    Toggle("Medium", isOn: Binding(get: { size == .medium }, set: { if $0 { resize(.medium) } }))
+            .frame(width: width, height: height)
+            .background {
+                if let pointer {
+                    ZStack {
+                        shape.fill(RadialGradient(colors: [.white.opacity(0.075), .white.opacity(0)],
+                                                  center: UnitPoint(x: pointer.x / max(width, 1), y: pointer.y / max(height, 1)),
+                                                  startRadius: 0, endRadius: max(width, height) * 0.75))
+                        shape.strokeBorder(.white.opacity(0.14), lineWidth: 1)
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
                 }
             }
-    }
-
-    private var grip: some View {
-        Image(systemName: "arrow.left.and.right")
-            .font(.system(size: 8.5, weight: .bold))
-            .foregroundStyle(.white.opacity(0.85))
-            .frame(width: 20, height: 20)
-            .background(Circle().fill(.black.opacity(0.28)))
-            .overlay(Circle().strokeBorder(.white.opacity(0.18)))
-            .padding(7)
-            .contentShape(Rectangle())
-            .pointerStyle(.columnResize)
-            .gesture(
-                DragGesture(minimumDistance: 1)
-                    .onChanged { value in
-                        // Follows the pointer between the two sizes, easing off past either end.
-                        let room = WidgetSize.medium.width - WidgetSize.small.width
-                        let t = value.translation.width
-                        let raw = t
-                        let low = size == .small ? 0 : -room, high = size == .small ? room : 0
-                        stretch = raw < low ? low - Self.ease(low - raw) : raw > high ? high + Self.ease(raw - high) : raw
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point):
+                    if pointer == nil {
+                        withAnimation(.easeOut(duration: 0.3)) { pointer = point }
+                    } else {
+                        pointer = point
                     }
-                    .onEnded { value in
-                        let room = WidgetSize.medium.width - WidgetSize.small.width
-                        let predicted = value.predictedEndTranslation.width
-                        let target: WidgetSize = size == .small ? (predicted > room * 0.4 ? .medium : .small)
-                                                                : (predicted < -room * 0.4 ? .small : .medium)
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
-                            stretch = 0
-                            if target != size { resize(target) }
-                        }
-                        if target != size { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+                case .ended:
+                    withAnimation(.easeOut(duration: 0.4)) { pointer = nil }
+                }
+            }
+            .startGlass(in: shape, tint: tint)
+            .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.16), radius: 8, y: 4) }
+            .contextMenu {
+                menu
+                Section {
+                    ForEach(WidgetSize.allCases) { option in
+                        Toggle(option.title, isOn: Binding(get: { size == option }, set: { if $0 { resize(option) } }))
                     }
-            )
-            .help("Drag to resize")
+                }
+                Button("Edit Widgets…") { openGallery() }
+            }
     }
-
-    private static func ease(_ over: CGFloat) -> CGFloat { 18 * (1 - exp(-over / 40)) }
 }
 
-/// The clock, calendar and weather, side by side. Drag one to move it: the others slide out of
+/// The clock, calendar and weather across the page's width (the same width as the favourites
+/// and the panels below). Drag one to move it: it follows the pointer, the others slide out of
 /// its way, and the order is kept.
 struct StartWidgetsRow: View {
     let model: BrowserModel
+    let width: CGFloat
     @AppStorage("startWidgetOrder") private var saved = "clock,calendar,weather"
-    @AppStorage("startWidgetSizes") private var savedSizes = "weather:medium"
+    @AppStorage(WidgetLayout.key) private var savedSizes = ""
     @State private var dragging: String?
-    @State private var dragX: CGFloat = 0
-    @State private var startX: CGFloat = 0
-    private static let all = ["clock", "calendar", "weather"]
-    private static let spacing: CGFloat = 16
+    @State private var drag: CGSize = .zero
+    @State private var start: CGPoint = .zero
 
     private var order: [String] {
-        let ids = saved.split(separator: ",").map(String.init).filter(Self.all.contains)
-        return ids + Self.all.filter { !ids.contains($0) }
+        let ids = saved.split(separator: ",").map(String.init).filter(WidgetLayout.all.contains)
+        return ids + WidgetLayout.all.filter { !ids.contains($0) }
     }
-    private func size(_ id: String) -> WidgetSize {
-        for pair in savedSizes.split(separator: ",") {
-            let parts = pair.split(separator: ":")
-            if parts.count == 2, parts[0] == id, let size = WidgetSize(rawValue: String(parts[1])) { return size }
-        }
-        return .small
-    }
+    private func size(_ id: String) -> WidgetSize { WidgetLayout.size(id, in: savedSizes) }
     private func setSize(_ id: String, _ size: WidgetSize) {
-        var pairs = Self.all.map { "\($0):\(self.size($0).rawValue)" }
-        if let i = Self.all.firstIndex(of: id) { pairs[i] = "\(id):\(size.rawValue)" }
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { savedSizes = pairs.joined(separator: ",") }
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.84)) {
+            savedSizes = WidgetLayout.setting(id, to: size, in: savedSizes)
+        }
     }
-    private func width(_ id: String) -> CGFloat { size(id).width }
-    private func slotX(_ index: Int, in ids: [String]) -> CGFloat {
-        ids.prefix(index).reduce(0) { $0 + width($1) + Self.spacing }
+    private func frames(_ ids: [String]) -> (rects: [String: CGRect], height: CGFloat, width: CGFloat) {
+        WidgetLayout.frames(ids, width: width, size: size)
     }
 
     var body: some View {
-        HStack(spacing: Self.spacing) {
-            ForEach(order, id: \.self) { id in
+        let ids = order
+        let layout = frames(ids)
+        ZStack(alignment: .topLeading) {
+            ForEach(ids, id: \.self) { id in
+                let rect = layout.rects[id] ?? .zero
                 let lifted = dragging == id
                 widget(id)
                     .environment(\.widgetSize, size(id))
+                    .environment(\.widgetWidth, rect.width)
+                    .environment(\.widgetHeight, rect.height)
                     .environment(\.resizeWidget) { setSize(id, $0) }
-                    .scaleEffect(lifted ? 1.05 : 1)
-                    .shadow(color: .black.opacity(lifted ? 0.3 : 0), radius: 22, y: 12)
-                    .offset(x: lifted ? dragX : 0)
+                    .scaleEffect(lifted ? 1.04 : 1)
+                    // Liquid Glass casts its own shadow; a shadow modifier here would draw every
+                    // widget off screen, all the time, and the glass can't see the page from there.
+                    .beforeLiquidGlass { $0.shadow(color: .black.opacity(lifted ? 0.32 : 0), radius: lifted ? 24 : 0, y: lifted ? 14 : 0) }
+                    .offset(x: rect.minX + (lifted ? drag.width : 0), y: rect.minY + (lifted ? drag.height : 0))
                     .zIndex(lifted ? 1 : 0)
-                    .gesture(drag(id))
+                    .gesture(dragGesture(id))
                     .pointerStyle(lifted ? .grabActive : nil)
             }
         }
-        .animation(.spring(response: 0.38, dampingFraction: 0.78), value: order)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: dragging)
+        .frame(width: layout.width, height: layout.height, alignment: .topLeading)
+        .coordinateSpace(.named("startWidgets"))
+        // In a window too narrow for the widgets' designs, the row is drawn a little smaller
+        // rather than spilling past the page.
+        .scaleEffect(min(1, width / layout.width), anchor: .top)
+        .frame(width: width, height: layout.height * min(1, width / layout.width), alignment: .top)
+        .animation(.spring(response: 0.38, dampingFraction: 0.8), value: ids)
+        .animation(.spring(response: 0.3, dampingFraction: 0.72), value: dragging)
     }
 
     @ViewBuilder private func widget(_ id: String) -> some View {
@@ -456,109 +553,258 @@ struct StartWidgetsRow: View {
         }
     }
 
-    private func drag(_ id: String) -> some Gesture {
-        DragGesture(minimumDistance: 6)
+    private func dragGesture(_ id: String) -> some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .named("startWidgets"))
             .onChanged { value in
                 var ids = order
                 if dragging != id {
                     dragging = id
-                    startX = slotX(ids.firstIndex(of: id) ?? 0, in: ids)
+                    start = frames(ids).rects[id]?.origin ?? .zero
                 }
-                // Where the widget's middle is now, and the slot it's nearest.
-                let middle = startX + value.translation.width + width(id) / 2
+                // The place nearest where the widget's middle is now.
+                let here = frames(ids).rects[id] ?? .zero
+                let middle = CGPoint(x: start.x + value.translation.width + here.width / 2,
+                                     y: start.y + value.translation.height + here.height / 2)
+                func distance(_ trial: [String]) -> CGFloat {
+                    guard let r = frames(trial).rects[id] else { return .infinity }
+                    return hypot(r.midX - middle.x, r.midY - middle.y)
+                }
                 if let from = ids.firstIndex(of: id) {
-                    var best = from, bestDistance = CGFloat.infinity
-                    for to in ids.indices {
+                    var best = ids, bestDistance = distance(ids)
+                    for to in ids.indices where to != from {
                         var trial = ids
                         trial.remove(at: from)
                         trial.insert(id, at: to)
-                        let distance = abs(slotX(to, in: trial) + width(id) / 2 - middle)
-                        if distance < bestDistance { best = to; bestDistance = distance }
+                        let d = distance(trial)
+                        if d < bestDistance - 1 { best = trial; bestDistance = d }
                     }
-                    if best != from {
-                        ids.remove(at: from)
-                        ids.insert(id, at: best)
+                    if best != ids {
+                        ids = best
                         saved = ids.joined(separator: ",")
                         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                     }
                 }
-                // Kept under the pointer as the row rearranges around it.
-                dragX = startX + value.translation.width - slotX(ids.firstIndex(of: id) ?? 0, in: ids)
+                // Under the pointer as the row rearranges. In a single row, up and down it
+                // follows with a little give.
+                let now = frames(ids)
+                let origin = now.rects[id]?.origin ?? .zero
+                let dy = start.y + value.translation.height - origin.y
+                drag = CGSize(width: start.x + value.translation.width - origin.x,
+                              height: now.height > WidgetLayout.unit ? dy : dy / (1 + abs(dy) / 160))
             }
             .onEnded { _ in
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.72)) {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.74)) {
                     dragging = nil
-                    dragX = 0
+                    drag = .zero
                 }
             }
+    }
+}
+
+/// Choose how each widget looks: its small, medium and large designs, drawn side by side.
+struct WidgetGallery: View {
+    let model: BrowserModel
+    let close: () -> Void
+    @AppStorage(WidgetLayout.key) private var savedSizes = ""
+    private static let scale: CGFloat = 0.42
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Widgets").font(.system(size: 18, weight: .semibold))
+                    Text("Choose a size for each widget. Drag them on the start page to rearrange.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 16)
+                Button("Done", action: close)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.bottom, 18)
+            ForEach(WidgetLayout.all, id: \.self) { id in
+                if id != WidgetLayout.all.first {
+                    Divider().opacity(0.5).padding(.vertical, 14)
+                }
+                row(id)
+            }
+        }
+        .padding(24)
+        .frame(width: 640)
+    }
+
+    private func row(_ id: String) -> some View {
+        let current = WidgetLayout.size(id, in: savedSizes)
+        return HStack(alignment: .top, spacing: 20) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(WidgetLayout.name(id)).font(.system(size: 14, weight: .semibold))
+                Text(WidgetLayout.blurb(id))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: 132, alignment: .leading)
+            .padding(.top, 4)
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(WidgetSize.allCases) { size in
+                    option(id, size, selected: current == size)
+                }
+            }
+        }
+    }
+
+    private func option(_ id: String, _ size: WidgetSize, selected: Bool) -> some View {
+        let s = Self.scale
+        let c = size.canonical
+        let ring = RoundedRectangle(cornerRadius: 24 * s + 4, style: .continuous)
+        return Button {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.84)) {
+                savedSizes = WidgetLayout.setting(id, to: size, in: savedSizes)
+            }
+        } label: {
+            VStack(spacing: 7) {
+                preview(id)
+                    .environment(\.widgetSize, size)
+                    .environment(\.widgetWidth, c.width)
+                    .environment(\.widgetHeight, c.height)
+                    .environment(\.widgetPreview, true)
+                    .allowsHitTesting(false)
+                    .scaleEffect(s, anchor: .topLeading)
+                    .frame(width: c.width * s, height: c.height * s, alignment: .topLeading)
+                    .padding(4)
+                    .overlay(ring.strokeBorder(Color.accentColor, lineWidth: 2.5).opacity(selected ? 1 : 0))
+                HStack(spacing: 4) {
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                    Text(size.title)
+                }
+                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? .primary : .secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("\(WidgetLayout.name(id)), \(size.title)"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private func preview(_ id: String) -> some View {
+        switch id {
+        case "clock": ClockWidget()
+        case "calendar": CalendarWidget()
+        default: WeatherWidget(model: model)
+        }
     }
 }
 
 struct ClockWidget: View {
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
     @Environment(\.widgetSize) private var size
+
     var body: some View {
         WidgetCard {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                HStack(spacing: 18) {
-                    ClockFace(date: context.date, smooth: !reduceMotion)
-                    if size == .medium {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(context.date.formatted(.dateTime.hour().minute()))
-                                .font(.system(size: 34, weight: .light))
-                                .monospacedDigit()
-                                .contentTransition(.numericText())
-                            Text(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(.secondary)
+                let date = context.date
+                Group {
+                    switch size {
+                    case .small:
+                        ClockFace(date: date, smooth: !reduceMotion, diameter: 128)
+                    case .medium:
+                        HStack(spacing: 18) {
+                            ClockFace(date: date, smooth: !reduceMotion, diameter: 128)
+                            VStack(alignment: .leading, spacing: 4) {
+                                time(date, size: 34)
+                                Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .fixedSize()
                         }
-                        .fixedSize()
-                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    case .large:
+                        VStack(spacing: 14) {
+                            ClockFace(date: date, smooth: !reduceMotion, diameter: 206, allNumbers: true)
+                            VStack(spacing: 2) {
+                                time(date, size: 36)
+                                Text("\(date.formatted(.dateTime.weekday(.wide).day().month(.wide))) · Week \(Calendar.current.component(.weekOfYear, from: date))")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .fixedSize()
+                        }
                     }
                 }
-                .animation(.smooth(duration: 0.5), value: context.date.formatted(.dateTime.hour().minute()))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.smooth(duration: 0.5), value: date.formatted(.dateTime.hour().minute()))
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(Date(), style: .time))
+    }
+
+    private func time(_ date: Date, size: CGFloat) -> some View {
+        Text(date.formatted(.dateTime.hour().minute()))
+            .font(.system(size: size, weight: .light))
+            .monospacedDigit()
+            .contentTransition(.numericText())
+    }
+}
+
+/// The clock's face, drawn once and flattened (not again with every tick of the second hand),
+/// at the size it's shown so it stays sharp.
+private struct ClockDial: View {
+    let diameter: CGFloat
+    let allNumbers: Bool
+
+    var body: some View {
+        let k = diameter / 128
+        ZStack {
+            Circle().fill(RadialGradient(colors: [.white.opacity(0.1), .white.opacity(0.03)], center: .center, startRadius: 0, endRadius: 64 * k))
+            Circle().strokeBorder(.white.opacity(0.08))
+            ForEach(0..<60, id: \.self) { i in
+                Capsule()
+                    .fill(.white.opacity(i % 5 == 0 ? 0.85 : 0.22))
+                    .frame(width: (i % 5 == 0 ? 2 : 1) * k, height: (i % 5 == 0 ? 7 : 3.5) * k)
+                    .offset(y: -55 * k)
+                    .rotationEffect(.degrees(Double(i) * 6))
+            }
+            ForEach(allNumbers ? Array(1...12) : [12, 3, 6, 9], id: \.self) { n in
+                let angle = Double(n) * .pi / 6
+                Text("\(n)")
+                    .font(.system(size: (allNumbers ? 10 : 11) * k, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .offset(x: sin(angle) * 40 * k, y: -cos(angle) * 40 * k)
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .drawingGroup()
     }
 }
 
 private struct ClockFace: View {
     let date: Date
     let smooth: Bool
+    var diameter: CGFloat = 128
+    var allNumbers = false
 
     var body: some View {
+        let k = diameter / 128
         let c = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
         let minute = Double(c.minute ?? 0) + Double(c.second ?? 0) / 60
         let hour = Double((c.hour ?? 0) % 12) + minute / 60
         // Counted from far back, so the second hand never spins backwards at the top of the minute.
         let tick = floor(date.timeIntervalSinceReferenceDate)
         ZStack {
-            Circle().fill(RadialGradient(colors: [.white.opacity(0.1), .white.opacity(0.03)], center: .center, startRadius: 0, endRadius: 64))
-            Circle().strokeBorder(.white.opacity(0.08))
-            ForEach(0..<60, id: \.self) { i in
-                Capsule()
-                    .fill(.white.opacity(i % 5 == 0 ? 0.85 : 0.22))
-                    .frame(width: i % 5 == 0 ? 2 : 1, height: i % 5 == 0 ? 7 : 3.5)
-                    .offset(y: -55)
-                    .rotationEffect(.degrees(Double(i) * 6))
-            }
-            ForEach([12, 3, 6, 9], id: \.self) { n in
-                Text("\(n)")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .offset(x: n == 3 ? 40 : n == 9 ? -40 : 0, y: n == 12 ? -40 : n == 6 ? 40 : 0)
-            }
-            hand(width: 4, length: 32, degrees: hour * 30, color: .white)
-            hand(width: 3, length: 46, degrees: minute * 6, color: .white)
-            hand(width: 1.3, length: 54, degrees: tick * 6, color: .orange, tail: 10)
+            ClockDial(diameter: diameter, allNumbers: allNumbers)
+            hand(width: 4 * k, length: 32 * k, degrees: hour * 30, color: .white)
+            hand(width: 3 * k, length: 46 * k, degrees: minute * 6, color: .white)
+            hand(width: 1.3 * k, length: 54 * k, degrees: tick * 6, color: .orange, tail: 10 * k)
                 .animation(smooth ? .spring(response: 0.22, dampingFraction: 0.55) : nil, value: tick)
-            Circle().fill(.orange).frame(width: 7, height: 7)
-            Circle().fill(.black.opacity(0.7)).frame(width: 2.5, height: 2.5)
+            Circle().fill(.orange).frame(width: 7 * k, height: 7 * k)
+            Circle().fill(.black.opacity(0.7)).frame(width: 2.5 * k, height: 2.5 * k)
         }
-        .frame(width: 128, height: 128)
-        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+        .frame(width: diameter, height: diameter)
     }
 
     private func hand(width: CGFloat, length: CGFloat, degrees: Double, color: Color, tail: CGFloat = 0) -> some View {
@@ -571,39 +817,93 @@ private struct ClockFace: View {
 
 struct CalendarWidget: View {
     @Environment(\.widgetSize) private var size
+    @Environment(\.widgetWidth) private var width
+    private static let red = Color(red: 1, green: 0.32, blue: 0.3)
+
     var body: some View {
         WidgetCard {
             TimelineView(.everyMinute) { context in
-                HStack(spacing: 14) {
-                    if size == .medium {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(context.date.formatted(.dateTime.weekday(.wide)).uppercased())
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Color(red: 1, green: 0.32, blue: 0.3))
-                            Text(context.date.formatted(.dateTime.day()))
-                                .font(.system(size: 54, weight: .light))
-                                .foregroundStyle(.white)
-                            Spacer(minLength: 0)
-                            Text(context.date.formatted(.dateTime.month(.wide).year()))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
+                let date = context.date
+                Group {
+                    switch size {
+                    case .small:
+                        MonthGrid(today: date).frame(width: 132)
+                    case .medium:
+                        HStack(spacing: 14) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                weekday(date, size: 11)
+                                Text(date.formatted(.dateTime.day()))
+                                    .font(.system(size: 54, weight: .light))
+                                    .foregroundStyle(.white)
+                                Spacer(minLength: 0)
+                                Text(date.formatted(.dateTime.month(.wide).year()))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(width: 122, alignment: .leading)
+                            MonthGrid(today: date).frame(width: 132)
                         }
-                        .frame(width: 122, alignment: .leading)
-                        .transition(.opacity.combined(with: .move(edge: .leading)))
+                    case .large:
+                        if width >= 440 {
+                            HStack(alignment: .top, spacing: 22) {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    weekday(date, size: 12)
+                                    Text(date.formatted(.dateTime.day()))
+                                        .font(.system(size: 72, weight: .light))
+                                        .foregroundStyle(.white)
+                                    Text(date.formatted(.dateTime.month(.wide).year()))
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                    Spacer(minLength: 0)
+                                    Text("Week \(Calendar.current.component(.weekOfYear, from: date))")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(width: 128, alignment: .leading)
+                                MonthGrid(today: date, scale: 2).frame(maxWidth: 360)
+                            }
+                            .padding(8)
+                        } else {
+                            VStack(alignment: .leading, spacing: 14) {
+                                HStack(alignment: .lastTextBaseline, spacing: 12) {
+                                    Text(date.formatted(.dateTime.day()))
+                                        .font(.system(size: 50, weight: .light))
+                                        .foregroundStyle(.white)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        weekday(date, size: 12)
+                                        Text(date.formatted(.dateTime.month(.wide).year()))
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                MonthGrid(today: date, scale: 1.8, showsMonth: false)
+                            }
+                            .padding(.horizontal, 6)
+                        }
                     }
-                    MonthGrid(today: context.date)
-                        .frame(width: 132)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 13)
         }
     }
+
+    private func weekday(_ date: Date, size: CGFloat) -> some View {
+        Text(date.formatted(.dateTime.weekday(.wide)).uppercased())
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(Self.red)
+    }
 }
 
 private struct MonthGrid: View {
     let today: Date
+    var scale: CGFloat = 1
+    var showsMonth = true
     @State private var appeared = false
+    @State private var hovered: Int?
+    private static let red = Color(red: 1, green: 0.27, blue: 0.25)
 
     var body: some View {
         let cal = Calendar.current
@@ -614,38 +914,61 @@ private struct MonthGrid: View {
         let symbols = cal.veryShortStandaloneWeekdaySymbols
         let weekdays = (0..<7).map { symbols[($0 + cal.firstWeekday - 1) % 7] }
         let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
-        VStack(alignment: .leading, spacing: 5) {
-            Text(today.formatted(.dateTime.month(.wide)).uppercased())
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color(red: 1, green: 0.32, blue: 0.3))
-                .padding(.leading, 3)
-            LazyVGrid(columns: columns, spacing: 2.5) {
+        VStack(alignment: .leading, spacing: 5 * scale) {
+            if showsMonth {
+                Text(today.formatted(.dateTime.month(.wide)).uppercased())
+                    .font(.system(size: 11 * min(scale, 1.15), weight: .bold))
+                    .foregroundStyle(Color(red: 1, green: 0.32, blue: 0.3))
+                    .padding(.leading, 3)
+            }
+            LazyVGrid(columns: columns, spacing: 2.5 * scale) {
                 ForEach(0..<7, id: \.self) { i in
-                    Text(weekdays[i]).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
+                    Text(weekdays[i]).font(.system(size: 8.5 * scale, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
                 }
                 ForEach(0..<(lead + days), id: \.self) { i in
                     let n = i - lead + 1
+                    let pointed = n >= 1 && hovered == n
                     ZStack {
-                        if n == day {
-                            Circle().fill(Color(red: 1, green: 0.27, blue: 0.25))
-                                .frame(width: 16, height: 16)
-                                .scaleEffect(appeared ? 1 : 0.2)
-                                .opacity(appeared ? 1 : 0)
+                        // Today in red; the day under the pointer in red with a white ring, as on iOS.
+                        if n == day || pointed {
+                            Circle().fill(Self.red)
+                                .overlay(Circle().strokeBorder(.white, lineWidth: max(1.2, 1.1 * scale)).opacity(pointed ? 1 : 0))
+                                .frame(width: 16 * scale, height: 16 * scale)
+                                .scaleEffect(n == day && !appeared ? 0.2 : 1)
+                                .opacity(n == day && !appeared ? 0 : 1)
+                                .transition(.scale(scale: 0.4).combined(with: .opacity))
                         }
                         if n >= 1 {
                             Text("\(n)")
-                                .font(.system(size: 9.5, weight: n == day ? .bold : .medium))
-                                .foregroundStyle(.white.opacity(n == day ? 1 : n < day ? 0.55 : 0.88))
+                                .font(.system(size: 9.5 * scale, weight: n == day || pointed ? .bold : .medium))
+                                .foregroundStyle(.white.opacity(n == day || pointed ? 1 : n < day ? 0.55 : 0.88))
                         }
                     }
-                    .frame(height: 15)
+                    .frame(height: 15 * scale)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        guard n >= 1 else { return }
+                        if inside { hovered = n } else if hovered == n { hovered = nil }
+                    }
+                    .onTapGesture { if n >= 1 { Self.openCalendar() } }
                 }
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .animation(.spring(response: 0.26, dampingFraction: 0.72), value: hovered)
         .onAppear { withAnimation(.spring(response: 0.5, dampingFraction: 0.6).delay(0.35)) { appeared = true } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(today.formatted(date: .complete, time: .omitted))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { Self.openCalendar() }
+        .help("Open Calendar")
+    }
+
+    /// Clicking a date opens the Calendar app.
+    @MainActor static func openCalendar() {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
     }
 }
 
@@ -668,6 +991,13 @@ final class LocalWeather: ObservableObject {
         var temperature: Int
         var symbol: String
     }
+    struct Day: Identifiable, Equatable {
+        var id: Int
+        var label: String
+        var symbol: String
+        var high: Int
+        var low: Int
+    }
 
     @Published private(set) var place: Place?
     @Published private(set) var temperature: Int?
@@ -676,6 +1006,7 @@ final class LocalWeather: ObservableObject {
     @Published private(set) var high: Int?
     @Published private(set) var low: Int?
     @Published private(set) var hours: [Hour] = []
+    @Published private(set) var days: [Day] = []
     @Published private(set) var isDay = true
     @Published private(set) var code = 0
 
@@ -709,7 +1040,7 @@ final class LocalWeather: ObservableObject {
         }
         withAnimation(.smooth) {
             place = newPlace
-            temperature = nil; summary = ""; high = nil; low = nil; hours = []
+            temperature = nil; summary = ""; high = nil; low = nil; hours = []; days = []
         }
         lastUpdate = .distantPast; lastAttempt = .distantPast; loading = false
         refreshIfNeeded()
@@ -735,8 +1066,8 @@ final class LocalWeather: ObservableObject {
             .init(name: "longitude", value: String(format: "%.2f", place.longitude)),
             .init(name: "current", value: "temperature_2m,weather_code,is_day"),
             .init(name: "hourly", value: "temperature_2m,weather_code,is_day"),
-            .init(name: "daily", value: "temperature_2m_max,temperature_2m_min"),
-            .init(name: "forecast_days", value: "2"),
+            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min"),
+            .init(name: "forecast_days", value: "5"),
             .init(name: "timezone", value: "auto"),
             .init(name: "temperature_unit", value: Locale.current.measurementSystem == .us ? "fahrenheit" : "celsius"),
         ]
@@ -763,12 +1094,26 @@ final class LocalWeather: ObservableObject {
                 next.append(Hour(hour: h, temperature: t, symbol: Self.describe(codes[i] as? Int ?? 0, isDay: (days[i] as? Int ?? 1) == 1).0))
             }
         }
+        // Today and the next four days.
+        var week: [Day] = []
+        if let daily, let dates = daily["time"] as? [String], let codes = daily["weather_code"] as? [Any],
+           let highs = daily["temperature_2m_max"] as? [Any], let lows = daily["temperature_2m_min"] as? [Any] {
+            let parser = DateFormatter()
+            parser.locale = Locale(identifier: "en_US_POSIX")
+            parser.dateFormat = "yyyy-MM-dd"
+            for i in 0..<min(5, dates.count, codes.count, highs.count, lows.count) {
+                guard let high = whole(highs[i]), let low = whole(lows[i]) else { continue }
+                let label = i == 0 ? "Today" : parser.date(from: dates[i])?.formatted(.dateTime.weekday(.abbreviated)) ?? ""
+                week.append(Day(id: i, label: label, symbol: Self.describe(codes[i] as? Int ?? 0, isDay: true).0, high: high, low: low))
+            }
+        }
         withAnimation(.smooth(duration: 0.5)) {
             temperature = Int(temp.rounded())
             (symbol, summary) = Self.describe(code, isDay: isDay)
             high = whole((daily?["temperature_2m_max"] as? [Any])?.first)
             low = whole((daily?["temperature_2m_min"] as? [Any])?.first)
             hours = next
+            days = week
             self.isDay = isDay
             self.code = code
         }
@@ -798,17 +1143,84 @@ final class LocalWeather: ObservableObject {
     }
 }
 
+/// What the weather widget shows: your town's weather, or in the gallery before you've added a
+/// town, a sample so each size's design can be seen.
+struct WeatherSnapshot {
+    var name: String
+    var temperature: Int?
+    var symbol: String
+    var summary: String
+    var high: Int?
+    var low: Int?
+    var hours: [LocalWeather.Hour]
+    var days: [LocalWeather.Day]
+    var code: Int
+    var isDay: Bool
+
+    @MainActor init(_ weather: LocalWeather, place: LocalWeather.Place) {
+        name = place.name
+        code = weather.code
+        isDay = weather.isDay
+        temperature = weather.temperature
+        symbol = weather.symbol
+        summary = weather.summary
+        high = weather.high
+        low = weather.low
+        hours = weather.hours
+        days = weather.days
+    }
+
+    private init(sampleAt date: Date) {
+        name = "Cupertino"
+        temperature = 18
+        symbol = "cloud.sun.fill"
+        summary = "Partly Cloudy"
+        code = 2
+        isDay = true
+        high = 21
+        low = 9
+        let hour = Calendar.current.component(.hour, from: date)
+        hours = zip(0..<5, [18, 19, 19, 18, 16]).map { i, t in
+            LocalWeather.Hour(hour: (hour + 1 + i) % 24, temperature: t, symbol: i < 3 ? "sun.max.fill" : "cloud.sun.fill")
+        }
+        let symbols = ["sun.max.fill", "cloud.sun.fill", "cloud.rain.fill", "cloud.fill", "sun.max.fill"]
+        let highs = [21, 19, 16, 17, 20], lows = [9, 8, 9, 7, 8]
+        days = (0..<5).map { i in
+            let day = Calendar.current.date(byAdding: .day, value: i, to: date) ?? date
+            return LocalWeather.Day(id: i, label: i == 0 ? "Today" : day.formatted(.dateTime.weekday(.abbreviated)),
+                                    symbol: symbols[i], high: highs[i], low: lows[i])
+        }
+    }
+
+    static var sample: WeatherSnapshot { WeatherSnapshot(sampleAt: Date()) }
+    static let sampleSky = [Color(red: 0.3, green: 0.6, blue: 0.93), Color(red: 0.13, green: 0.38, blue: 0.78)]
+}
+
 struct WeatherWidget: View {
     let model: BrowserModel
     @ObservedObject private var weather = LocalWeather.shared
     @Environment(\.widgetSize) private var size
+    @Environment(\.widgetPreview) private var preview
     @State private var editing = false
 
+    private var snapshot: WeatherSnapshot? {
+        if let place = weather.place { return WeatherSnapshot(weather, place: place) }
+        return preview ? .sample : nil
+    }
+    private var tint: Color? {
+        if weather.place != nil { return weather.sky[0].opacity(0.75) }
+        return preview ? WeatherSnapshot.sampleSky[0].opacity(0.75) : nil
+    }
+
     var body: some View {
-        WidgetCard(tint: weather.place == nil ? nil : weather.sky[0].opacity(0.75)) {
+        WidgetCard(tint: tint) {
             Group {
-                if let place = weather.place {
-                    if size == .medium { forecast(place) } else { now(place) }
+                if let snapshot {
+                    switch size {
+                    case .small: now(snapshot)
+                    case .medium: forecast(snapshot)
+                    case .large: week(snapshot)
+                    }
                 } else { empty }
             }
             .padding(16)
@@ -820,6 +1232,7 @@ struct WeatherWidget: View {
         .animation(.smooth(duration: 0.6), value: weather.sky)
         .glassPopover(isPresented: $editing, arrowEdge: .bottom) { TownEntry { editing = false } }
         .task {
+            guard !preview else { return }
             // A start page left open keeps its weather current.
             while !Task.isCancelled {
                 weather.refreshIfNeeded()
@@ -828,68 +1241,124 @@ struct WeatherWidget: View {
         }
     }
 
-    /// Small: the weather now.
-    private func now(_ place: LocalWeather.Place) -> some View {
+    /// Small: the weather now, its sky animated beside the temperature.
+    private func now(_ s: WeatherSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(place.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-            Text(weather.temperature.map { "\($0)°" } ?? "–")
-                .font(.system(size: 38, weight: .light))
-                .contentTransition(.numericText())
-            Spacer(minLength: 0)
-            Image(systemName: weather.symbol)
-                .symbolRenderingMode(.multicolor)
-                .font(.system(size: 17))
-                .symbolEffect(.bounce, value: weather.symbol)
-            Text(weather.summary).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
-            if let high = weather.high, let low = weather.low {
-                Text("H:\(high)°  L:\(low)°").font(.system(size: 11.5, weight: .medium)).opacity(0.85)
+            HStack(alignment: .top, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
+                    place(s)
+                    temperature(s, size: 44)
+                }
+                Spacer(minLength: 0)
+                WeatherIcon(code: s.code, isDay: s.isDay, size: 46)
+                    .padding(.top, 2)
             }
+            Spacer(minLength: 0)
+            conditions(s, alignment: .leading)
         }
         .foregroundStyle(.white)
     }
 
-    private func forecast(_ place: LocalWeather.Place) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(place.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                    Text(weather.temperature.map { "\($0)°" } ?? "–")
-                        .font(.system(size: 40, weight: .light))
-                        .contentTransition(.numericText())
-                }
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 3) {
-                    Image(systemName: weather.symbol)
-                        .symbolRenderingMode(.multicolor)
-                        .font(.system(size: 20))
-                        .symbolEffect(.bounce, value: weather.symbol)
-                        .contentTransition(.symbolEffect(.replace))
-                    Text(weather.summary).font(.system(size: 12, weight: .semibold))
-                    if let high = weather.high, let low = weather.low {
-                        Text("H:\(high)°  L:\(low)°").font(.system(size: 12, weight: .medium)).opacity(0.85)
-                    }
-                }
-            }
-            Spacer(minLength: 6)
-            HStack(spacing: 0) {
-                ForEach(weather.hours) { hour in
-                    VStack(spacing: 5) {
-                        Text(Self.label(hour.hour)).font(.system(size: 11, weight: .medium)).opacity(0.75)
-                        Image(systemName: hour.symbol).symbolRenderingMode(.multicolor).font(.system(size: 14)).frame(height: 16)
-                        Text("\(hour.temperature)°").font(.system(size: 12.5, weight: .semibold))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .transition(.opacity.combined(with: .offset(y: 6)))
-                }
+    private func place(_ s: WeatherSnapshot) -> some View {
+        Text(s.name)
+            .font(.system(size: 13.5, weight: .semibold))
+            .lineLimit(1)
+    }
+
+    private func temperature(_ s: WeatherSnapshot, size: CGFloat) -> some View {
+        Text(s.temperature.map { "\($0)°" } ?? "–")
+            .font(.system(size: size, weight: .light))
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .padding(.top, -2)
+    }
+
+    /// "Partly Cloudy" over "H:12° L:4°".
+    private func conditions(_ s: WeatherSnapshot, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 1) {
+            Text(s.summary).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            if let high = s.high, let low = s.low {
+                Text("H:\(high)°  L:\(low)°").font(.system(size: 12, weight: .medium)).opacity(0.8)
             }
         }
+    }
+
+    /// Medium: now, and the next five hours.
+    private func forecast(_ s: WeatherSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header(s)
+            Spacer(minLength: 6)
+            hourly(s)
+        }
         .foregroundStyle(.white)
+    }
+
+    /// Large: now, the next five hours, and the days ahead.
+    private func week(_ s: WeatherSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header(s)
+            Spacer(minLength: 8)
+            hourly(s)
+            Rectangle().fill(.white.opacity(0.22)).frame(height: 0.5).padding(.vertical, 12)
+            daily(s)
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func header(_ s: WeatherSnapshot) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                place(s)
+                temperature(s, size: 42)
+            }
+            Spacer(minLength: 8)
+            conditions(s, alignment: .trailing)
+                .padding(.top, 4)
+            WeatherIcon(code: s.code, isDay: s.isDay, size: 50)
+        }
+    }
+
+    private func hourly(_ s: WeatherSnapshot) -> some View {
+        HStack(spacing: 0) {
+            ForEach(s.hours) { hour in
+                VStack(spacing: 6) {
+                    Text(Self.label(hour.hour)).font(.system(size: 11, weight: .medium)).opacity(0.7)
+                    Image(systemName: hour.symbol).symbolRenderingMode(.multicolor).font(.system(size: 15)).frame(height: 18)
+                    Text("\(hour.temperature)°").font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                }
+                .frame(maxWidth: .infinity)
+                .transition(.opacity.combined(with: .offset(y: 6)))
+            }
+        }
+    }
+
+    /// The days ahead, each with its range on a shared scale, as in Apple's Weather.
+    private func daily(_ s: WeatherSnapshot) -> some View {
+        let coldest = s.days.map(\.low).min() ?? 0
+        let warmest = s.days.map(\.high).max() ?? 1
+        return VStack(spacing: 0) {
+            ForEach(s.days) { day in
+                HStack(spacing: 10) {
+                    Text(day.label).font(.system(size: 12.5, weight: .semibold))
+                        .frame(width: 46, alignment: .leading)
+                    Image(systemName: day.symbol).symbolRenderingMode(.multicolor).font(.system(size: 13.5))
+                        .frame(width: 24)
+                    Text("\(day.low)°").font(.system(size: 12.5, weight: .medium)).opacity(0.7)
+                        .frame(width: 32, alignment: .trailing)
+                    TemperatureRange(low: day.low, high: day.high, coldest: coldest, warmest: warmest)
+                    Text("\(day.high)°").font(.system(size: 12.5, weight: .semibold))
+                        .frame(width: 32, alignment: .leading)
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .monospacedDigit()
     }
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.system(size: 26))
-                .symbolEffect(.pulse, options: .repeat(2))
+            WeatherIcon(code: 2, isDay: true, size: 38)
+                .padding(.leading, -3)
             Text("Weather").font(.system(size: 15, weight: .semibold))
             Text("See your town’s forecast every time you open a tab.")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
@@ -903,6 +1372,31 @@ struct WeatherWidget: View {
     static func label(_ hour: Int) -> String {
         var c = DateComponents(); c.hour = hour
         return Calendar.current.date(from: c)?.formatted(.dateTime.hour()) ?? "\(hour)"
+    }
+}
+
+/// A day's low to high on the week's scale: cool blue to warm amber.
+private struct TemperatureRange: View {
+    let low: Int
+    let high: Int
+    let coldest: Int
+    let warmest: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            let span = CGFloat(max(1, warmest - coldest))
+            let start = CGFloat(low - coldest) / span * geo.size.width
+            let end = CGFloat(high - coldest) / span * geo.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.2))
+                Capsule()
+                    .fill(LinearGradient(colors: [Color(red: 0.45, green: 0.82, blue: 0.96), Color(red: 1, green: 0.8, blue: 0.32)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(4, end - start))
+                    .offset(x: start)
+            }
+        }
+        .frame(height: 4)
     }
 }
 
@@ -1052,6 +1546,7 @@ private struct WallpaperTile: View {
 
 /// The start page's Customise panel: wallpaper, and what the page shows.
 struct StartCustomiser: View {
+    var editWidgets: () -> Void = {}
     @AppStorage(Prefs.startWidgets) private var widgets = true
     @AppStorage(Prefs.startBookmarks) private var favourites = true
     @AppStorage(Prefs.startFrequent) private var suggestions = true
@@ -1065,10 +1560,17 @@ struct StartCustomiser: View {
             WallpaperGrid()
             Divider().opacity(0.5)
             Text("SHOW").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
-            VStack(spacing: 9) {
-                row("Widgets", "square.grid.2x2.fill", $widgets)
+            VStack(spacing: 6) {
+                row("Widgets", "square.grid.2x2.fill", $widgets) {
+                    Button("Edit Widgets…", action: editWidgets)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .opacity(widgets ? 1 : 0)
+                        .animation(.smooth(duration: 0.25), value: widgets)
+                }
                 row("Favourites", "star.fill", $favourites)
-                row("Suggestions", "sparkles", $suggestions)
+                row("Popular Sites", "flame.fill", $suggestions)
                 row("Recently Closed", "clock.arrow.circlepath", $closed)
                 row("Greeting", "hand.wave.fill", $greeting)
             }
@@ -1077,38 +1579,62 @@ struct StartCustomiser: View {
         .frame(width: 380)
     }
 
-    private func row(_ title: String, _ symbol: String, _ value: Binding<Bool>) -> some View {
-        Toggle(isOn: value.animation(.smooth(duration: 0.4))) {
-            Label(title, systemImage: symbol).font(.system(size: 13))
+    private func row<Extra: View>(_ title: String, _ symbol: String, _ value: Binding<Bool>,
+                                  @ViewBuilder extra: () -> Extra = { EmptyView() }) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 20)
+            Text(title).font(.system(size: 13))
+            Spacer(minLength: 12)
+            extra()
+            Toggle(title, isOn: value.animation(.smooth(duration: 0.4)))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
         }
-        .toggleStyle(.switch)
-        .controlSize(.small)
+        .frame(height: 22)
     }
 }
 
-/// Bottom right of the start page: opens Customise.
+/// Bottom right of the start page: opens Customise. A Liquid Glass button on macOS 26.
 struct CustomiseButton: View {
-    @State private var open = false
+    let open: Bool
+    let toggle: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button { open.toggle() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "paintbrush.pointed.fill")
-                    .rotationEffect(.degrees(hovering ? -14 : 0))
-                Text("Customise")
+        if #available(macOS 26.0, *) {
+            Button(action: toggle) { label }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .onHover { hovering = $0 }
+                .help("Wallpaper, widgets and what the start page shows")
+        } else {
+            Button(action: toggle) {
+                label
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 7)
+                    .popupGlass(in: Capsule())
+                    .contentShape(Capsule())
             }
-            .font(.system(size: 12, weight: .medium))
-            .padding(.horizontal, 13)
-            .padding(.vertical, 7)
-            .popupGlass(in: Capsule())
-            .scaleEffect(hovering ? 1.04 : 1)
-            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help("Wallpaper, widgets and what the start page shows")
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hovering)
-        .glassPopover(isPresented: $open, arrowEdge: .top) { StartCustomiser() }
-        .help("Wallpaper, widgets and what the start page shows")
+    }
+
+    private var label: some View {
+        HStack(spacing: 6) {
+            Image(systemName: open ? "xmark" : "paintbrush.pointed.fill")
+                .contentTransition(.symbolEffect(.replace))
+                .rotationEffect(.degrees(hovering && !open ? -14 : 0))
+                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hovering)
+            Text(open ? "Done" : "Customise")
+                .contentTransition(.opacity)
+        }
+        .font(.system(size: 12.5, weight: .medium))
     }
 }

@@ -24,6 +24,9 @@ struct StartPage: View {
     /// The parts last shown, and a nudge to lay the page out again once a resize ends.
     @MainActor private static var lastShown: [Part]?
     @State private var resizeEnded = 0
+    /// Customise and the widget gallery. Only the layer above the page reads these, so opening
+    /// and closing them never lays out or recomputes the page itself.
+    @State private var overlays = StartOverlays()
 
     init(model: BrowserModel) {
         self.model = model
@@ -34,8 +37,11 @@ struct StartPage: View {
     var body: some View {
         let favouriteHosts = Set(bookmarks.items(in: nil).prefix(12).compactMap { $0.url.host?.lowercased().strippingWWW })
         let hideAdult = !showAdult
-        let suggestions = showSuggestions ? history.frequentSites(limit: hideAdult ? 12 : 6, excluding: favouriteHosts)
-            .filter { !hideAdult || !AdultSites.isAdult($0.url) }.prefix(6).map { $0 } : []
+        let suggestions = showSuggestions
+            ? PopularSites.mix(yours: history.frequentSites(limit: 12, excluding: favouriteHosts)
+                                .filter { !hideAdult || !AdultSites.isAdult($0.url) },
+                               excluding: favouriteHosts, hidden: history.hiddenHosts)
+            : []
         let profile = model.profileID
         let closedTabs = showClosed ? closed.tabs.filter { $0.profile == profile && (!hideAdult || !AdultSites.isAdult($0.url)) } : []
         let picture = backdrop.image != nil
@@ -44,31 +50,21 @@ struct StartPage: View {
             Color.clear.background { StartBackdrop() }
             let parts = startParts(closedTabs: closedTabs, suggestions: suggestions)
             GeometryReader { geo in
-                let width = min(980, geo.size.width - 72)
+                let width = min(860, geo.size.width - 72).rounded()
                 let shown = settled(fitting(parts, available: geo.size.height - 112))
-                page(shown, width: width, closedTabs: closedTabs, suggestions: suggestions, picture: picture)
+                // One container for all the page's glass, so the system draws it as one: separate
+                // panes each sampling the page behind them can leave squares of stale picture.
+                StartGlassContainer {
+                    page(shown, width: width, closedTabs: closedTabs, suggestions: suggestions, picture: picture)
+                }
                     .frame(width: max(width, 0))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, 30)
             }
             .clipped()
-            // The wallpaper's credit, and Customise.
-            VStack {
-                Spacer()
-                HStack(alignment: .bottom) {
-                    if let credit = backdrop.credit {
-                        Text(credit)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.white.opacity(0.6))
-                            .lineLimit(1)
-                            .transition(.opacity)
-                    }
-                    Spacer(minLength: 12)
-                    CustomiseButton()
-                }
-                .padding(16)
-            }
+            StartOverlayLayer(overlays: overlays, model: model)
         }
+        .environment(\.openWidgetGallery) { [overlays] in overlays.openGallery() }
         // On a picture everything reads as on dark glass.
         .environment(\.colorScheme, picture ? .dark : colorScheme)
         .animation(.smooth(duration: 0.3), value: closed.tabs.count)
@@ -144,7 +140,7 @@ struct StartPage: View {
             ForEach(parts, id: \.self) { part in
                 Group {
                     switch part {
-                    case .widgets: StartWidgetsRow(model: model).riseIn(1)
+                    case .widgets: StartWidgetsRow(model: model, width: width).riseIn(1)
                     case .favourites: favouritesDock(width: width).riseIn(2)
                     case .more: moreRow(width: width, closedTabs: closedTabs, suggestions: suggestions).riseIn(3)
                     }
@@ -174,7 +170,8 @@ struct StartPage: View {
             .font(.system(size: 14, weight: picture ? .medium : .regular))
             .foregroundStyle(picture ? AnyShapeStyle(.white.opacity(0.88)) : AnyShapeStyle(.secondary))
         }
-        .shadow(color: .black.opacity(picture ? 0.5 : 0), radius: 6, y: 1)
+        // Only on a picture: an invisible shadow would still draw the header off screen.
+        .modifier(PictureShadow(on: picture))
         .frame(maxWidth: .infinity)
     }
 
@@ -186,11 +183,11 @@ struct StartPage: View {
                 FavouriteTile(bookmark: bookmark, model: model)
             }
         }
-        .padding(.horizontal, 14)
         .padding(.top, 14)
         .padding(.bottom, 10)
+        .frame(width: width)   // the same width as the widgets and the panels
         .startGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 5)
+        .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.16), radius: 10, y: 5) }
     }
 
     /// Suggestions and recently closed tabs, side by side on glass.
@@ -201,7 +198,11 @@ struct StartPage: View {
         let columns = (showClosed ? width - 296 : width) >= 620 ? 3 : 2
         return HStack(alignment: .top, spacing: 16) {
             if showSuggestions {
-                StartPanel(title: "Suggestions") {
+                StartPanel(title: "Popular Sites") {
+                    Text("Based on your browsing")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                } content: {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
                         ForEach(suggestions.prefix(columns * 2)) { site in SuggestionRow(site: site, model: model) }
                     }
@@ -274,7 +275,7 @@ private struct StartPanel<Content: View, Accessory: View>: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .startGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.14), radius: 10, y: 5)
+        .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.14), radius: 10, y: 5) }
     }
 }
 
@@ -435,7 +436,7 @@ private struct SuggestionRow: View {
             Button { model.open(site.url, inNewTab: true) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
             Button { model.bookmarks.toggle(url: site.url, title: site.title) } label: { Label("Add to Favourites", systemImage: "star") }
             Divider()
-            Button { model.history.hideFromStartPage(site.host) } label: { Label("Remove from Suggestions", systemImage: "eye.slash") }
+            Button { model.history.hideFromStartPage(site.host) } label: { Label("Remove from Popular Sites", systemImage: "eye.slash") }
         }
     }
 }
@@ -485,5 +486,119 @@ private struct DeveloperUnlockLogo: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { SettingsOpener.open(tab: .updates) }
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// On macOS 26, one Liquid Glass container for the whole start page.
+private struct StartGlassContainer<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: 0) { content }
+        } else {
+            content
+        }
+    }
+}
+
+/// A soft shadow under the header, so it reads over a wallpaper.
+private struct PictureShadow: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.shadow(color: .black.opacity(0.5), radius: 6, y: 1) } else { content }
+    }
+}
+
+/// Whether Customise or the widget gallery is open.
+@MainActor @Observable
+final class StartOverlays {
+    var customising = false
+    var gallery = false
+
+    func toggleCustomise() {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { customising.toggle() }
+    }
+    func closeCustomise() {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.92)) { customising = false }
+    }
+    func openGallery() {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+            customising = false
+            gallery = true
+        }
+    }
+    func closeGallery() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) { gallery = false }
+    }
+}
+
+/// Above the page: the wallpaper's credit, Customise (its panel grows up out of the button,
+/// always inside the page), and the widget gallery over the page dimmed behind it.
+private struct StartOverlayLayer: View {
+    let overlays: StartOverlays
+    let model: BrowserModel
+    @ObservedObject private var backdrop = BackdropStore.shared
+
+    var body: some View {
+        ZStack {
+            // Clicking anywhere else closes Customise.
+            if overlays.customising {
+                Color.black.opacity(0.001)
+                    .onTapGesture { overlays.closeCustomise() }
+            }
+            VStack(alignment: .trailing, spacing: 10) {
+                Spacer()
+                if overlays.customising {
+                    StartCustomiser(editWidgets: overlays.openGallery)
+                        .overlayGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .transition(.scale(scale: 0.92, anchor: .bottomTrailing).combined(with: .opacity))
+                        .background(Button("", action: overlays.closeCustomise).keyboardShortcut(.cancelAction).opacity(0))
+                }
+                HStack(alignment: .bottom) {
+                    if let credit = backdrop.credit {
+                        Text(credit)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                            .transition(.opacity)
+                    }
+                    Spacer(minLength: 12)
+                    CustomiseButton(open: overlays.customising, toggle: overlays.toggleCustomise)
+                }
+                .padding(16)
+            }
+            if overlays.gallery {
+                Color.black.opacity(0.3)
+                    .onTapGesture { overlays.closeGallery() }
+                    .transition(.opacity)
+                GeometryReader { geo in
+                    ViewThatFits(in: .vertical) {
+                        WidgetGallery(model: model, close: overlays.closeGallery)
+                        ScrollView { WidgetGallery(model: model, close: overlays.closeGallery) }
+                            .scrollIndicators(.never)
+                            .frame(maxHeight: geo.size.height - 48)
+                    }
+                    .overlayGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .background(Button("", action: overlays.closeGallery).keyboardShortcut(.cancelAction).opacity(0))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .transition(.scale(scale: 0.95).combined(with: .opacity))
+            }
+        }
+    }
+}
+
+private extension View {
+    /// Customise and the gallery: Liquid Glass on macOS 26, drawn by the system (the frosted glass
+    /// blurred the whole window again on every frame of their animation). Before, the popup glass.
+    @ViewBuilder
+    func overlayGlass<S: InsettableShape>(in shape: S) -> some View {
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular.tint(.black.opacity(0.28)), in: shape)
+                .environment(\.colorScheme, .dark)
+        } else {
+            popupGlass(in: shape)
+                .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+        }
     }
 }

@@ -542,3 +542,64 @@ enum BrowserImporter {
         return DispatchQueue.main.sync { HistoryStore.shared.add(imported: imported) }
     }
 }
+
+/// Popular Sites on the start page: the sites you visit most, then well-known sites for where
+/// you are (Amazon, YouTube, X, Facebook…) until your own browsing fills the space. Sign-in
+/// pages, admin panels and test addresses are left out: nobody wants those suggested.
+enum PopularSites {
+    private static let uk = Locale.current.region?.identifier == "GB"
+
+    /// (name, address), best known first.
+    static let wellKnown: [(String, String)] = [
+        ("Amazon", uk ? "https://www.amazon.co.uk/" : "https://www.amazon.com/"),
+        ("YouTube", "https://www.youtube.com/"),
+        ("X", "https://x.com/"),
+        ("Facebook", "https://www.facebook.com/"),
+        ("Instagram", "https://www.instagram.com/"),
+        ("Reddit", "https://www.reddit.com/"),
+        ("Wikipedia", "https://www.wikipedia.org/"),
+        ("Netflix", "https://www.netflix.com/"),
+        ("eBay", uk ? "https://www.ebay.co.uk/" : "https://www.ebay.com/"),
+        (uk ? "BBC" : "CNN", uk ? "https://www.bbc.co.uk/" : "https://www.cnn.com/"),
+        ("LinkedIn", "https://www.linkedin.com/"),
+    ]
+
+    /// Up to `count` sites: up to half from your browsing, the rest well-known ones you don't
+    /// already have as favourites, haven't hidden, and aren't among yours.
+    static func mix(yours: [FrequentSite], excluding: Set<String>, hidden: Set<String>, count: Int = 6) -> [FrequentSite] {
+        let own = yours.filter { isUseful($0.host) }
+        let mine = Array(own.prefix(count / 2))
+        var taken = Set(mine.map { family($0.host) }).union(excluding.map(family)).union(hidden.map(family))
+        var popular: [FrequentSite] = []
+        for (name, address) in wellKnown where popular.count < count - mine.count {
+            guard let url = URL(string: address), let host = url.host?.lowercased().strippingWWW,
+                  !taken.contains(family(host)) else { continue }
+            taken.insert(family(host))
+            popular.append(FrequentSite(host: host, title: name, url: url, score: 0, lastVisit: .distantPast))
+        }
+        // Not enough well-known ones left: more of yours.
+        let more = own.dropFirst(mine.count).filter { !taken.contains(family($0.host)) }.prefix(count - mine.count - popular.count)
+        return mine + popular + more
+    }
+
+    /// Worth suggesting: not a sign-in or admin page, a bare address, or a test site.
+    static func isUseful(_ host: String) -> Bool {
+        let first = host.split(separator: ".").first.map(String.init) ?? host
+        if ["accounts", "account", "login", "signin", "auth", "admin", "id", "sso", "secure", "localhost"].contains(first) { return false }
+        if host.allSatisfy({ $0.isNumber || $0 == "." || $0 == ":" }) { return false }
+        if ["example.com", "example.org", "example.net"].contains(host) { return false }
+        return !(host.hasSuffix(".test") || host.hasSuffix(".local") || host.hasSuffix(".localhost") || host.hasSuffix(".internal"))
+    }
+
+    /// One name per site, so amazon.co.uk and amazon.com, or x.com and twitter.com, count once.
+    private static func family(_ host: String) -> String {
+        if host == "twitter.com" || host == "x.com" { return "x" }
+        if host == "youtu.be" { return "youtube" }
+        let labels = host.split(separator: ".")
+        guard labels.count >= 2 else { return host }
+        // The name before the public suffix (co.uk, com.au, …).
+        let short = ["co", "com", "org", "net", "ac", "gov"]
+        if labels.count >= 3, short.contains(String(labels[labels.count - 2])) { return String(labels[labels.count - 3]) }
+        return String(labels[labels.count - 2])
+    }
+}

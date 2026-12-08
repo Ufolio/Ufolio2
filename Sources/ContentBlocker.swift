@@ -938,7 +938,9 @@ enum UserScripts {
       };
       function start() {
         if (!document.body) return;
-        new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+        observer = new MutationObserver(schedule);
+        observer.observe(document.body, { childList: true, subtree: true });
+        addEventListener('scroll', function () { lastScroll = Date.now(); }, { passive: true, capture: true });
         window.addEventListener('load', function () { setTimeout(window.__hushSweep, 1500); });
         schedule();
       }
@@ -970,12 +972,17 @@ enum UserScripts {
         });
       }
 
-      // At most one scan every 0.8 s, in idle time, never in a background tab, and at most 25
-      // per page (endless feeds stop costing anything after that).
-      var timer = null;
+      // At most one scan every 0.8 s, never while you're scrolling (a scan reads the whole page,
+      // and landing mid-scroll it cost a frame or two), never in a background tab, and at most 25
+      // per page: after that the page isn't watched at all (endless feeds cost nothing more).
+      var timer = null, observer = null, lastScroll = 0;
       function schedule() {
-        if (!active || timer || document.hidden || sweeps >= 25) return;
-        timer = setTimeout(function () { timer = null; sweeps++; idle(sweep); }, 800);
+        if (!active || timer || document.hidden) return;
+        if (sweeps >= 25) { if (observer) { observer.disconnect(); observer = null; } return; }
+        timer = setTimeout(function run() {
+          if (Date.now() - lastScroll < 500) { timer = setTimeout(run, 500); return; }
+          timer = null; sweeps++; idle(sweep);
+        }, 800);
       }
       document.addEventListener('visibilitychange', function () { if (!document.hidden) schedule(); });
     })();

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.0-beta.5
+- WIDGETS: small, medium and large designs for each widget, chosen from a new widget gallery
+- WEATHER: animated sky for the weather right now, plus a 5-day forecast on the large widget
+- POPULAR SITES: your most-visited sites alongside well-known ones, on the start page
+- What's New: redesigned, with smooth scrolling
+- Calendar: point at a day to highlight it, click to open Calendar
+- Customise: opens and closes smoothly, on Liquid Glass
+- Bug fixes and performance improvements
+
 ## 0.63.0-beta.4
 - Bug fixes and performance improvements
 - YouTube: videos start reliably again (Head Start no longer loads video sites ahead)
