@@ -45,7 +45,7 @@ private struct UfolioGlass<S: InsettableShape>: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            let glass = lift > 0 ? Glass.regular.tint(Color.white.opacity(lift)) : .regular
+            let glass = lift > 0 ? Glass.regular.tint(Color.white.opacity(lift)) : Glass.regular.tint(GreenGlass.nightTop.opacity(0.14))
             content.glassEffect(interactive ? glass.interactive() : glass, in: shape)
         } else {
             content
@@ -69,21 +69,41 @@ extension View {
     }
 }
 
-/// Every popup's look (toolbar panels, dialogs, What's New, Sync, AutoFill, tab previews): dark
-/// frosted glass with a deep navy tint and soft blue and violet glows, the same in Light and Dark Mode.
+/// Ufolio's one glass: frosted, lightly tinted Ufolio green (the Setup Guide's look). Black-based
+/// in Dark Mode, white-based in Light Mode. Behind the browser window, the tab column, the start
+/// page, Settings, History, the Setup Guide and the bars over a page.
+struct GreenGlass: View {
+    var blending: NSVisualEffectView.BlendingMode = .behindWindow
+    /// Always the dark version (popups), whatever the window's appearance.
+    var alwaysDark = false
+    @Environment(\.colorScheme) private var scheme
+
+    static let nightTop = Color(red: 0.10, green: 0.32, blue: 0.19)
+    static let nightBottom = Color(red: 0.05, green: 0.19, blue: 0.12)
+
+    var body: some View {
+        let night = alwaysDark || scheme == .dark
+        ZStack {
+            VisualEffect(material: night ? .hudWindow : .sidebar, blending: blending,
+                         appearance: alwaysDark ? NSAppearance(named: .darkAqua) : nil, alwaysActive: alwaysDark)
+            LinearGradient(colors: night ? [Self.nightTop, Self.nightBottom]
+                                         : [Color(red: 0.86, green: 0.96, blue: 0.89), Color(red: 0.79, green: 0.92, blue: 0.83)],
+                           startPoint: .top, endPoint: .bottom)
+                .opacity(alwaysDark ? 0.55 : night ? 0.42 : 0.3)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Every popup's look (toolbar panels, popovers, dialogs, What's New, Sync, AutoFill, tab
+/// previews): the green glass, always dark, with a faint sheen across the top.
 struct PopupGlassBackground: View {
     var blending: NSVisualEffectView.BlendingMode = .behindWindow
 
     var body: some View {
         ZStack {
-            VisualEffect(material: .hudWindow, blending: blending, appearance: NSAppearance(named: .darkAqua), alwaysActive: true)
-            LinearGradient(colors: [Color(hue: 0.63, saturation: 0.55, brightness: 0.17).opacity(0.72),
-                                    Color(hue: 0.7, saturation: 0.5, brightness: 0.1).opacity(0.8)],
-                           startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Color(hue: 0.6, saturation: 0.75, brightness: 0.62).opacity(0.22), .clear],
-                           center: .topLeading, startRadius: 0, endRadius: 360)
-            RadialGradient(colors: [Color(hue: 0.74, saturation: 0.65, brightness: 0.55).opacity(0.16), .clear],
-                           center: .bottomTrailing, startRadius: 0, endRadius: 360)
+            GreenGlass(blending: blending, alwaysDark: true)
+            LinearGradient(colors: [.white.opacity(0.05), .clear], startPoint: .top, endPoint: .center)
         }
     }
 }
@@ -100,7 +120,7 @@ extension View {
     func popupGlass<S: InsettableShape>(in shape: S, blending: NSVisualEffectView.BlendingMode = .withinWindow) -> some View {
         environment(\.colorScheme, .dark)
             .background(PopupGlassBackground(blending: blending).clipShape(shape))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.05)],
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.06)],
                                                        startPoint: .top, endPoint: .bottom), lineWidth: 1))
     }
 

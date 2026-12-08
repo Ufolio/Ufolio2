@@ -53,8 +53,7 @@ struct BrowserWindow: View {
             } else {
                 // The lighter window material: the desktop shows through a little more than the
                 // title-bar one used before.
-                VisualEffect(material: .underWindowBackground, blending: .behindWindow)
-                if AlienTheme.isActive(theme) { AlienTheme.glass }
+                GreenGlass()
             }
         }
         .ignoresSafeArea()
@@ -353,22 +352,22 @@ struct BrowserWindow: View {
             TranslationHost()
             // "Add to Ufolio" on Chrome Web Store pages (takes no space anywhere else).
             SelectedTab(model: model) { tab in
-                WebStoreBar(tab: tab).background(VisualEffect(material: .titlebar))
+                WebStoreBar(tab: tab).background(GreenGlass(blending: .withinWindow))
             }
             // What torrent site mode stopped (only with Torrent tools on, on torrent sites).
             SelectedTab(model: model) { tab in
-                TorrentGuardBar(tab: tab).background(VisualEffect(material: .titlebar))
+                TorrentGuardBar(tab: tab).background(GreenGlass(blending: .withinWindow))
             }
             SelectedTab(model: model) { tab in
-                HeavyPageBar(tab: tab).background(VisualEffect(material: .titlebar))
+                HeavyPageBar(tab: tab).background(GreenGlass(blending: .withinWindow))
             }
             // "You visit this site a lot: add it to your Favourites?" (no space otherwise).
             SelectedTab(model: model) { tab in
-                BookmarkOfferBar(tab: tab).background(VisualEffect(material: .titlebar))
+                BookmarkOfferBar(tab: tab).background(GreenGlass(blending: .withinWindow))
             }
             // "This site is asking you to turn off Force Field": remove the message?
             SelectedTab(model: model) { tab in
-                AdWallBar(tab: tab).background(VisualEffect(material: .titlebar))
+                AdWallBar(tab: tab).background(GreenGlass(blending: .withinWindow))
             }
 
             HStack(spacing: 0) {

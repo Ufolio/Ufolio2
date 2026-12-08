@@ -117,7 +117,7 @@ struct SettingsView: View {
                 sidebar
                     .frame(width: 250)
                     // Frosted, like the browser's own sidebar.
-                    .background(VisualEffect(material: .sidebar, blending: .behindWindow))
+                    .background(GreenGlass())
                 Rectangle().fill(SettingsColors.divider).frame(width: 1)
                 detail
             }
@@ -242,7 +242,7 @@ struct SettingsView: View {
         }
         // The whole window is frosted glass: your desktop shows softly through it.
         .background {
-            VisualEffect(material: .underWindowBackground, blending: .behindWindow)
+            GreenGlass()
         }
         .onChange(of: tab) { _, _ in scrolled = false }
     }
@@ -2377,7 +2377,7 @@ private struct AddCardSheet: View {
         }
         .padding(28)
         .frame(width: 420)
-        .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
+        .background(GreenGlass().ignoresSafeArea())
         .animation(SettingsMotion.hover, value: error)
     }
 

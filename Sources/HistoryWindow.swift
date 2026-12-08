@@ -159,7 +159,7 @@ private struct HistoryWindowContent: View {
                 list
             }
         }
-        .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
+        .background(GreenGlass().ignoresSafeArea())
         // ⌘F: to the search field.
         .background { Button("") { searchFocused = true }.keyboardShortcut("f").hidden() }
         .frame(width: 1000, height: 700)   // one size, as it opens: not resized

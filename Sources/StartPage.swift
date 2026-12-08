@@ -49,8 +49,7 @@ struct StartPage: View {
             // desktop showing softly through (with the Area 51 theme's faint green aurora).
             Color.clear.background {
                 ZStack {
-                    VisualEffect(material: .underWindowBackground, blending: .behindWindow)
-                    if AlienTheme.isActive(theme) { AlienTheme.aurora }
+                    GreenGlass()
                 }
                 .allowsHitTesting(false)
             }
