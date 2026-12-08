@@ -438,9 +438,11 @@ struct LogoSnow: View {
     let landings: [(CGFloat, CGFloat, CGFloat)]
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
     @Environment(\.colorScheme) private var scheme
+    /// Still while the window is behind another app, rather than drawing on unseen.
+    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || activeState == .inactive)) { context in
             let t = reduceMotion ? 4.0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
             Canvas(rendersAsynchronously: false) { gc, size in
                 if scheme == .light { gc.addFilter(.shadow(color: Color(red: 0.2, green: 0.3, blue: 0.5).opacity(0.35), radius: 1)) }

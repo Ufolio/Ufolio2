@@ -174,7 +174,10 @@ struct StartPage: View {
             .font(.system(size: 14, weight: picture ? .medium : .regular))
             .foregroundStyle(picture ? AnyShapeStyle(.white.opacity(0.88)) : AnyShapeStyle(.secondary))
         }
-        // …and on the lettering, falling from above the logo.
+        // Only on a picture: an invisible shadow would still draw the header off screen.
+        .modifier(PictureShadow(on: picture))
+        // …and on the lettering, falling from above the logo. Outside the shadow, so it isn't
+        // worked out afresh 30 times a second.
         .overlay(alignment: .top) {
             if christmas {
                 LogoSnow(landings: [(238, 282, 60), (186, 334, 136)])
@@ -182,8 +185,6 @@ struct StartPage: View {
                     .offset(y: -62)
             }
         }
-        // Only on a picture: an invisible shadow would still draw the header off screen.
-        .modifier(PictureShadow(on: picture))
         .frame(maxWidth: .infinity)
     }
 

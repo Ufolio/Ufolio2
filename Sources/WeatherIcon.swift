@@ -25,8 +25,13 @@ struct WeatherIcon: View {
         }
     }
 
+    /// Still in the widget gallery's previews (one moving sky is plenty), and while the window is
+    /// behind another app, rather than drawing on unseen.
+    @Environment(\.widgetPreview) private var preview
+    @Environment(\.controlActiveState) private var activeState
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || preview || activeState == .inactive)) { context in
             scene(reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600))
         }
         .frame(width: size, height: size)

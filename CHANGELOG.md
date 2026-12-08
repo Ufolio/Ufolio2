@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.63.0-beta.7
+- Start page: smoother with a picture background, and its animations rest while the window is behind other apps
+- Widget gallery: lighter and smoother to open
+- Bug fixes and performance improvements
+
 ## 0.63.0-beta.6
 - CHRISTMAS: snow falls and settles on the Ufolio logo, plus a festive notice with Ufolio's aliens in the snow (turn off with Festivities in Customise)
 - START PAGE BUTTON: a round button by Back takes you to the start page from anywhere (⇧⌘H)
