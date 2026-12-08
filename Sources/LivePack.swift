@@ -286,7 +286,7 @@ enum Announcements {
                 && (a.audience?.includes(version: LivePack.version, channel: LivePack.channel) ?? true)
         }) else { return }
         seen.insert(due.id)
-        UserDefaults.standard.set(Array(seen).suffix(200), forKey: seenKey)
+        UserDefaults.standard.set(Array(Array(seen).suffix(200)), forKey: seenKey)   // an Array: a slice crashes UserDefaults
         model.notices.announce(title: due.title, detail: due.detail, symbol: due.symbol, color: due.color)
     }
 }
