@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Combine
 import SystemConfiguration
+import CryptoKit
 
 /// Ufolio Sync: bookmarks, history, open tabs and settings, the same on every Mac
 /// you use, through your own iCloud Drive. No account and no Ufolio servers.
@@ -67,6 +68,8 @@ final class UfolioSync: ObservableObject {
 
     enum Status: Equatable {
         case off, needsICloud, syncing, upToDate, failed(String)
+        /// Your other Macs sync with a pairing code this Mac hasn't been given yet (see SyncLock).
+        case needsCode
     }
 
     struct Device: Identifiable, Equatable {
@@ -201,6 +204,14 @@ final class UfolioSync: ObservableObject {
         devices = []
     }
 
+    /// The pairing code typed on this Mac (from one that already syncs). False if it's not right.
+    @MainActor
+    func pair(with typed: String) async -> Bool {
+        guard let folder = Self.folder, SyncLock.pair(with: typed, in: folder) else { return false }
+        await sync()
+        return true
+    }
+
     /// Takes a Mac you no longer use off the list (its file goes from iCloud Drive).
     func forget(_ device: Device) {
         guard !device.isThisMac, let folder = Self.folder else { return }
@@ -319,16 +330,23 @@ final class UfolioSync: ObservableObject {
         let round = generation
         // Rounds in the background stay quiet (the toolbar icon pulsed every 45 seconds); only
         // the first, or one after a problem, shows "Syncing…".
-        if status != .upToDate { status = .syncing }
+        if status != .upToDate && status != .needsCode { status = .syncing }
         defer {
             running = false
             if again { again = false; syncSoon(after: 1) }
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Encrypted with the pairing code: until this Mac has it, nothing is read or written.
+            let key: SymmetricKey
+            switch SyncLock.state(in: folder) {
+            case .ready(let k): key = k
+            case .needsCode: status = .needsCode; return
+            case .waiting: syncSoon(after: 5); return
+            }
             let me = deviceID
             let known = others.mapValues(\.date)
-            let read = await Task.detached(priority: .utility) { Self.readOthers(in: folder, except: me, known: known) }.value
+            let read = await Task.detached(priority: .utility) { Self.readOthers(in: folder, except: me, known: known, key: key) }.value
             for (id, entry) in read.changed { others[id] = entry }
             for id in others.keys where !read.present.contains(id) { others[id] = nil }
             // Only when something changed, here or on another Mac: going through all of history
@@ -349,7 +367,7 @@ final class UfolioSync: ObservableObject {
             // What was just put in place counts as this Mac's own now.
             collectHere(joining: false)
             guard round == generation, isOn else { return }   // turned off meanwhile
-            try await writeMine(to: folder)
+            try await writeMine(to: folder, key: key)
             guard round == generation, isOn else { return }
             lastSynced = Date()
             UserDefaults.standard.set(lastSynced, forKey: Key.last)
@@ -362,7 +380,7 @@ final class UfolioSync: ObservableObject {
     }
 
     /// The other Macs' files (only those changed since last read), away from the main thread.
-    private static func readOthers(in folder: URL, except me: String, known: [String: Date])
+    private static func readOthers(in folder: URL, except me: String, known: [String: Date], key: SymmetricKey)
         -> (changed: [String: (date: Date, file: SyncFile)], present: Set<String>) {
         let manager = FileManager.default
         guard let names = try? manager.contentsOfDirectory(atPath: folder.path) else { return ([:], []) }
@@ -387,7 +405,8 @@ final class UfolioSync: ObservableObject {
             let url = folder.appendingPathComponent(name)
             let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             if known[id] == date { continue }
-            guard let data = try? Data(contentsOf: url), data.count < 60_000_000,
+            // Sealed with your pairing code (or plain, from a Mac still on an older Ufolio).
+            guard let raw = try? Data(contentsOf: url), raw.count < 60_000_000, let data = SyncLock.open(raw, with: key),
                   let file = try? Self.decoder.decode(SyncFile.self, from: data) else { continue }
             // (A Mac still on an older Ufolio writes times pushed far into the future.)
             changed[id] = (date, file.repairingDates())
@@ -396,7 +415,7 @@ final class UfolioSync: ObservableObject {
     }
 
     @MainActor
-    private func writeMine(to folder: URL) async throws {
+    private func writeMine(to folder: URL, key: SymmetricKey) async throws {
         mine.device = deviceID
         mine.name = deviceName
         mine.laptop = Self.isLaptop
@@ -422,14 +441,18 @@ final class UfolioSync: ObservableObject {
             let comparable = try Self.encoder.encode(check)
             // Just opened: compare with what's already there (it used to be written again at every launch).
             var before = unchanged
-            if before == nil, let data = try? Data(contentsOf: target), var there = try? Self.decoder.decode(SyncFile.self, from: data) {
+            let existing = try? Data(contentsOf: target)
+            if before == nil, let existing, let data = SyncLock.open(existing, with: key),
+               var there = try? Self.decoder.decode(SyncFile.self, from: data) {
                 there.updated = nil
                 before = try? Self.encoder.encode(there)
             }
-            if fresh, comparable == before, FileManager.default.fileExists(atPath: target.path) { return (comparable, false) }
+            // A plain file left by an older Ufolio is replaced with a sealed one straight away.
+            let sealedThere = existing.map(SyncLock.isSealed) ?? false
+            if fresh, comparable == before, sealedThere { return (comparable, false) }
             var stamped = file
             stamped.updated = now
-            let data = try Self.encoder.encode(stamped)
+            let data = try SyncLock.seal(try Self.encoder.encode(stamped), with: key)
             try data.write(to: target, options: .atomic)
             var kept = full
             kept.updated = now

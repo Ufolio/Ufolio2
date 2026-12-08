@@ -6,6 +6,7 @@
 - Tab Sleep: tabs with something you've typed and not sent stay awake, so drafts are never lost
 - Head Start: pauses on Low Data Mode and iPhone hotspots to save your data
 - Sync: changes from your other Macs arrive in seconds
+- Sync: everything is encrypted with a pairing code, so only your Macs can read it
 
 ## 0.63.0-beta.2
 

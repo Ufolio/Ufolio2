@@ -137,7 +137,8 @@ No bloat. No probing. No nonsense. Just *Ufolio*.
   **quick translation**.
 - **Link Preview**: ⌥-click a link to peek at it in a floating card without leaving your page.
 - **Sync**: bookmarks, history, open tabs and settings, the same on every Mac you use, through
-  your own iCloud Drive. No account and no Ufolio servers.
+  your own iCloud Drive, encrypted with a pairing code only your Macs know. No account and no
+  Ufolio servers.
 - **Search Tabs (⇧⌘A)** to find any open tab, and a **History center** with Recently Closed tabs
   and export.
 - **Compact Mode**: hide the tabs and toolbar so the page fills the window (More menu ›
@@ -188,7 +189,9 @@ All settings live in **Ufolio Browser › Settings…** (⌘,).
 
 - Live search suggestions send what you type in the address bar to your chosen search engine,
   like every browser does. You can turn them off in Settings › General.
-- Sync goes through your own iCloud Drive, Mac to Mac. Ufolio never sees it.
+- Sync goes through your own iCloud Drive, Mac to Mac. Ufolio never sees it, and each Mac's file
+  is encrypted (AES-256-GCM) with a key from a pairing code that stays on your Macs, so nobody else
+  who can see your iCloud Drive can read your bookmarks, history or tabs.
 - Force Field's rules and PushQuick (wording and feature switches) are downloaded from
   this repository every few hours: plain downloads with no identifiers, each signed with the
   project's key, so a changed copy is refused.
@@ -311,7 +314,7 @@ within about 4 hours. Every key and switch is listed in [live/README.md](live/RE
 | `Sources/AdWall.swift` | Spots and removes "turn off your ad blocker" walls |
 | `Sources/LivePack.swift` | PushQuick: wording and feature switches from GitHub |
 | `Sources/BurnerMail.swift`, `Sources/BurnerMailView.swift` | Cloak: throwaway addresses and their inbox |
-| `Sources/Sync.swift`, `Sources/SyncWindow.swift` | Sync through iCloud Drive |
+| `Sources/Sync.swift`, `Sources/SyncWindow.swift`, `Sources/SyncLock.swift` | Sync through iCloud Drive, and its encryption |
 | `Sources/HistoryWindow.swift` | The History center |
 | `Sources/CleanLinks.swift` | Removes tracking tags from links |
 | `Sources/Lookalike.swift` | Look-alike impostor site warnings |
