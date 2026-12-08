@@ -11,6 +11,7 @@ struct PerformanceSettings: View {
     @AppStorage(Prefs.pauseBackgroundMedia) private var pauseMedia = false
     @AppStorage(Prefs.clearCacheOnQuit) private var clearCacheOnQuit = true
     @AppStorage(Prefs.preloadPages) private var preloadPages = true
+    @AppStorage(VideoCodecs.qualityKey) private var videoQuality = "best"
     @ObservedObject private var center = PerformanceCenter.shared
     @State private var usage = PerformanceCenter.Usage()
     private let tick = Timer.publish(every: 5, tolerance: 2, on: .main, in: .default).autoconnect()
@@ -48,6 +49,16 @@ struct PerformanceSettings: View {
                                isOn: Binding(get: { pauseMedia || center.isEco }, set: { pauseMedia = $0 }))
                     .disabled(center.isEco)
             } header: { SectionTitle("Energy") }
+
+            Section {
+                Picker("YouTube video quality", selection: $videoQuality) {
+                    Text("Best (up to 4K)").tag("best")
+                    Text("Smoothest (lightest on your Mac)").tag("smooth")
+                }
+                .onChange(of: videoQuality) { _, _ in ContentBlocker.shared.refresh() }
+            } header: { SectionTitle("Video") } footer: {
+                Footnote("Best plays every video in the sharpest stream for its size on screen. Smoothest keeps to the formats your Mac's graphics chip decodes, which is lighter on older Macs but stops at 1080p. Eco and Low Power Mode always use Smoothest. Reload a video to switch.")
+            }
 
             Section {
                 VStack(alignment: .leading, spacing: 10) {

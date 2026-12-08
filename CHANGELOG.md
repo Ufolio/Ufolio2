@@ -1,7 +1,10 @@
 # Changelog
 
 ## 0.63.0-beta.3
-
+- NEW START PAGE: clock, calendar and weather widgets, favourites on a glass dock, and everything on one screen
+- WALLPAPERS: NASA photographs or your own photo, chosen right from the start page with Customise
+- VIDEO QUALITY: YouTube plays in the sharpest stream for your screen, up to 4K
+- ONE LOOK: Ufolio's green frosted glass across windows, Settings and every popup
 - Bug fixes and performance improvements
 - Tab Sleep: tabs with something you've typed and not sent stay awake, so drafts are never lost
 - Head Start: pauses on Low Data Mode and iPhone hotspots to save your data

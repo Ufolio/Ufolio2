@@ -336,7 +336,8 @@ final class ContentBlocker: ObservableObject {
         if AutofillCenter.isEnabled { controller.addUserScript(AutofillCenter.script) }
         if Speed.prefetchOnHover { controller.addUserScript(Speed.prefetchSwitch) }
         controller.addUserScript(Speed.hoverScript)     // connects to a link's site as you point at it
-        if RemoteRules.shared.isOn("videoCodecs"), let codecs = VideoCodecs.script { controller.addUserScript(codecs) }   // hardware-decoded YouTube
+        if RemoteRules.shared.isOn("videoCodecs"), let codecs = VideoCodecs.script { controller.addUserScript(codecs) }   // YouTube's formats for this Mac
+        if let quality = VideoCodecs.qualityScript { controller.addUserScript(quality) }   // YouTube in its sharpest stream
     }
 
     // MARK: Sites without https

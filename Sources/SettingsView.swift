@@ -960,6 +960,7 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.startFrequent) private var startFrequent = true
     @AppStorage(Prefs.startRecentlyClosed) private var startClosed = true
     @AppStorage(Prefs.startShowAdult) private var startAdult = false
+    @AppStorage(Prefs.startWidgets) private var startWidgets = true
     @AppStorage(Prefs.showBookmarkBar) private var bookmarkBar = true
     @AppStorage(Prefs.siteColorToolbar) private var siteColor = true
     @AppStorage(Prefs.tabPreviews) private var tabPreviews = true
@@ -1027,6 +1028,12 @@ struct AppearanceSettings: View {
             }
 
             Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Wallpaper")
+                    WallpaperGrid()
+                }
+                .padding(.vertical, 4)
+                Toggle("Show widgets (clock, calendar and weather)", isOn: $startWidgets)
                 Toggle("Show greeting", isOn: $greeting)
                 Toggle("Show Recently Closed Tabs", isOn: $startClosed)
                 Toggle("Show Favourites", isOn: $startBookmarks)
