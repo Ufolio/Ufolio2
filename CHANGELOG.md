@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.0-beta.4
+- Bug fixes and performance improvements
+- YouTube: videos start reliably again (Head Start no longer loads video sites ahead)
+
 ## 0.63.0-beta.3
 - NEW START PAGE: clock, calendar and weather widgets, favourites on a glass dock, and everything on one screen
 - WALLPAPERS: NASA photographs or your own photo, chosen right from the start page with Customise

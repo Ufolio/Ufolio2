@@ -608,6 +608,9 @@ enum Preloader {
         // Links that do something rather than show something (sign out, unsubscribe, delete) are
         // never loaded early: a press you drag away from, or a pause on one, used to sign you out.
         if hasSideEffects(url) { return }
+        // Video sites are never loaded ahead: their player tried to start while held paused in
+        // the background, and once handed over it sat on black at 0:00 showing "playing".
+        if isVideoSite(host) { return }
         // Pages the tab would stop or change first (look-alikes, tracking redirects) aren't preloaded.
         if Lookalike.check(host: host) != nil || CleanLinks.skipRedirect(url) != nil
             || (CleanLinks.isEnabled && CleanLinks.cleaned(url) != nil) || TorrentTools.isAdNetwork(host)
@@ -643,6 +646,14 @@ enum Preloader {
                tab.url != pageBefore { ownLinkSites.insert(site) }
             discard()
         }
+    }
+
+    private static let videoSites = ["youtube.com", "youtu.be", "youtube-nocookie.com", "twitch.tv", "vimeo.com",
+                                     "dailymotion.com", "netflix.com", "primevideo.com", "disneyplus.com", "bbc.co.uk",
+                                     "tiktok.com", "kick.com", "rumble.com", "hulu.com", "max.com", "nowtv.com"]
+    static func isVideoSite(_ host: String) -> Bool {
+        let h = host.lowercased()
+        return videoSites.contains { h == $0 || h.hasSuffix("." + $0) }
     }
 
     /// Preloads after the pointer has rested for a moment (cancelled if it moves away).
