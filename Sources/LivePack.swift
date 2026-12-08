@@ -215,6 +215,17 @@ final class LivePack: @unchecked Sendable {
 
     /// Checks a couple of minutes after launch, then every 4 hours while Ufolio stays open.
     func startUpdates() {
+        #if UFOLIO_TESTS
+        // Testing only: UFOLIO_PACK_TEST=<file> uses that pack (unsigned) and shows its
+        // announcements a few seconds after launch, so a pack can be tried before it's sent.
+        if let path = ProcessInfo.processInfo.environment["UFOLIO_PACK_TEST"],
+           let data = FileManager.default.contents(atPath: path),
+           let test = try? JSONDecoder().decode(Pack.self, from: data) {
+            pack = test
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { Announcements.showDue() }
+            return
+        }
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + 110) {
             self.checkForUpdate()
             Announcements.showDue()   // one already downloaded and not yet seen
