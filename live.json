@@ -1,0 +1,39 @@
+{
+  "version": 7,
+  "text": {
+    "notice.headStart.frequent": "We preloaded {site} because you visit it often. Preloading makes your favourite sites open faster.",
+    "update.readyTitle": "Update Ready!",
+    "update.readyBy": "Good news: an update is ready to go. Installing takes just a moment. If now isn't a good time, it installs on its own after {date}.",
+    "update.ready": "Good news: an update is ready to go. Installing takes just a moment. If now isn't a good time, you can wait up to 7 days before it installs on its own."
+  },
+  "switches": {
+    "headStart": true,
+    "tabPreviews": true,
+    "bookmarkOffer": true,
+    "autoPiP": true,
+    "adWall": true
+  },
+  "announcements": [
+    {
+      "id": "pushquick-test-3",
+      "title": "Hello from PushQuick!",
+      "detail": "This announcement arrived without an update. PushQuick is working.",
+      "symbol": "megaphone.fill",
+      "color": "green",
+      "until": "2026-12-10",
+      "audience": {
+        "minVersion": "0.63.0-beta.2",
+        "channels": [
+          "beta"
+        ]
+      }
+    }
+  ],
+  "tuning": {
+    "memory.limitPercent": 40,
+    "memory.boostPercent": 45,
+    "memory.recentTabs": 12,
+    "memory.backKeepMinutes": 60,
+    "memory.readyPages": 3
+  }
+}
