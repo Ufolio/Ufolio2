@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.64.0-beta.2
+- START PAGE BUTTON: now Liquid Glass, glowing and flexing under your pointer
+- Bug fixes and performance improvements
+
 ## 0.64.0-beta.1
 - SETTINGS: switches with a Liquid Glass knob that swells into a clear lens as you press it
 - Bug fixes and performance improvements

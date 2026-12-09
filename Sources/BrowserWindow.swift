@@ -1027,8 +1027,7 @@ struct StartPageButton: View {
                 .interpolation(.high)
                 .frame(width: 19, height: 19)
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(.primary.opacity(hovering ? 0.14 : 0.07)))
-                .overlay(Circle().strokeBorder(.primary.opacity(0.1)))
+                .modifier(StartButtonGlass(hovering: hovering))
                 .scaleEffect(hovering ? 1.06 : 1)
                 .contentShape(Circle())
                 .frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
@@ -2548,5 +2547,21 @@ private struct NewTabArrival: ViewModifier {
                 guard !arrived, !reduceMotion else { return }
                 withAnimation(.spring(response: 0.46, dampingFraction: 0.78)) { arrived = true }
             }
+    }
+}
+
+
+/// The Start Page button's round backing: on macOS 26, interactive Liquid Glass (it glows and
+/// flexes under the pointer and as it's pressed); before, a soft tinted circle.
+private struct StartButtonGlass: ViewModifier {
+    let hovering: Bool
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            content
+                .background(Circle().fill(.primary.opacity(hovering ? 0.14 : 0.07)))
+                .overlay(Circle().strokeBorder(.primary.opacity(0.1)))
+        }
     }
 }
