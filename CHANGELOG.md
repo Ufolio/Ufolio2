@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.0-beta.11
+- FREE UP MEMORY: frees what reopening Ufolio would, with your tabs kept where they are (Settings and the Command Palette)
+- SMOOTHER SCROLLING: a new Frosted Window setting in Appearance. Off by default on Intel Macs, where a solid window scrolls much more smoothly
+- Tabs: pages that grow very large while you're away are quietly refreshed to a lighter copy
+- What's New: smoother scrolling
+- Sleep Other Tabs: puts every other tab to sleep again
+- Bug fixes and performance improvements
+
 ## 0.63.0-beta.10
 - MEMORY: Ufolio now makes fuller use of your Mac's memory, so tabs, Back and switching stay instant for longer
 - Tabs: your 20 most recent tabs always stay ready, and pages are kept for an instant Back for two hours

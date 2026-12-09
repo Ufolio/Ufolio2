@@ -81,8 +81,25 @@ struct GreenGlass: View {
     static let nightTop = Color(red: 0.10, green: 0.32, blue: 0.19)
     static let nightBottom = Color(red: 0.05, green: 0.19, blue: 0.12)
 
+    /// Frosted Window off (the default on Intel Macs): the window's own background is solid green.
+    /// Blurring the desktop behind the window is redone on every frame of a scroll, and on Intel
+    /// graphics that made macOS's window drawing work about a third harder than for Safari.
+    /// Popups and bars keep their glass.
+    @AppStorage(Prefs.frostedWindow) private var frostedWindow = !Prefs.isIntel
+
     var body: some View {
         let night = alwaysDark || scheme == .dark
+        if blending == .behindWindow, !alwaysDark, !frostedWindow {
+            LinearGradient(colors: night ? [Color(red: 0.08, green: 0.21, blue: 0.13), Color(red: 0.05, green: 0.13, blue: 0.09)]
+                                         : [Color(red: 0.89, green: 0.95, blue: 0.91), Color(red: 0.83, green: 0.91, blue: 0.86)],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+        } else {
+            frosted(night: night)
+        }
+    }
+
+    private func frosted(night: Bool) -> some View {
         ZStack {
             VisualEffect(material: night ? .hudWindow : .sidebar, blending: blending,
                          appearance: alwaysDark ? NSAppearance(named: .darkAqua) : nil, alwaysActive: alwaysDark)

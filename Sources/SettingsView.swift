@@ -971,6 +971,7 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.defaultZoom) private var zoom = 1.0
     @AppStorage(Prefs.launchSound) private var launchSound = true
     @AppStorage(Prefs.theme) private var alienTheme = "classic"
+    @AppStorage(Prefs.frostedWindow) private var frostedWindow = !Prefs.isIntel
     @AppStorage(Prefs.funEffects) private var funEffects = true
     @AppStorage(Prefs.showNotices) private var showNotices = true
 
@@ -1000,6 +1001,10 @@ struct AppearanceSettings: View {
                 DescribedToggle(title: "Area 51 alien theme",
                                 detail: "Radioactive-green accents, green-tinted glass, a green aurora on the start page and a green saucer, in light and dark mode.",
                                 isOn: Binding(get: { alienTheme == "area51" }, set: { alienTheme = $0 ? "area51" : "classic" }))
+                DescribedToggle(title: "Frosted window",
+                                detail: "Your desktop shows softly through the window. Off, the window is solid green."
+                                    + (Prefs.isIntel ? " On an Intel Mac, turning this on can make scrolling and animations less smooth." : ""),
+                                isOn: $frostedWindow)
             } header: { SectionTitle("Theme") }
 
 

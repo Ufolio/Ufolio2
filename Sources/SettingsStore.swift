@@ -50,6 +50,16 @@ enum Prefs {
     static let startGreeting = "startShowGreeting"
     /// Holiday touches: snow on the logo at Christmas, the holiday notice.
     static let festivities = "festivities"
+    /// The window's background frosted (the desktop blurred through it) or solid green.
+    static let frostedWindow = "frostedWindow"
+    /// Built for an Intel Mac, where frosting the window makes scrolling noticeably heavier.
+    static var isIntel: Bool {
+        #if arch(x86_64)
+        return true
+        #else
+        return false
+        #endif
+    }
     static let startBookmarks = "startShowBookmarks"
     static let startFrequent = "startShowFrequent"
     static let startRecentlyClosed = "startShowRecentlyClosed"
@@ -153,6 +163,7 @@ enum Prefs {
         torrentFakeWarnings: true,
         startGreeting: true,
         festivities: true,
+        frostedWindow: !Prefs.isIntel,   // off on Intel Macs: smoother scrolling
         startBookmarks: true,
         startFrequent: true,
         startRecentlyClosed: true,
