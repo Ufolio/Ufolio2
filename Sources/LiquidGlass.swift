@@ -86,13 +86,25 @@ struct GreenGlass: View {
     /// graphics that made macOS's window drawing work about a third harder than for Safari.
     /// Popups and bars keep their glass.
     @AppStorage(Prefs.frostedWindow) private var frostedWindow = !Prefs.isIntel
+    /// The window's colour, your choice (popups stay green).
+    @AppStorage(Prefs.windowTint) private var tintName = WindowTint.natural.rawValue
+
+    /// The window itself, rather than a popup or a bar.
+    private var isWindow: Bool { blending == .behindWindow && !alwaysDark }
+    private var tint: WindowTint { isWindow ? WindowTint(rawValue: tintName) ?? .natural : .green }
 
     var body: some View {
         let night = alwaysDark || scheme == .dark
-        if blending == .behindWindow, !alwaysDark, !frostedWindow {
-            LinearGradient(colors: night ? [Color(red: 0.08, green: 0.21, blue: 0.13), Color(red: 0.05, green: 0.13, blue: 0.09)]
-                                         : [Color(red: 0.89, green: 0.95, blue: 0.91), Color(red: 0.83, green: 0.91, blue: 0.86)],
-                           startPoint: .top, endPoint: .bottom)
+        if isWindow, tint == .natural {
+            // As a Mac's own windows: the system's title-bar glass with no colour of ours, or, solid,
+            // the system's window colour.
+            if frostedWindow {
+                VisualEffect(material: .titlebar, blending: .behindWindow).allowsHitTesting(false)
+            } else {
+                Color(nsColor: .windowBackgroundColor).allowsHitTesting(false)
+            }
+        } else if isWindow, !frostedWindow {
+            LinearGradient(colors: tint.solid(night: night), startPoint: .top, endPoint: .bottom)
                 .allowsHitTesting(false)
         } else {
             frosted(night: night)
@@ -103,9 +115,7 @@ struct GreenGlass: View {
         ZStack {
             VisualEffect(material: night ? .hudWindow : .sidebar, blending: blending,
                          appearance: alwaysDark ? NSAppearance(named: .darkAqua) : nil, alwaysActive: alwaysDark)
-            LinearGradient(colors: night ? [Self.nightTop, Self.nightBottom]
-                                         : [Color(red: 0.86, green: 0.96, blue: 0.89), Color(red: 0.79, green: 0.92, blue: 0.83)],
-                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: tint.frosted(night: night), startPoint: .top, endPoint: .bottom)
                 .opacity(alwaysDark ? 0.55 : night ? 0.42 : 0.3)
         }
         .allowsHitTesting(false)
@@ -149,4 +159,44 @@ extension View {
     func glassPopover<Item: Identifiable, C: View>(item: Binding<Item?>, arrowEdge: Edge = .top, @ViewBuilder content: @escaping (Item) -> C) -> some View {
         popover(item: item, arrowEdge: arrowEdge) { content($0).popupGlass().preferredColorScheme(.dark) }
     }
+}
+
+
+/// The colours the window can be, frosted or solid.
+enum WindowTint: String, CaseIterable, Identifiable {
+    case natural, green, blue, purple, graphite, rose
+    var id: String { rawValue }
+    var name: String { rawValue == "graphite" ? "Graphite" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+
+    private typealias RGB = (Double, Double, Double)
+    /// (dark top, dark bottom, light top, light bottom)
+    private var palette: (RGB, RGB, RGB, RGB) {
+        switch self {
+        case .natural: return ((0.20, 0.20, 0.21), (0.16, 0.16, 0.17), (0.93, 0.93, 0.93), (0.90, 0.90, 0.90))   // (drawn by the system)
+        case .green: return ((0.10, 0.32, 0.19), (0.05, 0.19, 0.12), (0.86, 0.96, 0.89), (0.79, 0.92, 0.83))
+        case .blue: return ((0.10, 0.20, 0.38), (0.05, 0.11, 0.24), (0.86, 0.91, 0.98), (0.79, 0.86, 0.95))
+        case .purple: return ((0.24, 0.13, 0.38), (0.14, 0.07, 0.24), (0.92, 0.88, 0.98), (0.86, 0.81, 0.95))
+        case .graphite: return ((0.20, 0.21, 0.23), (0.11, 0.12, 0.13), (0.92, 0.92, 0.93), (0.85, 0.86, 0.87))
+        case .rose: return ((0.36, 0.12, 0.20), (0.22, 0.06, 0.12), (0.98, 0.89, 0.91), (0.95, 0.82, 0.86))
+        }
+    }
+
+    private static func color(_ c: RGB, _ scale: Double = 1) -> Color {
+        Color(red: min(1, c.0 * scale), green: min(1, c.1 * scale), blue: min(1, c.2 * scale))
+    }
+
+    /// Laid over the frosted glass.
+    func frosted(night: Bool) -> [Color] {
+        let p = palette
+        return night ? [Self.color(p.0), Self.color(p.1)] : [Self.color(p.2), Self.color(p.3)]
+    }
+
+    /// The solid window: deeper in dark mode, a touch lighter in light mode.
+    func solid(night: Bool) -> [Color] {
+        let p = palette
+        return night ? [Self.color(p.0, 0.7), Self.color(p.1, 0.7)] : [Self.color(p.2, 1.02), Self.color(p.3, 1.03)]
+    }
+
+    /// The swatch in Settings.
+    var swatch: Color { self == .natural ? Color(nsColor: .windowBackgroundColor) : Self.color(palette.0, 1.6) }
 }

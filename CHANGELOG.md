@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.0-beta.12
+- WINDOW COLOUR: choose Natural (like the Mac's own windows), Green, Blue, Purple, Graphite or Rose in Appearance, frosted or solid
+- Bug fixes and performance improvements
+
 ## 0.63.0-beta.11
 - FREE UP MEMORY: frees what reopening Ufolio would, with your tabs kept where they are (Settings and the Command Palette)
 - SMOOTHER SCROLLING: a new Frosted Window setting in Appearance. Off by default on Intel Macs, where a solid window scrolls much more smoothly

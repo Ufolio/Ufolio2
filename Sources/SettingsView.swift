@@ -972,6 +972,7 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.launchSound) private var launchSound = true
     @AppStorage(Prefs.theme) private var alienTheme = "classic"
     @AppStorage(Prefs.frostedWindow) private var frostedWindow = !Prefs.isIntel
+    @AppStorage(Prefs.windowTint) private var windowTint = "natural"
     @AppStorage(Prefs.funEffects) private var funEffects = true
     @AppStorage(Prefs.showNotices) private var showNotices = true
 
@@ -1002,9 +1003,26 @@ struct AppearanceSettings: View {
                                 detail: "Radioactive-green accents, green-tinted glass, a green aurora on the start page and a green saucer, in light and dark mode.",
                                 isOn: Binding(get: { alienTheme == "area51" }, set: { alienTheme = $0 ? "area51" : "classic" }))
                 DescribedToggle(title: "Frosted window",
-                                detail: "Your desktop shows softly through the window. Off, the window is solid green."
+                                detail: "Your desktop shows softly through the window. Off, the window is a solid colour."
                                     + (Prefs.isIntel ? " On an Intel Mac, turning this on can make scrolling and animations less smooth." : ""),
                                 isOn: $frostedWindow)
+                LabeledContent("Window colour") {
+                    HStack(spacing: 9) {
+                        ForEach(WindowTint.allCases) { tint in
+                            Button { windowTint = tint.rawValue } label: {
+                                Circle().fill(tint.swatch)
+                                    .frame(width: 18, height: 18)
+                                    .overlay(Circle().strokeBorder(.white.opacity(0.25)))
+                                    .padding(3)
+                                    .overlay(Circle().strokeBorder(Color.primary.opacity(windowTint == tint.rawValue ? 0.7 : 0), lineWidth: 2))
+                            }
+                            .buttonStyle(.plain)
+                            .help(tint.name)
+                            .accessibilityLabel(tint.name)
+                            .accessibilityAddTraits(windowTint == tint.rawValue ? .isSelected : [])
+                        }
+                    }
+                }
             } header: { SectionTitle("Theme") }
 
 
