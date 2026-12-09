@@ -703,10 +703,12 @@ struct WidgetGallery: View {
 struct ClockWidget: View {
     @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
     @Environment(\.widgetSize) private var size
+    /// The gallery's previews keep time by the minute: three second hands is a lot of ticking.
+    @Environment(\.widgetPreview) private var preview
 
     var body: some View {
         WidgetCard {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(.periodic(from: .now, by: preview ? 60 : 1)) { context in
                 let date = context.date
                 Group {
                     switch size {
