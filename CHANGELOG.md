@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.63.0-beta.9
+- Weather: clearing the town search no longer brings old results back
+- Widget gallery: lighter on your Mac while it's open
+- Bug fixes and performance improvements
+
 ## 0.63.0-beta.8
 - Sync, More and site settings: their panels' arrows now match the panel, with no seam
 - Calendar: bigger day numbers
