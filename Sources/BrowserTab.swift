@@ -607,6 +607,21 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
                 privately: isPrivate, store: webView.configuration.websiteDataStore)) }
             return
         }
+        rebuildPage()
+    }
+
+    /// A fresh, lighter copy of a page that has grown while it sat in the background: the same
+    /// place, history and zoom, in a new web process (the old one, and all it had built up, goes).
+    /// Never a page with something typed and not sent, one playing, or one you're looking at.
+    func refreshQuietly() {
+        webView.callAsyncJavaScript(Self.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, !self.isAsleep, !self.isLoading, !self.isPlayingAudio, self.model?.selectedTab !== self else { return }
+            if case .success(let typed as Bool) = result, typed { return }
+            self.rebuildPage()
+        }
+    }
+
+    private func rebuildPage() {
         let state = url != nil ? webView.interactionState : nil
         let address = url
         let zoom = webView.pageZoom   // kept for the rebuilt page

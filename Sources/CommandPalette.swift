@@ -327,7 +327,10 @@ final class PaletteModel: ObservableObject {
             },
             .init(title: "Mute Tab", symbol: "speaker.slash", keywords: "sound audio unmute", shortcut: .muteTab) { m, _ in m.selectedTab?.toggleMute() },
             .init(title: "Sleep Other Tabs", symbol: "moon.zzz", keywords: "memory ram free up", available: { $0.visibleTabs.count > 1 }) { m, _ in
-                m.sleepBackgroundTabs(idleFor: 0)
+                m.sleepBackgroundTabs(idleFor: 0, keepRecent: 0)   // every other tab: what you asked for
+            },
+            .init(title: "Free Up Memory", symbol: "memorychip", keywords: "ram flush clean reset speed") { _, _ in
+                PerformanceCenter.shared.freeUpMemory()
             },
             .init(title: "Reload Page", symbol: "arrow.clockwise", keywords: "refresh", shortcut: .reload) { m, _ in m.selectedTab?.reload() },
             .init(title: "Back", symbol: "chevron.left", shortcut: .back) { m, _ in m.selectedTab?.goBack() },

@@ -237,9 +237,7 @@ struct WhatsNewView: View {
             }
             .scrollIndicators(.never)
             .frame(height: 340)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-                                         .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
+            .modifier(SoftScrollEdges())
 
             HStack {
                 Button("See All Updates") {
@@ -283,5 +281,21 @@ struct ReleaseBadge: View {
             .foregroundStyle(tint)
             .padding(.horizontal, 7).padding(.vertical, 2.5)
             .background(Capsule().fill(tint.opacity(0.16)))
+    }
+}
+
+
+/// Soft fades where the notes scroll out of sight. On macOS 26 the system's own scroll edge, drawn
+/// with the scrolling; before, a gradient mask (which had the whole list redrawn off screen on
+/// every frame of a scroll on Liquid Glass: the judder in What's New).
+private struct SoftScrollEdges: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .vertical)
+        } else {
+            content.mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
+                                                .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
+                                        startPoint: .top, endPoint: .bottom))
+        }
     }
 }

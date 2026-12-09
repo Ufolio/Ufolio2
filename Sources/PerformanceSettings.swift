@@ -68,8 +68,8 @@ struct PerformanceSettings: View {
                             .contentTransition(.numericText())
                         Text(usageLine).font(.system(size: 12)).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Sleep Background Tabs") {
-                            center.sleepBackgroundTabs(idleFor: 0)
+                        Button("Free Up Memory") {
+                            center.freeUpMemory()
                             remeasureSoon()
                         }
                         .disabled(usage.tabs.allSatisfy { $0.isAsleep || $0.isSelected })

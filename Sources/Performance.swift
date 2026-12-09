@@ -413,8 +413,52 @@ final class PerformanceCenter: ObservableObject {
     /// Tabs using 250 MB or more at the last measure (every 30 seconds): they sleep sooner when idle.
     private(set) var heavyTabIDs: Set<UUID> = []
 
+    /// Free Up Memory: what quitting and reopening Ufolio would free, with every tab kept where it
+    /// is. Every tab but the one in front (and anything playing or on a call) sleeps, and caches go.
+    func freeUpMemory() {
+        relieveMemory(critical: true, from: "free up")
+        sleepBackgroundTabs(idleFor: 0, keepRecent: 0)
+    }
+
+    /// Each page's size soon after it loaded, to tell when one has grown a lot since.
+    private var baselines: [UUID: (url: URL, bytes: UInt64)] = [:]
+
+    /// Pages left alone in the background that have grown far past their size when loaded (a web
+    /// app running for hours, a feed scrolled a long way) get a fresh copy of themselves, one at a
+    /// time and only while you're away from the Mac: what reopening Ufolio does, without closing.
+    private func refreshGrownTabs(_ usage: Usage) {
+        guard Live.number("memory.refreshGrownTabs", 1, min: 0, max: 1) > 0 else { baselines = [:]; return }
+        let away = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: UInt32.max)!)
+        let now = Date()
+        let floor: UInt64 = 150 * 1_048_576
+        var seen = Set<UUID>()
+        var target: BrowserTab?
+        for entry in usage.tabs {
+            guard let tab = entry.tab, !entry.isAsleep, let url = tab.url else { continue }
+            seen.insert(entry.id)
+            guard !tab.isLoading else { continue }
+            guard let base = baselines[entry.id], base.url == url else {
+                baselines[entry.id] = (url, entry.bytes)
+                continue
+            }
+            let start = max(base.bytes, floor)
+            guard target == nil, entry.bytes >= max(start * 2, start + 400 * 1_048_576),
+                  away > 180, !entry.isSelected, now.timeIntervalSince(tab.lastActive) > 600,
+                  !tab.isPlayingAudio, !WebKitExtras.isPictureInPictureActive(tab.webView),
+                  tab.webView.cameraCaptureState == .none, tab.webView.microphoneCaptureState == .none,
+                  !(tab.model?.splitPair?.contains(tab.id) ?? false) else { continue }
+            target = tab
+        }
+        baselines = baselines.filter { seen.contains($0.key) }
+        if let target {
+            baselines[target.id] = nil   // measured afresh once the new copy has loaded
+            target.refreshQuietly()
+        }
+    }
+
     func keepWithinMemoryLimit() {
         let usage = measure()
+        refreshGrownTabs(usage)
         heavyTabIDs = Set(usage.tabs.filter { entry in
             entry.bytes >= Self.heavyTabBytes && !entry.isAsleep && !(entry.tab.map(isProtectedHeavy) ?? true)
         }.map(\.id))
