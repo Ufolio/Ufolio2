@@ -567,9 +567,16 @@ enum PopularSites {
     /// Up to `count` sites: up to half from your browsing, the rest well-known ones you don't
     /// already have as favourites, haven't hidden, and aren't among yours.
     static func mix(yours: [FrequentSite], excluding: Set<String>, hidden: Set<String>, count: Int = 6) -> [FrequentSite] {
-        let own = yours.filter { isUseful($0.host) }
+        // One of each site (not x.com and twitter.com, or a favourite under another address).
+        var taken = Set(excluding.map(family)).union(hidden.map(family))
+        var own: [FrequentSite] = []
+        for site in yours where isUseful(site.host) && !taken.contains(family(site.host)) {
+            taken.insert(family(site.host))
+            own.append(site)
+        }
         let mine = Array(own.prefix(count / 2))
-        var taken = Set(mine.map { family($0.host) }).union(excluding.map(family)).union(hidden.map(family))
+        // Yours beyond the first half don't hold a place yet: a well-known site may come first.
+        for site in own.dropFirst(mine.count) { taken.remove(family(site.host)) }
         var popular: [FrequentSite] = []
         for (name, address) in wellKnown where popular.count < count - mine.count {
             guard let url = URL(string: address), let host = url.host?.lowercased().strippingWWW,

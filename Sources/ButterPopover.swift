@@ -86,6 +86,9 @@ private struct ButterPopoverAnchor<Content: View>: NSViewRepresentable {
             popover.contentViewController = host
             popover.behavior = .transient
             popover.animates = true
+            // The glass reaches into the arrow too, as in SwiftUI's own popovers: otherwise the
+            // arrow kept the system's shade, with a seam where the panel began.
+            popover.hasFullSizeContent = true
             popover.delegate = self
             self.host = host
             self.popover = popover

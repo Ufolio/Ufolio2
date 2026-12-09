@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.63.0-beta.8
+- Sync, More and site settings: their panels' arrows now match the panel, with no seam
+- Calendar: bigger day numbers
+- Popular Sites: one entry per site, and never one already in your Favourites
+- Start page: the weather and snow no longer jump every so often
+- Bug fixes and performance improvements
+
 ## 0.63.0-beta.7
 - Start page: smoother with a picture background, and its animations rest while the window is behind other apps
 - Widget gallery: lighter and smoother to open

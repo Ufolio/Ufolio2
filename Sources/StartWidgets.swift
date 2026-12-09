@@ -941,7 +941,7 @@ private struct MonthGrid: View {
                         }
                         if n >= 1 {
                             Text("\(n)")
-                                .font(.system(size: 11.5 * scale, weight: n == day || pointed ? .bold : .medium))
+                                .font(.system(size: 12.5 * scale, weight: n == day || pointed ? .bold : .medium))
                                 .foregroundStyle(.white.opacity(n == day || pointed ? 1 : n < day ? 0.55 : 0.88))
                         }
                     }

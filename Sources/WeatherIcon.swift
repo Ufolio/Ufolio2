@@ -32,7 +32,7 @@ struct WeatherIcon: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || preview || activeState == .inactive)) { context in
-            scene(reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600))
+            scene(reduceMotion ? 0 : context.date.timeIntervalSince(SceneClock.start))
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -188,4 +188,11 @@ struct WeatherIcon: View {
         if c < 0.09 || (c > 0.18 && c < 0.27) { return 1 }
         return 0.12
     }
+}
+
+/// The clock the hand-drawn scenes run on: seconds since Ufolio opened. It never wraps round, so
+/// nothing jumps (wrapping a bigger clock made every flake and cloud leap once an hour), and it
+/// stays small enough to be exact.
+enum SceneClock {
+    static let start = Date()
 }

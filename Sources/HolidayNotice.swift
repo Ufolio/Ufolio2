@@ -105,7 +105,7 @@ private struct HolidayCard: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
-            let t = reduceMotion ? 2.0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
+            let t = reduceMotion ? 2.0 : context.date.timeIntervalSince(SceneClock.start)
             VStack(alignment: .leading, spacing: 10) {
                 Canvas(rendersAsynchronously: false) { gc, size in ChristmasScene.draw(in: &gc, size: size, t: t) }
                     .frame(height: 150)
@@ -443,7 +443,7 @@ struct LogoSnow: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || activeState == .inactive)) { context in
-            let t = reduceMotion ? 4.0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
+            let t = reduceMotion ? 4.0 : context.date.timeIntervalSince(SceneClock.start)
             Canvas(rendersAsynchronously: false) { gc, size in
                 if scheme == .light { gc.addFilter(.shadow(color: Color(red: 0.2, green: 0.3, blue: 0.5).opacity(0.35), radius: 1)) }
                 draw(in: &gc, size: size, t: t)
