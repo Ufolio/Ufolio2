@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "text": {
     "notice.headStart.frequent": "We preloaded {site} because you visit it often. Preloading makes your favourite sites open faster.",
     "update.readyTitle": "Update Ready!",
@@ -28,5 +28,12 @@
         ]
       }
     }
-  ]
+  ],
+  "tuning": {
+    "memory.limitPercent": 40,
+    "memory.boostPercent": 45,
+    "memory.recentTabs": 12,
+    "memory.backKeepMinutes": 60,
+    "memory.readyPages": 3
+  }
 }
