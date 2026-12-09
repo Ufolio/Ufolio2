@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.63.0
+
+- Bug fixes and performance improvements
+- WIDGETS: small, medium and large designs for the clock, calendar and weather, chosen from a widget gallery
+- WEATHER: an animated sky for the weather right now, a 5-day forecast, and places that appear as you type
+- POPULAR SITES: your most-visited sites alongside well-known ones, on the start page
+- CHRISTMAS: snow on the Ufolio logo and a festive notice (turn off with Festivities in Customise)
+- START PAGE BUTTON: a round button by Back takes you to the start page from anywhere (⇧⌘H)
+- FREE UP MEMORY: frees what reopening Ufolio would, with your tabs kept where they are
+- WINDOW COLOUR: Natural, Green, Blue, Purple, Graphite or Rose, frosted or solid (solid by default on Intel Macs, for smoother scrolling)
+- Updates: the update notice sits in the corner and tidies itself away
+
 ## 0.63.0-beta.12
 - WINDOW COLOUR: choose Natural (like the Mac's own windows), Green, Blue, Purple, Graphite or Rose in Appearance, frosted or solid
 - Bug fixes and performance improvements
