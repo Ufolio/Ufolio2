@@ -1553,6 +1553,8 @@ final class TownSearch: NSObject, ObservableObject, MKLocalSearchCompleterDelega
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         MainActor.assumeIsolated {
+            // A late answer for a search since cleared: the box stays empty.
+            guard query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return }
             var seen = Set<String>()
             var list: [Result] = []
             var map: [String: MKLocalSearchCompletion] = [:]
@@ -1573,7 +1575,7 @@ final class TownSearch: NSObject, ObservableObject, MKLocalSearchCompleterDelega
         MainActor.assumeIsolated {
             searching = false
             results = []
-            noMatches = !query.trimmingCharacters(in: .whitespaces).isEmpty
+            noMatches = query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2
         }
     }
 
