@@ -937,7 +937,8 @@ final class PageClipView: NSView {
     private var recent: [WeakPage] = []
     private struct WeakPage { weak var view: WKWebView? }
     /// How many recent pages stay in the window, hidden, besides the one showing.
-    private static let keptHidden = 2
+    /// Pages kept ready behind the one in front, for instant tab switching: 4 (tunable live).
+    private static var keptHidden: Int { Int(Live.number("memory.readyPages", 4, min: 1, max: 10)) }
 
     /// Shows `webView`. The pages shown just before stay here hidden rather than leaving the
     /// window: taking a page out of the window and putting it back is most of a tab switch's

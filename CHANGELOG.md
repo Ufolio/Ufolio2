@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.63.0-beta.10
+- MEMORY: Ufolio now makes fuller use of your Mac's memory, so tabs, Back and switching stay instant for longer
+- Tabs: your 20 most recent tabs always stay ready, and pages are kept for an instant Back for two hours
+- Bug fixes and performance improvements
+
 ## 0.63.0-beta.9
 - Weather: clearing the town search no longer brings old results back
 - Widget gallery: lighter on your Mac while it's open

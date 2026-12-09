@@ -158,6 +158,10 @@ final class PerformanceCenter: ObservableObject {
         // Site icons only when critical: they're small (24 MB at most), and clearing them at every
         // warning brought back letter tiles flashing in place of icons.
         Task { if critical { await FaviconCache.shared.purgeMemory() }; await RemoteImages.shared.purgeMemory() }
+        // An early warning is the Mac tidying up, not short: only the pictures above go. What makes
+        // Ufolio quick (pages kept for Back, pages loaded ahead, warm processes) stays until the
+        // Mac is critically short.
+        guard critical else { return }
         Speed.releaseCachedProcesses()
         Preloader.discard()
         for model in BrowserModel.all.allObjects {
@@ -211,7 +215,7 @@ final class PerformanceCenter: ObservableObject {
     var sleepMinutes: Double { max(0, Prefs.double(Prefs.tabSleepMinutes)) }
 
     /// Puts background tabs to sleep, skipping ones playing media or using the camera or microphone.
-    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = 10) {
+    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = BrowserModel.keptAwake) {
         for model in BrowserModel.all.allObjects {
             model.sleepBackgroundTabs(idleFor: seconds, keepRecent: keepRecent)
         }
@@ -288,10 +292,17 @@ final class PerformanceCenter: ObservableObject {
         let chosen = Prefs.double(Prefs.memoryLimitGB)
         if chosen > 0 { return UInt64(chosen * 1_073_741_824) }
         // Plenty: tabs ready and quick matter more than a small memory figure (2 GB at least,
-        // 40% of the Mac's memory: about 6.4 GB on a 16 GB Mac).
+        // 60% of the Mac's memory: about 9.6 GB on a 16 GB Mac; tunable through the live pack).
         return baseAutomaticLimit
     }
-    static var baseAutomaticLimit: UInt64 { max(2 * 1_073_741_824, PerformanceCenter.installedMemory * 2 / 5) }
+    static var baseAutomaticLimit: UInt64 {
+        let percent = UInt64(Live.number("memory.limitPercent", 60, min: 20, max: 80))
+        return max(2 * 1_073_741_824, PerformanceCenter.installedMemory * percent / 100)
+    }
+    /// The most Ufolio may use while a heavy page, video or call needs it: 70% of the Mac's memory.
+    static var boostCeiling: UInt64 {
+        PerformanceCenter.installedMemory * UInt64(Live.number("memory.boostPercent", 70, min: 30, max: 85)) / 100
+    }
 
     /// The limit right now: higher while Power Mode is on.
     static var memoryLimit: UInt64 { shared.powerBoost?.limit ?? baseMemoryLimit }
@@ -330,8 +341,8 @@ final class PerformanceCenter: ObservableObject {
             return
         }
         let base = Self.baseMemoryLimit
-        // Up to 60% more, but never more than 45% of the Mac's memory (and never below the usual).
-        let boosted = max(base, min(base + base * 3 / 5, PerformanceCenter.installedMemory * 45 / 100))
+        // Up to 60% more, but never more than the boost ceiling (and never below the usual).
+        let boosted = max(base, min(base + base * 3 / 5, Self.boostCeiling))
         let next = PowerBoost(reason: reason ?? powerBoost?.reason ?? "A heavy page", limit: boosted)
         if next != powerBoost { powerBoost = next }
     }

@@ -296,14 +296,16 @@ final class BrowserModel: NSObject, ObservableObject {
         let selected = selectedTab
         let now = Date()
         let recent = recentTabIDs
+        // Two hours by default (it was half an hour), tunable through the live pack.
+        let keepBack = Live.number("memory.backKeepMinutes", 120, min: 15, max: 720) * 60
         for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false) && !recent.contains(tab.id)
-            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > 1800 {
+            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > keepBack {
             tab.dropParkedPages()
         }
         // The same for the earlier pages WebKit itself keeps whole in each tab for an instant
         // Back: once a tab has been left alone for half an hour they go (once per idle spell).
         for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false) && !recent.contains(tab.id)
-            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > 1800 {
+            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > keepBack {
             tab.backCacheReleased = true
             WebKitExtras.clearBackForwardCache(tab.webView)
         }
@@ -320,7 +322,7 @@ final class BrowserModel: NSObject, ObservableObject {
 
     /// Sleeps background tabs idle for at least `seconds`, unless they're playing media
     /// or using the camera or microphone.
-    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = 10, only: Set<UUID>? = nil) {
+    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = BrowserModel.keptAwake, only: Set<UUID>? = nil) {
         // The other side of Split View is on screen too: never put it to sleep.
         let visible = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
         let selected = selectedTab, now = Date()   // looked up once, not once per tab
@@ -393,7 +395,9 @@ final class BrowserModel: NSObject, ObservableObject {
 
     /// The tabs you used most recently (the one in front and the five before it): never put to
     /// sleep or light sleep, by the timer or by Memory Saver, so switching between them is instant.
-    var recentTabIDs: Set<UUID> { recentTabIDs(10) }
+    /// Your most recent tabs, always kept awake: 20 (tunable through the live pack).
+    var recentTabIDs: Set<UUID> { recentTabIDs(Self.keptAwake) }
+    static var keptAwake: Int { Int(Live.number("memory.recentTabs", 20, min: 6, max: 60)) }
 
     func recentTabIDs(_ count: Int) -> Set<UUID> {
         Set(tabs.sorted { $0.lastActive > $1.lastActive }.prefix(count).map(\.id)).union(selectedTab.map { [$0.id] } ?? [])
