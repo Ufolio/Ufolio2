@@ -214,9 +214,10 @@ struct SpaceButton: View {
             Button("Edit “\(space.name)”…") { editing = space }
             Button("Orbits & Profiles Settings…") { SettingsOpener.open(tab: .spaces) }
         } label: {
-            // Drawn like the other toolbar icons: filled, at their size, with the Orbit's colour as a small dot, ringed in
+            // Drawn like the other toolbar icons: an outline at their size (a filled house stood
+            // out beside the sidebar's outline), with the Orbit's colour as a small dot, ringed in
             // its profile's colour if it has one. Glyph and dot together are centred in the circle.
-            Image(systemName: ToolbarIcon.filled(space.symbol))
+            Image(systemName: Self.outline(space.symbol))
                 .font(ToolbarIcon.font)
                 .foregroundStyle(hovering ? ToolbarIcon.activeColor : ToolbarIcon.color)
                 .frame(width: 18, height: 18)
@@ -240,7 +241,7 @@ struct SpaceButton: View {
         .onHover { hovering = $0 }
         .help("\(space.name) — click to switch Orbit (⌃1–9)")
         .accessibilityLabel("Orbit: \(space.name)")   // (VoiceOver read out the symbol's name)
-        .glassPopover(item: $editing, arrowEdge: .bottom) { space in
+        .popover(item: $editing, arrowEdge: .bottom) { space in
             SpaceEditor(space: space, isNew: !store.spaces.contains { $0.id == space.id }) { result in
                 if let result {
                     if store.spaces.contains(where: { $0.id == result.id }) {
@@ -381,7 +382,7 @@ struct SpacesSettings: View {
                         Button { editing = space } label: { Image(systemName: "slider.horizontal.3") }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Edit name, icon, colour and profile")
-                            .glassPopover(isPresented: Binding(get: { editing?.id == space.id }, set: { if !$0 { editing = nil } })) {
+                            .popover(isPresented: Binding(get: { editing?.id == space.id }, set: { if !$0 { editing = nil } })) {
                                 SpaceEditor(space: space, isNew: false) { result in
                                     if let result { store.update(result) }
                                     editing = nil

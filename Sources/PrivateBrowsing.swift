@@ -24,7 +24,7 @@ struct PrivateStartPage: View {
                 CloakedSaucer()
                     .frame(width: 150, height: 120)
                 Text("Stealth Mode")
-                    .font(.system(size: 34, weight: .thin))
+                    .font(.system(size: 34, weight: .thin, design: .rounded))
                     .foregroundStyle(.white)
                 Text("Ufolio won’t remember the pages you visit, what you search for or what you type in this window. Cookies and website data are kept in memory only and vanish when you close it.")
                     .font(.system(size: 13.5))

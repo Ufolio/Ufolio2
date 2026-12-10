@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import Combine
 
 /// The History center (⌘Y): everything you've visited, by day, filtered by when and by site, with search. Each
@@ -20,7 +19,7 @@ struct HistoryWindowView: View {
                 .labelsHidden()
                 .padding([.horizontal, .top], 14)
             }
-            HistoryWindowContent(history: HistoryStore.store(for: profile), profile: profile)
+            HistoryWindowContent(history: HistoryStore.store(for: profile))
                 .id(profile)
         }
         // A profile deleted while its history is showing: back to the default profile's (it
@@ -109,8 +108,6 @@ private struct HistoryWindowContent: View {
     /// Not observed: the list is worked out again (throttled, away from the main thread) when
     /// history changes; watching it redrew the whole window for every page visited meanwhile.
     let history: HistoryStore
-    let profile: UUID?
-    @ObservedObject private var closed = RecentlyClosed.shared
     @State private var filter = HistoryFilter()
     @State private var result = HistoryResult()
     @State private var ready = false
@@ -159,10 +156,10 @@ private struct HistoryWindowContent: View {
                 list
             }
         }
-        .background(GreenGlass().ignoresSafeArea())
+        .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
         // ⌘F: to the search field.
         .background { Button("") { searchFocused = true }.keyboardShortcut("f").hidden() }
-        .frame(width: 1000, height: 700)   // one size, as it opens: not resized
+        .frame(minWidth: 780, minHeight: 480)
         .hushDialogs(DialogHost.history)
         .task(id: "\(revision)|\(filter.query)|\(filter.period)|\(filter.from)|\(filter.to)|\(filter.site ?? "")|\(filter.order)") {
             if ready { try? await Task.sleep(nanoseconds: 150_000_000) }   // a pause in typing
@@ -194,15 +191,6 @@ private struct HistoryWindowContent: View {
                         .datePickerStyle(.field)
                         .font(.system(size: 12))
                         .padding(.leading, 30).padding(.trailing, 8).padding(.vertical, 4)
-                    }
-                }
-                let closedTabs = Array(closed.tabs.filter { $0.profile == profile }.prefix(8))
-                if !closedTabs.isEmpty {
-                    SectionLabel("Recently Closed").padding(.top, 14)
-                    ForEach(closedTabs) { tab in
-                        SideRow(url: tab.url, title: tab.title, selected: false) { reopen(tab) }
-                            .help(tab.url.absoluteString)
-                            .accessibilityHint("Reopens this tab")
                     }
                 }
                 if !result.sites.isEmpty {
@@ -256,10 +244,6 @@ private struct HistoryWindowContent: View {
                 Text("\(result.pages) page\(result.pages == 1 ? "" : "s")")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit()
             }
-            Button { export() } label: { Image(systemName: "square.and.arrow.up") }
-                .help("Export the pages shown")
-                .accessibilityLabel("Export History")
-                .disabled(result.pages == 0)
             Picker("Order", selection: $filter.order) {
                 Text("Newest").tag(HistoryFilter.Order.newest)
                 Text("Most Visited").tag(HistoryFilter.Order.mostVisited)
@@ -279,38 +263,6 @@ private struct HistoryWindowContent: View {
             Button("Remove", role: .destructive) { remove(result.ids) }
         } message: {
             Text(removeShownMessage)
-        }
-    }
-
-    /// Reopens a closed tab in a window of its profile (its sign-ins), else as a page.
-    private func reopen(_ tab: ClosedTab) {
-        if let model = BrowserModel.all.allObjects.first(where: { !$0.isPrivate && $0.profileID == profile && $0.window != nil }) {
-            model.reopenClosedTab(tab)
-            model.window?.bringForward()
-        } else {
-            RecentlyClosed.shared.take(tab)   // off the list, as when a window reopens it
-            HistoryRow.open([tab.url], newTab: true)
-        }
-    }
-
-    /// Saves the pages showing (the current filter) as a spreadsheet file (CSV).
-    private func export() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Ufolio History.csv"
-        panel.allowedContentTypes = [.commaSeparatedText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let ids = result.ids
-        let entries = history.entries.values.filter { ids.contains($0.id) }.sorted { $0.lastVisit > $1.lastVisit }
-        Task.detached(priority: .userInitiated) {
-            func cell(_ raw: String) -> String {
-                // A page title starting with = + - or @ would run as a formula in a spreadsheet app.
-                let s = raw.first.map { "=+-@\t\r".contains($0) } == true ? "'" + raw : raw
-                return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-            }
-            let iso = ISO8601DateFormatter()
-            var text = "Title,Address,Visits,Last Visit\n"
-            for e in entries { text += "\(cell(e.title)),\(cell(e.url.absoluteString)),\(e.visits),\(iso.string(from: e.lastVisit))\n" }
-            try? text.write(to: url, atomically: true, encoding: .utf8)
         }
     }
 
@@ -483,7 +435,7 @@ private struct HistoryRow: View {
         func attempt(_ tries: Int) {
             if let model = BrowserModel.frontmostNormal, model.window != nil {
                 for (i, url) in urls.enumerated() { model.open(url, inNewTab: newTab || i > 0) }
-                model.window?.bringForward()
+                model.window?.makeKeyAndOrderFront(nil)
             } else if tries < 20 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { attempt(tries + 1) }
             }

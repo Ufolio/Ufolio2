@@ -10,19 +10,8 @@ final class BrowserModel: NSObject, ObservableObject {
     /// a search through every tab (hundreds, restored from last time) each time.
     private var byID: [UUID: BrowserTab] = [:]
     func tab(_ id: UUID?) -> BrowserTab? { id.flatMap { byID[$0] } }
-    /// The toolbar's colour, from the page in front (Settings › Appearance › Colour Toolbar from Website).
-    @Published private(set) var chromeColor: NSColor?
-
-    func refreshChromeColor() {
-        // Tabs down the side: always Ufolio's own look, never the website's colour.
-        let side = Prefs.string(Prefs.tabLayout) == TabLayout.side.rawValue
-        let color = isPrivate || side || !Prefs.bool(Prefs.siteColorToolbar) ? nil : selectedTab?.siteColor
-        if !SiteColor.same(color, chromeColor) { chromeColor = color }
-    }
-
     @Published var selectedID: UUID? {
         didSet {
-            if selectedID != oldValue { refreshChromeColor() }
             // The tab you leave starts its idle clock; the one you pick wakes if it was asleep.
             let old = tab(oldValue)
             // How long the tab you're leaving was in front (a quick flick through tabs takes no
@@ -31,6 +20,7 @@ final class BrowserModel: NSObject, ObservableObject {
             selectedSince = Date()
             old?.lastActive = Date()
             old?.backCacheReleased = false   // a fresh idle spell starts
+            old?.memoryReleased = false
             // A link preview belongs to the page it was opened from.
             if preview != nil, selectedID != oldValue { closePreview() }
             // Pause sound and video in the tab you leave (Eco, or Settings › Performance),
@@ -239,16 +229,11 @@ final class BrowserModel: NSObject, ObservableObject {
     /// sidebar and address bar), which made it open late and stutter.
     final class PaletteState: ObservableObject {
         @Published var open = false
-        /// Opened as Search Tabs (⇧⌘A): only open tabs, from every window.
-        var tabsOnly = false
     }
     let palette = PaletteState()
     var paletteOpen: Bool {
         get { palette.open }
-        set {
-            if !newValue { palette.tabsOnly = false }
-            if palette.open != newValue { palette.open = newValue }
-        }
+        set { if palette.open != newValue { palette.open = newValue } }
     }
     /// Bumped to ask the address bar to take keyboard focus.
     @Published var addressFocusToken = 0
@@ -296,19 +281,18 @@ final class BrowserModel: NSObject, ObservableObject {
         let selected = selectedTab
         let now = Date()
         let recent = recentTabIDs
-        // Two hours by default (it was half an hour), tunable through the live pack.
-        let keepBack = Live.number("memory.backKeepMinutes", 120, min: 15, max: 720) * 60
         for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false) && !recent.contains(tab.id)
-            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > keepBack {
+            && tab.hasParkedPages && now.timeIntervalSince(tab.lastActive) > 1800 {
             tab.dropParkedPages()
         }
         // The same for the earlier pages WebKit itself keeps whole in each tab for an instant
         // Back: once a tab has been left alone for half an hour they go (once per idle spell).
         for tab in tabs where tab !== selected && !(splitPair?.contains(tab.id) ?? false) && !recent.contains(tab.id)
-            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > keepBack {
+            && !tab.isAsleep && !tab.backCacheReleased && now.timeIntervalSince(tab.lastActive) > 1800 {
             tab.backCacheReleased = true
             WebKitExtras.clearBackForwardCache(tab.webView)
         }
+        lightSleepIdleTabs()
         let minutes = PerformanceCenter.shared.sleepMinutes   // shorter in Power Saver
         guard minutes > 0 else { return }
         sleepBackgroundTabs(idleFor: minutes * 60)
@@ -320,9 +304,37 @@ final class BrowserModel: NSObject, ObservableObject {
         if !heavy.isEmpty, minutes * 60 > 1200 { sleepBackgroundTabs(idleFor: 1200, only: heavy) }
     }
 
+    /// Light sleep: background tabs left alone for half an hour give back the memory their page
+    /// can rebuild, once per idle spell, staying awake and exactly as they were. Skipped for a
+    /// tab whose page process also draws something on screen (the tab in front, Split View, a
+    /// tab playing sound, using the camera, or in Picture in Picture), or that's still loading.
+    /// Testing only. Read once: asking for the environment builds the whole table each time, and
+    /// this was asked every minute in every window.
+    private static let lightSleepOff = ProcessInfo.processInfo.environment["UFOLIO_LIGHTSLEEP_OFF"] != nil
+
+    private func lightSleepIdleTabs() {
+        guard Prefs.bool(Prefs.freeMemoryAutomatically), !Self.lightSleepOff else { return }
+        let onScreen = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
+        let selected = selectedTab, now = Date()
+        let recent = recentTabIDs
+        func busy(_ tab: BrowserTab) -> Bool {
+            tab === selected || recent.contains(tab.id) || (onScreen?.contains(tab.id) ?? false) || tab.isLoading || tab.isPlayingAudio
+                || tab.webView.cameraCaptureState != .none || tab.webView.microphoneCaptureState != .none
+                || WebKitExtras.isPictureInPictureActive(tab.webView)
+        }
+        let awake = tabs.filter { !$0.isAsleep && $0.hasPageView }
+        let busyProcesses = Set(awake.filter(busy).map { WebKitExtras.processID($0.webView) })
+        for tab in awake where !tab.memoryReleased && !busy(tab) && now.timeIntervalSince(tab.lastActive) > 1800 {
+            let pid = WebKitExtras.processID(tab.webView)
+            guard pid > 0, !busyProcesses.contains(pid) else { continue }
+            tab.memoryReleased = true
+            WebKitExtras.releaseMemory(tab.webView)
+        }
+    }
+
     /// Sleeps background tabs idle for at least `seconds`, unless they're playing media
     /// or using the camera or microphone.
-    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = BrowserModel.keptAwake, only: Set<UUID>? = nil) {
+    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = 10, only: Set<UUID>? = nil) {
         // The other side of Split View is on screen too: never put it to sleep.
         let visible = splitPair.flatMap { $0.contains(selectedID) ? $0 : nil }
         let selected = selectedTab, now = Date()   // looked up once, not once per tab
@@ -351,7 +363,7 @@ final class BrowserModel: NSObject, ObservableObject {
                 if state == .paused, seconds > 0, Date().timeIntervalSince(tab.lastActive) < seconds * 2 { return }
                 // Something typed and not sent yet (a comment, an email, a form): left awake, as
                 // sleeping reloads the page and the text was lost.
-                tab.webView.callAsyncJavaScript(BrowserTab.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self, weak tab] result in
+                tab.webView.callAsyncJavaScript(Self.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self, weak tab] result in
                     guard let self, let tab, tab !== self.selectedTab, !tab.isAsleep,
                           !(self.splitPair.map { $0.contains(tab.id) && $0.contains(self.selectedID) } ?? false) else { return }
                     if case .success(let typed as Bool) = result, typed { return }
@@ -364,6 +376,13 @@ final class BrowserModel: NSObject, ObservableObject {
     /// Whether the page has text you've typed and not sent: a text area whose text differs from
     /// what the page put there, or a focused rich-text editor with something in it. Not search
     /// boxes (they keep your last search, and the tab would never sleep).
+    private static let typingCheck = """
+    for (const f of document.querySelectorAll('textarea:not([role=combobox]):not([aria-autocomplete])')) {
+      if (f.value.trim().length > 2 && f.value !== f.defaultValue) return true;
+    }
+    const a = document.activeElement;
+    return !!(a && a.isContentEditable && (a.innerText || '').trim().length > 0);
+    """
 
     /// Private windows: nothing is saved, and sites get a separate, in-memory set of cookies.
     let isPrivate: Bool
@@ -395,9 +414,7 @@ final class BrowserModel: NSObject, ObservableObject {
 
     /// The tabs you used most recently (the one in front and the five before it): never put to
     /// sleep or light sleep, by the timer or by Memory Saver, so switching between them is instant.
-    /// Your most recent tabs, always kept awake: 20 (tunable through the live pack).
-    var recentTabIDs: Set<UUID> { recentTabIDs(Self.keptAwake) }
-    static var keptAwake: Int { Int(Live.number("memory.recentTabs", 20, min: 6, max: 60)) }
+    var recentTabIDs: Set<UUID> { recentTabIDs(10) }
 
     func recentTabIDs(_ count: Int) -> Set<UUID> {
         Set(tabs.sorted { $0.lastActive > $1.lastActive }.prefix(count).map(\.id)).union(selectedTab.map { [$0.id] } ?? [])
@@ -507,11 +524,9 @@ final class BrowserModel: NSObject, ObservableObject {
         sleepTimer?.tolerance = 15
         // The first window after launch can bring back last time's tabs.
         if !isPrivate, !Self.didRestoreSession,
-           // After a crash, whatever the setting: once in a row only (see CrashLog).
-           CrashLog.crashedLastTime ? CrashLog.shouldRestoreAfterCrash() : LaunchBehavior(rawValue: Prefs.string(Prefs.launchBehavior)) == .restore,
+           LaunchBehavior(rawValue: Prefs.string(Prefs.launchBehavior)) == .restore,
            let saved = UserDefaults.standard.stringArray(forKey: "lastSession"), !saved.isEmpty {
             Self.didRestoreSession = true
-            CrashLog.tabsCameBack = true
             let savedSpaces = UserDefaults.standard.stringArray(forKey: "lastSessionSpaces") ?? []
             let savedTitles = UserDefaults.standard.stringArray(forKey: "lastSessionTitles") ?? []
             if let last = UserDefaults.standard.string(forKey: "lastSpace").flatMap(UUID.init(uuidString:)),
@@ -531,15 +546,8 @@ final class BrowserModel: NSObject, ObservableObject {
                 restored[index] = addRestoredTab(url, space: space ?? SpaceStore.shared.defaultSpace.id, title: title)
             }
             // Only that tab loads now (selecting wakes it); the rest wait until you click them.
-            // The Orbit of the tab you were on (the one remembered could differ, which hid every
-            // restored tab behind a blank one).
-            if let wanted, let tab = restored[wanted] {
-                if let space = tab.spaceID, space != spaceID { spaceID = space }
+            if let wanted, let tab = restored[wanted], tab.spaceID == spaceID {
                 selectedID = tab.id
-            } else if !restored.values.contains(where: { $0.spaceID == spaceID }),
-                      let first = restored.sorted(by: { $0.key < $1.key }).first?.value, let space = first.spaceID {
-                spaceID = space
-                selectedID = first.id
             } else {
                 selectedID = restored.sorted { $0.key < $1.key }.map(\.value).first { $0.spaceID == spaceID }?.id ?? visibleTabs.first?.id
             }
@@ -568,7 +576,7 @@ final class BrowserModel: NSObject, ObservableObject {
         }
         if !isPrivate, !Self.didRestoreSession { SpeedBenchmark.startIfAsked(in: self); LeakTest.startIfAsked(in: self); AutofillTest.startIfAsked(in: self); ShieldSnapshot.startIfAsked(in: self); BackgroundPlayTest.startIfAsked(in: self); EvalTest.startIfAsked(in: self) }
         if !isPrivate { EvalTest.startIfAsked(in: self); SwitchTest.startIfAsked(in: self); SpeedBenchmark.prefetchTestIfAsked(in: self)
-        SpeedBenchmark.warmupTestIfAsked(in: self); ChaosTest.startIfAsked(in: self); MainActor.assumeIsolated { WindowTest.startIfAsked(); PressureTest.startIfAsked(in: self); FeatureTest.startIfAsked(in: self); RecoveryTest.startIfAsked(in: self); ExtensionTest.startIfAsked(in: self); FluidTest.startIfAsked(); FluidTest.browserIfAsked(in: self) } }   // (testing only; also after restoring tabs)
+        SpeedBenchmark.warmupTestIfAsked(in: self); ChaosTest.startIfAsked(in: self); MainActor.assumeIsolated { WindowTest.startIfAsked(); PressureTest.startIfAsked(in: self); FeatureTest.startIfAsked(in: self); RecoveryTest.startIfAsked(in: self); FluidTest.startIfAsked(); FluidTest.browserIfAsked(in: self) } }   // (testing only; also after restoring tabs)
         if !isPrivate { Self.didRestoreSession = true }
         if visibleTabs.allSatisfy(\.isPinned) {
             // A new window opens the homepage if Settings › General says so.
@@ -577,37 +585,6 @@ final class BrowserModel: NSObject, ObservableObject {
     }
 
     /// A tab from last time, waiting to load until you click it.
-    /// After a crash that wasn't followed by reopening the tabs (it happened twice in a row): the
-    /// tabs from before, kept aside so the crash notice can still bring them back.
-    static func keepCrashedSession() {
-        let d = UserDefaults.standard
-        guard d.stringArray(forKey: "crashedSession") == nil else { return }   // the first one's tabs
-        for (from, to) in [("lastSession", "crashedSession"), ("lastSessionSpaces", "crashedSessionSpaces"),
-                           ("lastSessionTitles", "crashedSessionTitles")] {
-            if let list = d.stringArray(forKey: from) { d.set(list, forKey: to) }
-        }
-    }
-    static var hasCrashedSession: Bool { !(UserDefaults.standard.stringArray(forKey: "crashedSession") ?? []).isEmpty }
-
-    /// The crash notice's Reopen Them: those tabs, waiting unloaded, in this window.
-    func reopenCrashedSession() {
-        let d = UserDefaults.standard
-        let urls = d.stringArray(forKey: "crashedSession") ?? []
-        let spaces = d.stringArray(forKey: "crashedSessionSpaces") ?? []
-        let titles = d.stringArray(forKey: "crashedSessionTitles") ?? []
-        for key in ["crashedSession", "crashedSessionSpaces", "crashedSessionTitles"] { d.removeObject(forKey: key) }
-        var first: BrowserTab?
-        for (index, text) in urls.prefix(500).enumerated() {
-            guard let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { continue }
-            let space = spaces.indices.contains(index) ? UUID(uuidString: spaces[index]).flatMap { SpaceStore.shared.space($0)?.id } : nil
-            let title = titles.count == urls.count ? titles[index] : nil
-            let tab = addRestoredTab(url, space: space ?? SpaceStore.shared.defaultSpace.id, title: title)
-            if first == nil, tab.spaceID == spaceID { first = tab }
-        }
-        if let first { selectedID = first.id }
-        scheduleSessionSave()
-    }
-
     private func addRestoredTab(_ url: URL, space: UUID, title: String? = nil) -> BrowserTab {
         let tab = BrowserTab(model: self, store: SpaceStore.shared.dataStore(forSpace: space), waiting: true)
         tab.spaceID = space
@@ -647,21 +624,6 @@ final class BrowserModel: NSObject, ObservableObject {
     /// which for the last one closed was often not until the next Stealth window opened: its
     /// pages kept running out of sight, and by then a Stealth window was open again, so the
     /// answers were never forgotten.)
-    /// A normal window has closed: its tabs are saved for next time, then their pages end now. They
-    /// waited until SwiftUI let go of the window (often not until another opened), and a video
-    /// kept playing with no window to stop it from.
-    /// Ufolio is quitting: windows closing then aren't saved one by one (each save would leave out
-    /// the ones already closed); everything is saved together as it quits.
-    static var appQuitting = false
-
-    func normalWindowClosed() {
-        guard !isPrivate, !Self.appQuitting else { return }
-        closePreview()
-        scheduleSessionSave()
-        saveSessionNow()
-        for tab in tabs { tab.endForClosedWindow() }
-    }
-
     func stealthWindowClosed() {
         guard isPrivate else { return }
         closePreview()
@@ -683,9 +645,7 @@ final class BrowserModel: NSObject, ObservableObject {
         sessionSave?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            // (Not giant data: addresses: megabytes in the preferences file slowed every save.)
-            func keep(_ tab: BrowserTab) -> Bool { (tab.url?.absoluteString.utf8.count ?? .max) < 16_384 }
-            let pinned = self.tabs.filter { keep($0) && $0.isPinned }
+            let pinned = self.tabs.filter { $0.url != nil && $0.isPinned }
             // Every open window's tabs, this one's first: each window used to overwrite the
             // others', so with two windows open only one window's tabs came back next launch.
             // Minimised windows, and windows while Ufolio is hidden (⌘H), count too: they aren't
@@ -694,7 +654,7 @@ final class BrowserModel: NSObject, ObservableObject {
                 guard model !== self, !model.isPrivate, !model.windowClosed, let window = model.window else { return false }
                 return window.isVisible || window.isMiniaturized || NSApp.isHidden
             }
-            let saved = ([self] + others).flatMap { model in model.tabs.filter { keep($0) && !(model !== self && $0.isPinned) } }
+            let saved = ([self] + others).flatMap { model in model.tabs.filter { $0.url != nil && !(model !== self && $0.isPinned) } }
             let d = UserDefaults.standard
             d.set(pinned.compactMap { $0.url?.absoluteString }, forKey: "pinnedTabs")
             d.set(pinned.map { $0.spaceID?.uuidString ?? "" }, forKey: "pinnedTabSpaces")
@@ -770,7 +730,7 @@ final class BrowserModel: NSObject, ObservableObject {
         if tabs.isEmpty {
             // Keep a fresh tab ready in case the window is shown again (it should never be empty).
             newTab(usePreferredPage: false)
-            window?.performClose(nil)   // only its own window (the key window could be another one)
+            (window ?? NSApp.keyWindow)?.performClose(nil)
             return
         }
         if wasSelected {
@@ -924,25 +884,7 @@ final class BrowserModel: NSObject, ObservableObject {
     }
 
     /// The window's address field (set by the field itself), so focusing it is direct.
-    /// Compact mode can have two (the slim bar, and the toolbar's as it slides in): when the one
-    /// last set has gone with the toolbar, it's the other one still in the window.
-    var addressField: NSTextField? {
-        get {
-            if let field = storedAddressField, field.window != nil { return field }
-            guard let found = window?.contentView.flatMap(Self.findAddressField) else { return storedAddressField }
-            storedAddressField = found
-            return found
-        }
-        set { storedAddressField = newValue }
-    }
-    private weak var storedAddressField: NSTextField?
-    static let addressFieldID = NSUserInterfaceItemIdentifier("ufolio.addressField")
-
-    private static func findAddressField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField, field.identifier == addressFieldID, !field.isHiddenOrHasHiddenAncestor { return field }
-        for child in view.subviews { if let found = findAddressField(in: child) { return found } }
-        return nil
-    }
+    weak var addressField: NSTextField?
 
     /// Puts the cursor in the address bar, ready to type. A brand-new tab's bar may still be
     /// settling, so it checks it really got the cursor and tries again for a moment if not.
@@ -1069,14 +1011,5 @@ struct BookmarkNameField: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 2)
             .onAppear { DispatchQueue.main.async { focused = true } }
-    }
-}
-
-extension NSWindow {
-    /// Brings the window to the front and makes it key, back up from the Dock first if it was
-    /// minimised (on its own, bringing a minimised window forward did nothing you could see).
-    func bringForward() {
-        if isMiniaturized { deminiaturize(nil) }
-        makeKeyAndOrderFront(nil)
     }
 }

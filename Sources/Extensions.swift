@@ -474,9 +474,6 @@ final class ExtensionManager: NSObject, ObservableObject, WKWebExtensionControll
         #if SNAPSHOT
         if ProcessInfo.processInfo.environment["SNAP_MODE"] != nil { return true } // automated tests only
         #endif
-        #if UFOLIO_TESTS
-        if ProcessInfo.processInfo.environment["UFOLIO_EXTENSION_TEST"] != nil { return true } // testing only
-        #endif
         var lines: [String] = []
         let patterns = ext.allRequestedMatchPatterns.map { $0.string }
         if patterns.contains(where: { $0 == "<all_urls>" || $0.hasPrefix("*://*/") || $0.hasPrefix("http://*/") || $0.hasPrefix("https://*/") }) {
@@ -653,7 +650,7 @@ extension BrowserModel: WKWebExtensionWindow {
     func frame(for context: WKWebExtensionContext) -> CGRect { window?.frame ?? .zero }
     func screenFrame(for context: WKWebExtensionContext) -> CGRect { window?.screen?.frame ?? .zero }
     func focus(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        window?.bringForward()
+        window?.makeKeyAndOrderFront(nil)
         completionHandler(nil)
     }
 }
@@ -738,11 +735,11 @@ private struct MoreExtensionsButton: View {
 
     var body: some View {
         Button { SettingsOpener.open(tab: .extensions) } label: {
-            Image(systemName: "puzzlepiece.extension.fill")
+            Image(systemName: "puzzlepiece.extension")
                 .font(ToolbarIcon.font)
                 .overlay(alignment: .topTrailing) {
                     Text("+\(count)")
-                        .font(.system(size: 7.5, weight: .bold))
+                        .font(.system(size: 7.5, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 2.5)
                         .frame(minHeight: 11)
@@ -773,14 +770,14 @@ private struct ExtensionButton: View {
                     if let icon = action.icon(for: CGSize(width: 16, height: 16)) {
                         Image(nsImage: icon).resizable().interpolation(.high)
                     } else {
-                        Image(systemName: "puzzlepiece.extension.fill")
+                        Image(systemName: "puzzlepiece.extension")
                     }
                 }
                 .frame(width: 16, height: 16)
                 .frame(width: ToolbarIcon.button.width, height: ToolbarIcon.button.height)
                 if !action.badgeText.isEmpty {
                     Text(action.badgeText)
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 3)
                         .frame(minWidth: 12, minHeight: 12)
@@ -841,7 +838,7 @@ struct WebStoreBar: View {
                     IconTile(symbol: "puzzlepiece.extension.fill",
                              colors: [Color(red: 1.0, green: 0.62, blue: 0.25), Color(red: 0.95, green: 0.42, blue: 0.18)], size: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(installed ? Live.text("bar.webStore.installedTitle", "\(name) is in Ufolio", ["name": name]) : Live.text("bar.webStore.title", "Add \(name) to Ufolio", ["name": name]))
+                        Text(installed ? "\(name) is in Ufolio" : "Add \(name) to Ufolio")
                             .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1)
                         Text(statusLine(installed: installed))
@@ -859,7 +856,7 @@ struct WebStoreBar: View {
                             .foregroundStyle(Color.green)
                         Button("Manage…") { SettingsOpener.open(tab: .extensions) }
                     } else {
-                        Button(Live.text("bar.webStore.add", "Add to Ufolio")) {
+                        Button("Add to Ufolio") {
                             adding = true
                             let link = tab.url?.absoluteString ?? id
                             Task { @MainActor in await store.install(fromWebStore: link) }
@@ -879,7 +876,7 @@ struct WebStoreBar: View {
 
     private func statusLine(installed: Bool) -> String {
         if adding, let status = store.status { return status }
-        if installed { return Live.text("bar.webStore.installedDetail", "It works on tabs you open from now on.") }
-        return Live.text("bar.webStore.detail", "Ufolio can run most Chrome extensions. You’ll see what it can access first.")
+        if installed { return "It works on tabs you open from now on." }
+        return "Ufolio can run most Chrome extensions. You’ll see what it can access first."
     }
 }

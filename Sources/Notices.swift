@@ -26,16 +26,14 @@ final class NoticeCenter: ObservableObject {
     private static var lastInstant = Date.distantPast
 
     private static var allowed: Bool {
-        Prefs.bool(Prefs.showNotices) && Date().timeIntervalSince(lastShown) > Live.number("notices.gapSeconds", 180, min: 30, max: 3_600)
+        Prefs.bool(Prefs.showNotices) && Date().timeIntervalSince(lastShown) > 180
     }
 
     /// After a page loaded with a lot blocked (once per site per session).
     func forceField(blocked: Int, site: String) {
         guard blocked >= 15, !site.isEmpty, Self.allowed, !Self.forceFieldSites.contains(site) else { return }
         Self.forceFieldSites.insert(site)
-        post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: Live.text("notice.forceField.title", "Force Field"),
-                    detail: Live.text("notice.forceField.detail", "\(blocked.formatted()) ads and trackers stopped on this page",
-                                      ["count": blocked.formatted()])))
+        post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: "Force Field", detail: "\(blocked.formatted()) ads and trackers stopped on this page"))
     }
 
     /// Arriving at YouTube with Force Field on: an honest word that YouTube's ads can't always be
@@ -44,83 +42,16 @@ final class NoticeCenter: ObservableObject {
     func youTube() {
         // (Turning Browser Alerts off in Settings used to leave this one coming back every visit.)
         guard Prefs.bool(Prefs.showNotices) else { return }
-        post(Notice(symbol: "exclamationmark.shield.fill", colors: Self.amber,
-                    title: Live.text("notice.youtube.title", "Force Field on YouTube"),
-                    detail: Live.text("notice.youtube.detail", "Ufolio can’t guarantee that Force Field blocks every ad on YouTube. This isn’t something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too."),
+        post(Notice(symbol: "exclamationmark.shield.fill", colors: Self.amber, title: "Force Field on YouTube",
+                    detail: "Ufolio can’t guarantee that Force Field blocks every ad on YouTube. This isn’t something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too.",
                     long: true))
     }
 
-    /// New mail in Cloak (the confirmation you're waiting for, usually): always shown, as it's
-    /// what you're waiting on, unless notices are switched off.
-    func cloakMail(from sender: String, subject: String) {
-        guard Prefs.bool(Prefs.showNotices) else { return }
-        post(Notice(symbol: "envelope.fill", colors: Self.blue,
-                    title: Live.text("notice.cloak.title", "New in Cloak from \(sender)", ["sender": sender]),
-                    detail: Live.text("notice.cloak.detail", "\(subject) — open Cloak in the toolbar to read it", ["subject": subject])))
-    }
-
-    /// A PushQuick announcement (see LivePack.swift): shown however recently another notice was,
-    /// since each one is shown only once.
-    func announce(title: String, detail: String, symbol: String?, color: String?) {
-        let tile = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil ? $0 : nil } ?? "megaphone.fill"
-        let colors = color == "green" ? Self.green : color == "amber" ? Self.amber : Self.blue
-        post(Notice(symbol: tile, colors: colors, title: title, detail: detail, long: detail.count > 100))
-    }
-
-    /// A "turn off your ad blocker" message was removed from the page (always shown: you asked
-    /// for it, or it's a site you said yes for before).
-    func adWallRemoved() {
-        guard Prefs.bool(Prefs.showNotices) else { return }
-        post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green,
-                    title: Live.text("notice.adWall.title", "Force Field"),
-                    detail: Live.text("notice.adWall.detail", "Removed a message asking you to turn off your ad blocker.")))
-    }
-
-    /// "We preloaded BBC because you visit it often. Preloading makes your favourite sites open faster."
-    private static func headStartFrequent(_ site: String) -> String {
-        Live.text("notice.headStart.frequent",
-                  "We preloaded \(site) because you visit it often. Preloading makes your favourite sites open faster.",
-                  ["site": site])
-    }
-
-    /// A page Ufolio had loaded ahead was swapped in: told once a day for each site (and at most
-    /// every ten minutes in all). `host`: the site's address. `frequentSite`:
-    /// its name, when it's one of the sites you visit most (otherwise it was loaded as you rested
-    /// on a link).
-    /// (Worked out only when the notice will show, and after the page is on screen: finding your
-    /// most-visited sites can mean going through all of history.)
-    func instant(host: String?, frequentSite: @escaping () -> String?) {
-        guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > Live.number("notices.headStartGapSeconds", 600, min: 60, max: 86_400),
-              Self.firstToday(host) else { return }
+    /// A page Ufolio had loaded ahead was swapped in (at most every ten minutes).
+    func instant() {
+        guard Self.allowed, Date().timeIntervalSince(Self.lastInstant) > 600 else { return }
         Self.lastInstant = Date()
-        Self.markToday(host)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            self?.postHeadStart(frequentSite())
-        }
-    }
-
-    /// The sites whose Head Start notice has shown today (site → day), kept only for today.
-    private static let headStartDaysKey = "headStartNoticeDays"
-    private static var today: String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
-    }
-    private static func firstToday(_ host: String?) -> Bool {
-        guard let host else { return true }
-        return (UserDefaults.standard.dictionary(forKey: headStartDaysKey)?[host] as? String) != today
-    }
-    private static func markToday(_ host: String?) {
-        guard let host else { return }
-        let day = today
-        var days = (UserDefaults.standard.dictionary(forKey: headStartDaysKey) as? [String: String] ?? [:]).filter { $0.value == day }
-        days[host] = day
-        UserDefaults.standard.set(days, forKey: headStartDaysKey)
-    }
-
-    private func postHeadStart(_ frequentSite: String?) {
-        post(Notice(symbol: "bolt.fill", colors: Self.blue, title: Live.text("notice.headStart.title", "Head Start"),
-                    detail: frequentSite.map(Self.headStartFrequent)
-                        ?? Live.text("notice.headStart.link", "This page was preloaded before you clicked, so it opened faster.")))
+        post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start", detail: "This page loaded before you clicked"))
     }
 
     private func post(_ notice: Notice) {
@@ -129,47 +60,15 @@ final class NoticeCenter: ObservableObject {
         hide?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.dismiss() }
         hide = work
-        // Time to read it: a longer line stays up a little longer.
-        DispatchQueue.main.asyncAfter(deadline: .now() + (notice.long ? 10 : max(3.4, Double(notice.detail.count) / 17)), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (notice.long ? 10 : 3.4), execute: work)
     }
 
     /// Testing only (UFOLIO_NOTICE_TEST=1): a sample notice a few seconds after the window opens.
     func showSampleIfAsked() {
-        guard let which = ProcessInfo.processInfo.environment["UFOLIO_NOTICE_TEST"] else { return }
+        guard ProcessInfo.processInfo.environment["UFOLIO_NOTICE_TEST"] != nil else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            if which == "headstart" {
-                Self.lastInstant = .distantPast
-                self.post(Notice(symbol: "bolt.fill", colors: Self.blue, title: "Head Start",
-                                 detail: Self.headStartFrequent("BBC")))
-                return
-            }
             self.post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: "Force Field", detail: "32 ads and trackers stopped on this page"))
         }
-    }
-
-    /// Whether the notice's words are cut off (three lines in the narrow card): clicking opens it.
-    private static func isCut(_ notice: Notice) -> Bool { !notice.long && notice.detail.count > 100 }
-
-    /// A click: a cut-off notice opens to show all its words (and stays up to be read); any other
-    /// notice, or one already open, goes away.
-    func tapped() {
-        guard var notice = current, Self.isCut(notice) else { dismiss(); return }
-        notice.long = true
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { current = notice }
-        hideLater(after: 12)
-    }
-
-    /// The pointer resting on a notice keeps it up; it leaves a few seconds after the pointer does.
-    func holding(_ inside: Bool) {
-        guard current != nil else { return }
-        if inside { hide?.cancel() } else { hideLater(after: 3) }
-    }
-
-    private func hideLater(after seconds: Double) {
-        hide?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.dismiss() }
-        hide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     func dismiss() {
@@ -178,17 +77,12 @@ final class NoticeCenter: ObservableObject {
     }
 }
 
-/// Where notices appear: the page's bottom-right corner, with "Update ready" above any other.
+/// Where notices appear: the page's bottom-right corner.
 struct NoticeHost: View {
     @ObservedObject var center: NoticeCenter
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 10) {
-            HolidayNoticeHost()
-                .padding(.horizontal, 14)
-            UpdateNoticeHost()
-                .padding(.horizontal, 14)
-                .padding(.bottom, center.current == nil ? 14 : 0)
+        ZStack(alignment: .bottomTrailing) {
             if let notice = center.current {
                 Group {
                     if #available(macOS 26.0, *), !NoticeMotion.reduced {
@@ -201,12 +95,10 @@ struct NoticeHost: View {
                     }
                 }
                 .id(notice.id)
-                .onTapGesture { center.tapped() }
-                .onHover { center.holding($0) }
-                .padding([.horizontal, .bottom], 14)
+                .onTapGesture { center.dismiss() }
+                .padding(14)
             }
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: center.current?.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 }
@@ -225,24 +117,17 @@ private struct NoticeText: View {
     let notice: NoticeCenter.Notice
     var shown = true
 
-    /// The card's width for its words: short notices stay compact, longer ones widen, and the
-    /// card grows as tall as the words need, so nothing is ever cut off.
-    static func width(for notice: NoticeCenter.Notice) -> CGFloat {
-        let length = notice.title.count + notice.detail.count
-        return notice.long || length > 150 ? 380 : length > 80 ? 330 : 290
-    }
-
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(notice.title)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
                 Text(notice.detail)
                     .font(.system(size: 12.5))
                     .foregroundStyle(.primary.opacity(0.78))
                     .lineSpacing(1.5)
+                    .lineLimit(notice.long ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
@@ -264,7 +149,7 @@ private struct NoticeCard: View {
             NoticeText(notice: notice)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(width: NoticeText.width(for: notice))
+        .frame(width: notice.long ? 360 : 290)
         .fixedSize(horizontal: false, vertical: true)
         .ufolioGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .beforeLiquidGlass { $0.shadow(color: .black.opacity(0.22), radius: 14, y: 6) }
@@ -294,7 +179,7 @@ private struct GlassNotice: View {
                     NoticeText(notice: notice, shown: wordsShown)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 11)
-                .frame(width: NoticeText.width(for: notice))
+                .frame(width: notice.long ? 360 : 290)
                 .fixedSize(horizontal: false, vertical: true)
                 .glassEffect(.regular.interactive(), in: cardShape)
                 .glassEffectID("notice", in: glass)

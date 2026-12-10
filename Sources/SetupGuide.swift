@@ -65,9 +65,8 @@ struct SetupGuide: View {
                 .frame(width: geo.size.width, height: geo.size.height)
         }
         .background(SetupBackdrop(hue: step.hue).ignoresSafeArea())
-        // Ufolio green throughout (follows the Mac's light or dark appearance, like the rest of Ufolio).
-        .tint(SetupBackdrop.green)
-        .accentColor(SetupBackdrop.green)
+        // Night through and through: the glass, text and controls are drawn dark over the sky.
+        .environment(\.colorScheme, .dark)
     }
 
     private var content: some View {
@@ -239,13 +238,8 @@ struct SetupGuide: View {
 
     private var welcomeArt: some View {
         VStack(spacing: 22) {
-            // The website's mothership, beaming the ads up (the same scene as the Force Field panel).
-            GuardIllustration(on: true, blocked: 0, scale: 0.8, stars: false, onlyWhenKey: true)
+            UFOZapperScene()
                 .frame(height: 210)
-                // The ads rise in from below: faded in over the bottom rather than cut off at an edge.
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
-                                             .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 14) {
                 Highlight(symbol: "bolt.fill", color: .orange, text: "Blazing fast: ads and trackers stopped before they reach the page")
                     .staggered(0, base: 0.25)
@@ -620,26 +614,152 @@ extension SearchEngine {
 
 // MARK: - Pieces
 
-/// Behind the guide: Ufolio's frosted glass, the desktop glowing softly through it, in the
-/// window's colour (green unless changed).
+/// Behind the guide: the night sky. Deep blue-black fading to a faint glow at the horizon, a
+/// nebula that shifts colour gently with each step, a field of stars (a few twinkling), and now
+/// and then a shooting star streaking past. All still with Reduce Motion, and while the window is
+/// in the background.
 private struct SetupBackdrop: View {
-    /// Ufolio green, as in the logo.
-    static let green = Color(red: 0.24, green: 0.74, blue: 0.40)
     let hue: Double
-    @Environment(\.colorScheme) private var scheme
-    private var night: Bool { scheme == .dark }
+    @AppStorage(Prefs.reduceMotion) private var reduceMotion = false
+    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
         ZStack {
             // Solid to the pointer: the page behind can't be clicked through it.
             ClickBlocker()
-            // Frosted glass, lightly tinted Ufolio green: white-based by day, black-based by night.
-            GreenGlass()
+            LinearGradient(stops: [.init(color: Color(red: 0.012, green: 0.016, blue: 0.05), location: 0),
+                                   .init(color: Color(red: 0.03, green: 0.04, blue: 0.11), location: 0.55),
+                                   .init(color: Color(red: 0.07, green: 0.06, blue: 0.17), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            // The nebula: two soft clouds of colour, tinted for each step.
+            RadialGradient(colors: [Color(hue: hue, saturation: 0.7, brightness: 0.75).opacity(0.28), .clear],
+                           center: UnitPoint(x: 0.18, y: 0.22), startRadius: 0, endRadius: 620)
+            RadialGradient(colors: [Color(hue: (hue + 0.14).truncatingRemainder(dividingBy: 1), saturation: 0.65, brightness: 0.7).opacity(0.22), .clear],
+                           center: UnitPoint(x: 0.86, y: 0.78), startRadius: 0, endRadius: 700)
+            // A faint glow along the horizon.
+            RadialGradient(colors: [Color(red: 0.35, green: 0.3, blue: 0.75).opacity(0.28), .clear],
+                           center: UnitPoint(x: 0.5, y: 1.25), startRadius: 0, endRadius: 760)
+            StarField()
+            if !reduceMotion {
+                Twinkles(paused: activeState == .inactive)
+            }
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 1.2), value: hue)
         .contentShape(Rectangle())
         .onTapGesture {}   // clicks around the guide do nothing
+    }
+}
+
+/// The same scatter of stars every time (from a fixed seed), so the sky doesn't reshuffle.
+private enum Sky {
+    struct Star { let x, y, size, brightness, phase: Double }
+
+    /// A small, fixed random sequence (SplitMix64).
+    struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    static let still: [Star] = make(260, seed: 7, sizes: 0.5...1.5)
+    static let twinkling: [Star] = make(36, seed: 41, sizes: 1.1...2.1)
+
+    private static func make(_ count: Int, seed: UInt64, sizes: ClosedRange<Double>) -> [Star] {
+        var r = Seeded(state: seed)
+        return (0..<count).map { _ in
+            // Fewer stars low down, where the horizon glows.
+            let y = pow(Double.random(in: 0...1, using: &r), 1.35)
+            return Star(x: .random(in: 0...1, using: &r), y: y,
+                        size: .random(in: sizes, using: &r) * (Double.random(in: 0...1, using: &r) < 0.08 ? 1.5 : 1),
+                        brightness: .random(in: 0.25...0.95, using: &r), phase: .random(in: 0...(2 * .pi), using: &r))
+        }
+    }
+}
+
+/// The still stars, drawn once (nothing here changes with time).
+private struct StarField: View {
+    var body: some View {
+        Canvas { context, size in
+            for star in Sky.still {
+                let rect = CGRect(x: star.x * size.width, y: star.y * size.height, width: star.size, height: star.size)
+                // Most white, a few faintly blue or warm, as real ones are.
+                let tint = star.phase < 0.6 ? Color(red: 0.78, green: 0.85, blue: 1) : star.phase > 5.8 ? Color(red: 1, green: 0.9, blue: 0.78) : .white
+                context.fill(Path(ellipseIn: rect), with: .color(tint.opacity(star.brightness * 0.85)))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The stars that twinkle, and the shooting stars: drawn from the clock, about 30 times a second.
+private struct Twinkles: View {
+    let paused: Bool
+    /// How often one streaks past, on average (seconds), and how long it takes.
+    private static let every = 8.0, flight = 1.1
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                for star in Sky.twinkling {
+                    let glow = 0.55 + 0.45 * sin(t * (0.6 + star.brightness) + star.phase)
+                    let d = star.size * (0.85 + 0.25 * glow)
+                    let centre = CGPoint(x: star.x * size.width, y: star.y * size.height)
+                    // A soft halo, then the bright point.
+                    context.fill(Path(ellipseIn: CGRect(x: centre.x - d * 1.8, y: centre.y - d * 1.8, width: d * 3.6, height: d * 3.6)),
+                                 with: .color(.white.opacity(0.07 * glow)))
+                    context.fill(Path(ellipseIn: CGRect(x: centre.x - d / 2, y: centre.y - d / 2, width: d, height: d)),
+                                 with: .color(.white.opacity(min(1, 0.35 + 0.65 * glow))))
+                }
+                shootingStar(in: &context, size: size, t: t)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// One every few seconds (each its own place, angle and length), easing across with a fading tail.
+    private func shootingStar(in context: inout GraphicsContext, size: CGSize, t: Double) {
+        let cycle = floor(t / Self.every)
+        var r = Sky.Seeded(state: UInt64(bitPattern: Int64(cycle)) &+ 1001)
+        // Starts somewhere in the cycle (not like clockwork), and now and then skips a turn.
+        let start = Double.random(in: 0...(Self.every - Self.flight - 0.5), using: &r)
+        guard Double.random(in: 0...1, using: &r) < 0.85 else { return }
+        let u = (t - cycle * Self.every - start) / Self.flight
+        guard u >= 0, u <= 1 else { return }
+        // From the upper part of the sky, down and across at a shallow angle, either way.
+        let leftward = Bool.random(using: &r)
+        let angle = Double.random(in: 0.28...0.55, using: &r)
+        let from = CGPoint(x: size.width * .random(in: leftward ? 0.45...0.95 : 0.05...0.55, using: &r),
+                           y: size.height * .random(in: 0.04...0.35, using: &r))
+        let distance = Double(max(size.width, size.height)) * .random(in: 0.35...0.55, using: &r)
+        let dir = CGVector(dx: cos(angle) * (leftward ? -1 : 1), dy: sin(angle))
+        let eased = 1 - pow(1 - u, 2.2)                        // quick, then slowing as it burns out
+        let head = CGPoint(x: from.x + dir.dx * distance * eased, y: from.y + dir.dy * distance * eased)
+        let fade = sin(min(1, u * 1.15) * .pi)                 // in quickly, out softly
+        let tail = 150 * (0.35 + 0.65 * sin(u * .pi))
+        let end = CGPoint(x: head.x - dir.dx * tail, y: head.y - dir.dy * tail)
+        // The tail: a tapering streak (wide and bright at the head, gone at the end).
+        var streak = Path()
+        let normal = CGVector(dx: -dir.dy, dy: dir.dx), w = 1.3
+        streak.move(to: end)
+        streak.addLine(to: CGPoint(x: head.x + normal.dx * w, y: head.y + normal.dy * w))
+        streak.addLine(to: CGPoint(x: head.x - normal.dx * w, y: head.y - normal.dy * w))
+        streak.closeSubpath()
+        context.fill(streak, with: .linearGradient(Gradient(colors: [.white.opacity(0), Color(red: 0.75, green: 0.85, blue: 1).opacity(0.55 * fade), .white.opacity(0.95 * fade)]),
+                                                   startPoint: end, endPoint: head))
+        // The head, with its glow.
+        context.drawLayer { glow in
+            glow.addFilter(.blur(radius: 5))
+            glow.fill(Path(ellipseIn: CGRect(x: head.x - 6, y: head.y - 6, width: 12, height: 12)),
+                      with: .color(Color(red: 0.8, green: 0.88, blue: 1).opacity(0.7 * fade)))
+        }
+        context.fill(Path(ellipseIn: CGRect(x: head.x - 1.6, y: head.y - 1.6, width: 3.2, height: 3.2)), with: .color(.white.opacity(fade)))
     }
 }
 
@@ -791,7 +911,7 @@ private struct ThemePreview: View {
             .padding(6)
             .background(dark ? Color(white: 0.2) : Color(white: 0.9))
             (dark ? Color(white: 0.12) : Color.white)
-                .overlay(Text("Ufolio").font(.system(size: 13, weight: .light))
+                .overlay(Text("Ufolio").font(.system(size: 13, weight: .light, design: .rounded))
                     .foregroundStyle(dark ? Color.white.opacity(0.8) : Color.black.opacity(0.7)))
         }
     }
@@ -942,109 +1062,44 @@ struct SyncBeam: View {
     /// Sync window stayed open anywhere.
     @Environment(\.controlActiveState) private var activeState
 
-    // The scene, in a 360 × 190 frame: a Mac at each end, the saucer above the middle, and an
-    // arc from one to the other passing under the saucer's beam.
-    private static let left = CGPoint(x: 60, y: 140), right = CGPoint(x: 300, y: 140)
-    private static let start = CGPoint(x: 60, y: 104), end = CGPoint(x: 300, y: 104), bend = CGPoint(x: 180, y: 36)
-    /// One trip along the arc, in seconds (the next trip comes back the other way).
-    private static let trip = 2.6
-
     var body: some View {
-        let still = !active || reduceMotion
-        TimelineView(.animation(minimumInterval: PerformanceCenter.shared.isPowerSaving ? 1.0 / 30 : 1.0 / 60,
-                                paused: still || activeState == .inactive)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: !active || reduceMotion || activeState == .inactive)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let leg = Int(t / Self.trip)
-            let p = (t / Self.trip).truncatingRemainder(dividingBy: 1)
-            let head = Self.eased(p)
-            let outbound = leg.isMultiple(of: 2)           // laptop → desktop, then back
-            // How close the comet is to the middle (the saucer lights up as it passes under).
-            let under = still ? 0 : exp(-pow((head - 0.5) / 0.13, 2))
-            // The Mac it's arriving at glows, with a ring spreading out, over the trip's last stretch.
-            let arrival = still ? 0 : max(0, (p - 0.82) / 0.18)
             ZStack {
-                track
-                if !still { comet(head: head, outbound: outbound) }
-                device("laptopcomputer", at: Self.left, glow: !outbound ? arrival : 0)
-                device("desktopcomputer", at: Self.right, glow: outbound ? arrival : 0)
-                SaucerArt(beam: active ? 0.4 + 0.6 * under : 0.3)
+                Path { p in
+                    p.move(to: CGPoint(x: 60, y: 130))
+                    p.addQuadCurve(to: CGPoint(x: 300, y: 130), control: CGPoint(x: 180, y: 30))
+                }
+                .stroke(Color.accentColor.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 6]))
+                if active {
+                    ForEach(0..<4, id: \.self) { i in
+                        let raw = (t * 0.32 + Double(i) / 4).truncatingRemainder(dividingBy: 1)
+                        let u = i.isMultiple(of: 2) ? raw : 1 - raw
+                        let x = (1 - u) * (1 - u) * 60 + 2 * (1 - u) * u * 180 + u * u * 300
+                        let y = (1 - u) * (1 - u) * 130 + 2 * (1 - u) * u * 30 + u * u * 130
+                        Circle().fill(Color.accentColor.gradient)
+                            .frame(width: 7, height: 7)
+                            .shadow(color: Color.accentColor.opacity(0.7), radius: 5)
+                            .position(x: x, y: y)
+                            .opacity(sin(u * .pi))
+                    }
+                }
+                mac("laptopcomputer").position(x: 60, y: 150)
+                mac("desktopcomputer").position(x: 300, y: 150)
+                SaucerArt(beam: active ? 0.55 + 0.45 * sin(t * 1.6) : 0.3)
                     .frame(width: 96, height: 96)
-                    .offset(y: still ? 0 : sin(t * 1.1) * 4)
-                    .position(x: 180, y: 52)
-                    .shadow(color: Color.accentColor.opacity(0.25 + 0.3 * under), radius: 18)
+                    .offset(y: active ? sin(t * 1.2) * 5 : 0)
+                    .position(x: 180, y: 56)
+                    .shadow(color: Color.accentColor.opacity(0.3), radius: 16)
             }
             .frame(width: 360, height: 190)
-            .opacity(active ? 1 : 0.75)
         }
     }
 
-    /// Slow out of one Mac, quick across, gentle into the other.
-    private static func eased(_ p: Double) -> Double { p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2 }
-
-    private static func arc(reversed: Bool) -> Path {
-        Path { path in
-            path.move(to: reversed ? end : start)
-            path.addQuadCurve(to: reversed ? start : end, control: bend)
-        }
-    }
-
-    private static func point(at u: Double, reversed: Bool) -> CGPoint {
-        let u = reversed ? 1 - u : u
-        return CGPoint(x: (1 - u) * (1 - u) * start.x + 2 * (1 - u) * u * bend.x + u * u * end.x,
-                       y: (1 - u) * (1 - u) * start.y + 2 * (1 - u) * u * bend.y + u * u * end.y)
-    }
-
-    /// The path between the Macs: a fine line, brightest in the middle, on a faint glow.
-    private var track: some View {
-        let fade = LinearGradient(colors: [Color.accentColor.opacity(0.08), Color.accentColor.opacity(0.4), Color.accentColor.opacity(0.08)],
-                                  startPoint: .leading, endPoint: .trailing)
-        return ZStack {
-            Self.arc(reversed: false).stroke(fade, style: StrokeStyle(lineWidth: 6, lineCap: .round)).blur(radius: 5).opacity(0.5)
-            Self.arc(reversed: false).stroke(fade, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-        }
-    }
-
-    /// A short streak of light with a bright head, travelling the arc.
-    private func comet(head: Double, outbound: Bool) -> some View {
-        let path = Self.arc(reversed: !outbound)
-        let tail = max(0, head - 0.2)
-        let tip = Self.point(at: head, reversed: !outbound)
-        let fade = sin(head * .pi)   // in from one Mac, out into the other
-        return ZStack {
-            path.trimmedPath(from: tail, to: head)
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 9, lineCap: .round)).blur(radius: 7).opacity(0.75)
-            path.trimmedPath(from: tail, to: head)
-                .stroke(LinearGradient(colors: [Color.accentColor.opacity(0), Color.accentColor, .white],
-                                       startPoint: outbound ? .leading : .trailing, endPoint: outbound ? .trailing : .leading),
-                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            Circle().fill(.white).frame(width: 6, height: 6)
-                .shadow(color: Color.accentColor, radius: 6).shadow(color: .white.opacity(0.8), radius: 2)
-                .position(tip)
-        }
-        .opacity(fade)
-    }
-
-    /// A Mac on a pane of frosted glass; `glow` (0–1) as something arrives.
-    private func device(_ symbol: String, at point: CGPoint, glow: Double) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return ZStack {
-            // The ring spreading out as it arrives.
-            shape.strokeBorder(Color.accentColor.opacity(0.6 * (1 - glow)), lineWidth: 1.5)
-                .frame(width: 78, height: 78)
-                .scaleEffect(1 + 0.35 * glow)
-                .opacity(glow > 0 ? 1 : 0)
-            shape.fill(.ultraThinMaterial)
-                .overlay(shape.fill(Color.accentColor.opacity(0.18 * glow)))
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.05)],
-                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                .frame(width: 78, height: 78)
-                .shadow(color: Color.accentColor.opacity(0.45 * glow), radius: 16)
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
-            Image(systemName: symbol)
-                .font(.system(size: 36, weight: .thin))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.primary.opacity(0.85 + 0.15 * glow))
-        }
-        .position(point)
+    private func mac(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 50, weight: .thin))
+            .foregroundStyle(.primary.opacity(0.85))
+            .symbolRenderingMode(.hierarchical)
     }
 }

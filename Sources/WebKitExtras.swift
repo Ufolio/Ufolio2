@@ -28,16 +28,6 @@ enum WebKitExtras {
         unsafeBitCast(webView.method(for: selector), to: Setter.self)(webView, selector, muted ? 1 : 0)  // 1 = audio muted
     }
 
-    /// Runs `done` once the page has drawn its next frame on screen (straight away if WebKit
-    /// can't say). Used to keep a picture of the page up until the real one is ready.
-    static func afterNextFrame(_ webView: WKWebView, _ done: @escaping () -> Void) {
-        let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
-        guard webView.responds(to: selector) else { done(); return }
-        typealias WithBlock = @convention(c) (AnyObject, Selector, Any) -> Void
-        let block: @convention(block) () -> Void = { done() }
-        unsafeBitCast(webView.method(for: selector), to: WithBlock.self)(webView, selector, block)
-    }
-
     static func canPictureInPicture(_ webView: WKWebView) -> Bool { bool(webView, "_canTogglePictureInPicture") }
     static func togglePictureInPicture(_ webView: WKWebView) { call(webView, "_togglePictureInPicture") }
     static func isPictureInPictureActive(_ webView: WKWebView) -> Bool { bool(webView, "_isPictureInPictureActive") }
@@ -54,6 +44,21 @@ enum WebKitExtras {
         guard webView.responds(to: selector) else { return 0 }
         typealias Getter = @convention(c) (AnyObject, Selector) -> pid_t
         return unsafeBitCast(webView.method(for: selector), to: Getter.self)(webView, selector)
+    }
+
+    /// Light sleep: the page's process gives back the memory it can rebuild (decoded pictures,
+    /// caches, JavaScript garbage), as WebKit does before macOS suspends it, then carries on at
+    /// once. The page stays exactly as it was, nothing reloads. Measured: about a quarter of a
+    /// background tab's memory. Both halves are checked first; without them it does nothing.
+    static func releaseMemory(_ webView: WKWebView) {
+        let suspend = NSSelectorFromString("_processWillSuspendForTesting:")
+        let resume = NSSelectorFromString("_processDidResumeForTesting")
+        guard webView.responds(to: suspend), webView.responds(to: resume) else { return }
+        typealias WithBlock = @convention(c) (AnyObject, Selector, Any) -> Void
+        // Held strongly until it's done: other tabs can share this page's process, so if the tab
+        // closed in between, skipping the resume would leave them paused.
+        let done: @convention(block) () -> Void = { call(webView, "_processDidResumeForTesting") }
+        unsafeBitCast(webView.method(for: suspend), to: WithBlock.self)(webView, suspend, done)
     }
 
     /// The auto-play rules for a page about to load, as Safari sets them (WebKit's per-page

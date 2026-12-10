@@ -43,33 +43,12 @@ struct ReleaseNotes {
     /// update that skipped versions (0.51.5 straight to 0.51.7) only showed the newest one's notes.
     func notes(since lastSeen: String?, upTo current: String) -> Version? {
         guard let start = versions.firstIndex(where: { $0.version == current }) else { return nil }
-        var picked: [Version] = []
+        var sections: [Section] = []
         for version in versions[start...].prefix(5) {
             if version.version == lastSeen { break }
-            picked.append(version)
-        }
-        // Several versions: each untitled section is named after its version (they all read
-        // "What's new" before), and a line already listed for a newer version isn't repeated.
-        var sections: [Section] = []
-        var listed = Set<String>()
-        for version in picked {
-            for section in version.sections {
-                let items = section.items.filter { listed.insert($0.lowercased()).inserted }
-                guard !items.isEmpty else { continue }
-                let heading = picked.count > 1 && section.heading.isEmpty ? Self.name(of: version.version) : section.heading
-                sections.append(Section(heading: heading, items: items))
-            }
+            sections += version.sections
         }
         return Version(version: current, intro: versions[start].intro, sections: sections, title: versions[start].title)
-    }
-
-    /// "0.63.0-beta.2" → "0.63.0 Beta 2", "0.62.0-exp.1" → "0.62.0 Experimental 1".
-    static func name(of version: String) -> String {
-        let halves = version.split(separator: "-", maxSplits: 1)
-        guard halves.count == 2 else { return version }
-        let label = halves[1].split(separator: ".")
-        let kind = label.first.map { $0 == "beta" ? "Beta" : $0 == "exp" ? "Experimental" : $0.capitalized } ?? ""
-        return ([String(halves[0]), kind] + label.dropFirst().map(String.init)).joined(separator: " ")
     }
 
     static func parse(_ text: String) -> ReleaseNotes {
@@ -141,107 +120,74 @@ struct ReleaseNotes {
     }
 }
 
-/// One version's notes: each version a small heading, each line a row. A line that starts with a
-/// short name ("NEW START PAGE: …", "YouTube: …") shows that name in bold above the rest.
-/// Laid out at a fixed width, so nothing re-wraps or shifts while it scrolls.
+/// One version's notes as cards: an icon per section, then its bullets.
 struct ReleaseNotesView: View {
     let notes: ReleaseNotes.Version
-    var width: CGFloat = 452
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 18) {
             ForEach(notes.sections) { section in
                 let style = ReleaseNotes.symbol(for: section.heading)
-                VStack(alignment: .leading, spacing: 12) {
-                    if !section.heading.isEmpty {
-                        HStack(spacing: 8) {
-                            Image(systemName: style.0)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(style.1.first ?? .accentColor)
-                            Text(section.heading.uppercased())
-                                .font(.system(size: 11, weight: .semibold))
-                                .tracking(0.6)
-                                .foregroundStyle(.secondary)
-                            Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        IconTile(symbol: style.0, colors: style.1, size: 26)
+                        Text(section.heading.isEmpty ? "What’s new" : section.heading)
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
+                            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                                Circle().fill(style.1.first ?? .accentColor).frame(width: 5, height: 5).offset(y: -2)
+                                Text(ReleaseNotes.attributed(item))
+                                    .font(.system(size: 12.5))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .textSelection(.enabled)
+                            }
                         }
                     }
-                    ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
-                        row(item, tint: style.1.first ?? .accentColor)
-                    }
+                    .padding(.leading, 36)
                 }
             }
         }
-        .frame(width: width, alignment: .leading)
-    }
-
-    private func row(_ item: String, tint: Color) -> some View {
-        let parts = Self.split(item)
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Circle().fill(tint).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-            VStack(alignment: .leading, spacing: 2) {
-                if let name = parts.name {
-                    Text(name).font(.system(size: 13, weight: .semibold))
-                }
-                Text(ReleaseNotes.attributed(parts.text))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(parts.name == nil ? .primary : .secondary)
-                    .lineSpacing(1.5)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    /// "NEW START PAGE: clock, …" → ("New start page", "Clock, …").
-    static func split(_ item: String) -> (name: String?, text: String) {
-        guard let r = item.range(of: ": "), item.distance(from: item.startIndex, to: r.lowerBound) <= 24 else { return (nil, item) }
-        var name = String(item[..<r.lowerBound])
-        if name == name.uppercased(), name.contains(where: \.isLetter) {
-            name = name.prefix(1) + name.dropFirst().lowercased()
-        }
-        var text = String(item[r.upperBound...])
-        if let first = text.first, first.isLowercase { text = first.uppercased() + text.dropFirst() }
-        return (name, text)
     }
 }
 
-/// Shown once after Ufolio updates: the new version's highlights, in a card over the window.
+/// Shown once after Hush updates: the new version's highlights, in a card over the window.
 struct WhatsNewView: View {
     let notes: ReleaseNotes.Version
     let onDone: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                AppIconImage(size: 52)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(notes.title.isEmpty ? "What’s New" : notes.title.prefix(1).uppercased() + notes.title.dropFirst())
-                        .font(.system(size: 22, weight: .bold))
-                        .tracking(-0.4)
-                    HStack(spacing: 7) {
-                        ReleaseBadge(version: notes)
-                        Text(notes.version).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(.secondary)
-                    }
+            VStack(spacing: 12) {
+                AnimatedHushLogo(size: 72)
+                HStack(spacing: 8) {
+                    ReleaseBadge(version: notes)
+                    Text(notes.version).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 0)
+                Text(notes.title.isEmpty ? "What’s new" : notes.title.prefix(1).uppercased() + notes.title.dropFirst())
+                    .font(.system(size: 30, weight: .semibold))
+                    .tracking(-0.9)
+                    .multilineTextAlignment(.center)
+                Text("Ufolio just updated. Here’s what changed.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 34)
-            .padding(.top, 28)
-            .padding(.bottom, 18)
+            .padding(.top, 30)
+            .padding(.bottom, 20)
 
-            // No scroll bar (one appearing took width and moved the words sideways); soft fades
-            // at the edges show there's more.
-            ScrollView(.vertical) {
+            ScrollView {
                 ReleaseNotesView(notes: notes)
-                    .padding(.vertical, 14)
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 36)
+                    .padding(.bottom, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .scrollIndicators(.never)
-            .frame(height: 340)
-            .modifier(SoftScrollEdges())
+            .frame(maxHeight: 380)
 
             HStack {
                 Button("See All Updates") {
                     onDone()
+                    // Every version's notes are on the website now (the timeline left Settings).
                     NSWorkspace.shared.open(URL(string: "https://ufoliobrowser.com/releases/")!)
                 }
                 .buttonStyle(.link)
@@ -250,23 +196,10 @@ struct WhatsNewView: View {
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
             }
-            .padding(.horizontal, 34)
-            .padding(.top, 14)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 30)
+            .padding(.vertical, 22)
         }
-        .frame(width: 520)
-    }
-}
-
-/// The app's own icon, drawn once.
-private struct AppIconImage: View {
-    let size: CGFloat
-    var body: some View {
-        Image(nsImage: NSApp.applicationIconImage)
-            .resizable()
-            .interpolation(.high)
-            .frame(width: size, height: size)
-            .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
+        .frame(width: 540)
     }
 }
 
@@ -281,21 +214,5 @@ struct ReleaseBadge: View {
             .foregroundStyle(tint)
             .padding(.horizontal, 7).padding(.vertical, 2.5)
             .background(Capsule().fill(tint.opacity(0.16)))
-    }
-}
-
-
-/// Soft fades where the notes scroll out of sight. On macOS 26 the system's own scroll edge, drawn
-/// with the scrolling; before, a gradient mask (which had the whole list redrawn off screen on
-/// every frame of a scroll on Liquid Glass: the judder in What's New).
-private struct SoftScrollEdges: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .vertical)
-        } else {
-            content.mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-                                                .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
-                                        startPoint: .top, endPoint: .bottom))
-        }
     }
 }

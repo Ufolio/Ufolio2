@@ -27,16 +27,15 @@ enum AutoPictureInPicture {
     /// Worth checking: the setting's on, the site isn't excluded, and the page has a video that
     /// can float (a quick question to WebKit, no page script yet).
     static func wanted(for tab: BrowserTab) -> Bool {
-        Prefs.bool(Prefs.autoPictureInPicture) && Live.isOn("autoPiP", host: tab.host) && !isOff(for: tab.host)
+        Prefs.bool(Prefs.autoPictureInPicture) && !isOff(for: tab.host)
             && WebKitExtras.canPictureInPicture(tab.webView) && !WebKitExtras.isPictureInPictureActive(tab.webView)
     }
 
-    /// Pops the tab's video out if one is actually playing, with sound (a silent background video
-    /// on a landing page used to float off too); tells you whether it did.
+    /// Pops the tab's video out if one is actually playing; tells you whether it did.
     /// `leavingApp`: you switched to another app or minimised the window (the tab is still the
     /// one in front, which otherwise means "don't").
     static func popOut(_ tab: BrowserTab, leavingApp: Bool = false, completion: @escaping (Bool) -> Void) {
-        let check = "return Array.from(document.querySelectorAll('video')).some(v => !v.paused && !v.ended && v.readyState > 2 && v.offsetWidth > 150 && !v.muted && v.volume > 0);"
+        let check = "return Array.from(document.querySelectorAll('video')).some(v => !v.paused && !v.ended && v.readyState > 2 && v.offsetWidth > 150);"
         tab.webView.callAsyncJavaScript(check, arguments: [:], in: nil, in: .defaultClient) { [weak tab] result in
             guard let tab, case .success(let value) = result, (value as? Bool) == true,
                   leavingApp || tab.model?.selectedTab !== tab,

@@ -9,7 +9,6 @@ enum Prefs {
     static let appearance = "appearance"
     static let accent = "accentColor"
     static let showBookmarkBar = "showBookmarkBar"
-    static let siteColorToolbar = "siteColorToolbar"
     static let showFullAddress = "showFullAddress"
     static let reduceMotion = "reduceMotion"
     static let launchSound = "launchSound"
@@ -48,19 +47,6 @@ enum Prefs {
     static let torrentSiteMode = "torrentSiteMode"
     static let torrentFakeWarnings = "torrentFakeWarnings"
     static let startGreeting = "startShowGreeting"
-    /// Holiday touches: snow on the logo at Christmas, the holiday notice.
-    static let festivities = "festivities"
-    /// The window's background frosted (the desktop blurred through it) or solid green.
-    static let frostedWindow = "frostedWindow"
-    static let windowTint = "windowTint"
-    /// Built for an Intel Mac, where frosting the window makes scrolling noticeably heavier.
-    static var isIntel: Bool {
-        #if arch(x86_64)
-        return true
-        #else
-        return false
-        #endif
-    }
     static let startBookmarks = "startShowBookmarks"
     static let startFrequent = "startShowFrequent"
     static let startRecentlyClosed = "startShowRecentlyClosed"
@@ -104,8 +90,6 @@ enum Prefs {
     static let autoInstallUpdates = "autoInstallUpdates"
     /// Early test builds (off by default). They pass exactly the same signature checks.
     static let betaUpdates = "betaUpdates"
-    static let experimentalUpdates = "updates.experimental"
-    static let experimentsUnlocked = "updates.experimentsUnlocked"
     // Privacy
     static let blockThirdPartyCookies = "blockThirdPartyCookies"
     static let httpsUpgrade = "httpsUpgrade"
@@ -140,7 +124,6 @@ enum Prefs {
         appearance: AppearanceMode.system.rawValue,
         accent: AccentChoice.system.rawValue,
         showBookmarkBar: true,
-        siteColorToolbar: true,
         showFullAddress: false,
         reduceMotion: false,
         launchSound: true,
@@ -163,9 +146,6 @@ enum Prefs {
         torrentSiteMode: true,
         torrentFakeWarnings: true,
         startGreeting: true,
-        festivities: true,
-        frostedWindow: !Prefs.isIntel,   // off on Intel Macs: smoother scrolling
-        windowTint: "natural",   // as a Mac's own windows
         startBookmarks: true,
         startFrequent: true,
         startRecentlyClosed: true,
@@ -193,7 +173,7 @@ enum Prefs {
         autoRejectCookies: true,
         cleanLinks: true,
         lookalikeWarning: true,
-        tabSleepMinutes: 0,   // never, unless you choose a time
+        tabSleepMinutes: 60,
         autoCheckUpdates: true,
         autoInstallUpdates: true,
         betaUpdates: false,
@@ -209,7 +189,7 @@ enum Prefs {
         locationPolicy: PermissionPolicy.ask.rawValue,
         offerBookmarks: true,
         powerMode: PowerMode.automatic.rawValue,
-        memorySaver: true,    // only with lots of tabs: your 10 most recent always stay ready
+        memorySaver: true,
         autoPowerMode: true,
         blockAnnoyances: true,
         blockChatWidgets: false,
@@ -332,12 +312,6 @@ enum SearchEngine: String, CaseIterable, Identifiable {
     /// Each engine's public suggestion endpoint; all answer in the
     /// OpenSearch format: ["query", ["suggestion", …]].
     func suggestionURL(_ query: String) -> URL? {
-        // PushQuick: a new address for an engine that moved its suggestions (https only).
-        if let template = LivePack.shared.lists?.suggestions?[rawValue], template.hasPrefix("https://"), template.contains("{query}"),
-           let encoded = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
-           let url = URL(string: template.replacingOccurrences(of: "{query}", with: encoded)) {
-            return url
-        }
         var components: URLComponents?
         switch self {
         case .google:

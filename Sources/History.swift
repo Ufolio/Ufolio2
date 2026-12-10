@@ -56,21 +56,13 @@ final class HistoryStore: ObservableObject {
     private let hiddenKey: String
 
     @Published private(set) var entries: [String: HistoryEntry] = [:] {
-        didSet {
-            searchIndex = nil
-            // Something removed (cleared, forgotten, pruned): the list is redone straight away.
-            // A visit or a title only marks it out of date, redone at most every 30 seconds:
-            // it was redone from all of history after every page, the next time a new tab opened.
-            if entries.count < oldValue.count { ranked = nil } else { rankedStale = true }
-        }
+        didSet { frequentCache = nil; searchIndex = nil }
     }
     /// Lower-cased title and address for every entry, so typing doesn't lower-case all of
     /// history again on every keystroke. Rebuilt (on the next search) only when history changes.
     private var searchIndex: [(text: String, id: String)]?
-    /// Every site you've visited, most visited first (hidden ones left out), shared by everything
-    /// that asks: the start page, Head Start, the lookalike check. Each picks its own few from it.
-    private var ranked: (hidden: Set<String>, made: Date, sites: [(host: String, score: Double, best: HistoryEntry, last: Date)])?
-    private var rankedStale = false
+    /// The start page asks for frequent sites on every redraw; work them out once per change.
+    private var frequentCache: (key: String, sites: [FrequentSite])?
     /// Saves run one at a time, in order, so an older snapshot never overwrites a newer one.
     private let saveQueue = DispatchQueue(label: "hush.history.save", qos: .utility)
     @Published private(set) var hiddenHosts: Set<String> = []
@@ -169,38 +161,32 @@ final class HistoryStore: ObservableObject {
 
     /// The sites you visit most, one tile per site.
     func frequentSites(limit: Int = 8, excluding: Set<String> = []) -> [FrequentSite] {
-        let now = Date()
-        let list: [(host: String, score: Double, best: HistoryEntry, last: Date)]
-        if let ranked, ranked.hidden == hiddenHosts,
-           now.timeIntervalSince(ranked.made) < (rankedStale ? 30 : 3600) {   // (scores fade with age too)
-            list = ranked.sites
-        } else {
-            list = rankSites()
-            ranked = (hiddenHosts, now, list)
-            rankedStale = false
-        }
-        var sites: [FrequentSite] = []
-        for site in list where !excluding.contains(site.host) {
-            let scheme = site.best.url.scheme ?? "https"
-            let home = URL(string: "\(scheme)://\(site.best.url.host ?? site.host)/") ?? site.best.url
-            sites.append(FrequentSite(host: site.host, title: Self.siteName(host: site.host, title: site.best.title),
-                                      url: home, score: site.score, lastVisit: site.last))
-            if sites.count == limit { break }
-        }
+        let key = "\(limit)|\(hiddenHosts.sorted().joined(separator: ","))|\(excluding.sorted().joined(separator: ","))"
+        if let cache = frequentCache, cache.key == key { return cache.sites }
+        let sites = computeFrequentSites(limit: limit, excluding: excluding)
+        frequentCache = (key, sites)
         return sites
     }
 
-    private func rankSites() -> [(host: String, score: Double, best: HistoryEntry, last: Date)] {
+    private func computeFrequentSites(limit: Int, excluding: Set<String>) -> [FrequentSite] {
         var bySite: [String: (score: Double, best: HistoryEntry, last: Date)] = [:]
         for entry in entries.values {
-            guard let host = entry.url.host?.lowercased().strippingWWW, !hiddenHosts.contains(host) else { continue }
+            guard let host = entry.url.host?.lowercased().strippingWWW, !hiddenHosts.contains(host),
+                  !excluding.contains(host) else { continue }
             let current = bySite[host]
             let score = (current?.score ?? 0) + entry.score
             let best = current.map { $0.best.visits >= entry.visits ? $0.best : entry } ?? entry
             bySite[host] = (score, best, max(current?.last ?? .distantPast, entry.lastVisit))
         }
-        return bySite.map { (host: $0.key, score: $0.value.score, best: $0.value.best, last: $0.value.last) }
-            .sorted { $0.score > $1.score }
+        return bySite
+            .sorted { $0.value.score > $1.value.score }
+            .prefix(limit)
+            .map { host, value in
+                let scheme = value.best.url.scheme ?? "https"
+                let home = URL(string: "\(scheme)://\(value.best.url.host ?? host)/") ?? value.best.url
+                return FrequentSite(host: host, title: Self.siteName(host: host, title: value.best.title),
+                                    url: home, score: value.score, lastVisit: value.last)
+            }
     }
 
     /// History entries matching what's typed in the address bar, best first.
@@ -234,12 +220,9 @@ final class HistoryStore: ObservableObject {
     private(set) var removals: [String: Date] {
         get { (UserDefaults.standard.dictionary(forKey: hiddenKey + ".syncRemovals") as? [String: Date]) ?? [:] }
         set {
-            // Only noted while sync is on (otherwise there's nobody to tell), and never more than
-            // history itself holds: removing everything the History center shows can be thousands
-            // at once, and pages past the old limit of 5,000 came back from your other Macs.
+            // Only noted while sync is on (otherwise there's nobody to tell), and never too many.
             let keep = UfolioSync.shared.isOn && hiddenKey == "hiddenFrequentHosts" ? newValue : [:]   // (only the default profile syncs)
-            let limit = HistoryStore.maxEntries
-            let trimmed = keep.count > limit ? Dictionary(uniqueKeysWithValues: keep.sorted { $0.value > $1.value }.prefix(limit).map { ($0.key, $0.value) }) : keep
+            let trimmed = keep.count > 5_000 ? Dictionary(uniqueKeysWithValues: keep.sorted { $0.value > $1.value }.prefix(5_000).map { ($0.key, $0.value) }) : keep
             UserDefaults.standard.set(trimmed.isEmpty ? nil : trimmed, forKey: hiddenKey + ".syncRemovals")
         }
     }
@@ -338,7 +321,6 @@ final class HistoryStore: ObservableObject {
             added += 1
         }
         entries = updated
-        ranked = nil   // imported sites show on the start page straight away
         scheduleSave()
         return added
     }
@@ -540,73 +522,5 @@ enum BrowserImporter {
         // (Straight away if already on the main thread: a sync hop from there would deadlock.)
         if Thread.isMainThread { return HistoryStore.shared.add(imported: imported) }
         return DispatchQueue.main.sync { HistoryStore.shared.add(imported: imported) }
-    }
-}
-
-/// Popular Sites on the start page: the sites you visit most, then well-known sites for where
-/// you are (Amazon, YouTube, X, Facebook…) until your own browsing fills the space. Sign-in
-/// pages, admin panels and test addresses are left out: nobody wants those suggested.
-enum PopularSites {
-    private static let uk = Locale.current.region?.identifier == "GB"
-
-    /// (name, address), best known first.
-    static let wellKnown: [(String, String)] = [
-        ("Amazon", uk ? "https://www.amazon.co.uk/" : "https://www.amazon.com/"),
-        ("YouTube", "https://www.youtube.com/"),
-        ("X", "https://x.com/"),
-        ("Facebook", "https://www.facebook.com/"),
-        ("Instagram", "https://www.instagram.com/"),
-        ("Reddit", "https://www.reddit.com/"),
-        ("Wikipedia", "https://www.wikipedia.org/"),
-        ("Netflix", "https://www.netflix.com/"),
-        ("eBay", uk ? "https://www.ebay.co.uk/" : "https://www.ebay.com/"),
-        (uk ? "BBC" : "CNN", uk ? "https://www.bbc.co.uk/" : "https://www.cnn.com/"),
-        ("LinkedIn", "https://www.linkedin.com/"),
-    ]
-
-    /// Up to `count` sites: up to half from your browsing, the rest well-known ones you don't
-    /// already have as favourites, haven't hidden, and aren't among yours.
-    static func mix(yours: [FrequentSite], excluding: Set<String>, hidden: Set<String>, count: Int = 6) -> [FrequentSite] {
-        // One of each site (not x.com and twitter.com, or a favourite under another address).
-        var taken = Set(excluding.map(family)).union(hidden.map(family))
-        var own: [FrequentSite] = []
-        for site in yours where isUseful(site.host) && !taken.contains(family(site.host)) {
-            taken.insert(family(site.host))
-            own.append(site)
-        }
-        let mine = Array(own.prefix(count / 2))
-        // Yours beyond the first half don't hold a place yet: a well-known site may come first.
-        for site in own.dropFirst(mine.count) { taken.remove(family(site.host)) }
-        var popular: [FrequentSite] = []
-        for (name, address) in wellKnown where popular.count < count - mine.count {
-            guard let url = URL(string: address), let host = url.host?.lowercased().strippingWWW,
-                  !taken.contains(family(host)) else { continue }
-            taken.insert(family(host))
-            popular.append(FrequentSite(host: host, title: name, url: url, score: 0, lastVisit: .distantPast))
-        }
-        // Not enough well-known ones left: more of yours.
-        let more = own.dropFirst(mine.count).filter { !taken.contains(family($0.host)) }.prefix(count - mine.count - popular.count)
-        return mine + popular + more
-    }
-
-    /// Worth suggesting: not a sign-in or admin page, a bare address, or a test site.
-    static func isUseful(_ host: String) -> Bool {
-        let first = host.split(separator: ".").first.map(String.init) ?? host
-        if ["accounts", "account", "login", "signin", "auth", "admin", "id", "sso", "secure", "localhost"].contains(first) { return false }
-        if host.allSatisfy({ $0.isNumber || $0 == "." || $0 == ":" }) { return false }
-        if ["example.com", "example.org", "example.net"].contains(host) { return false }
-        return !(host.hasSuffix(".test") || host.hasSuffix(".local") || host.hasSuffix(".localhost") || host.hasSuffix(".internal"))
-    }
-
-    /// One name per site, so amazon.co.uk and amazon.com, or x.com and twitter.com, count once.
-    private static func family(_ host: String) -> String {
-        if host == "twitter.com" || host == "x.com" { return "x" }
-        if host == "youtu.be" { return "youtube" }
-        let labels = host.split(separator: ".")
-        guard labels.count >= 2 else { return host }
-        // The name before the public suffix (co.uk, com.au, …).
-        let short = ["co", "com", "org", "net", "ac", "gov"]
-        if labels.count >= 3, short.contains(String(labels[labels.count - 2])) { return String(labels[labels.count - 3]) }
-        return String(labels[labels.count - 2])
     }
 }

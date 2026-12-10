@@ -336,8 +336,7 @@ final class ContentBlocker: ObservableObject {
         if AutofillCenter.isEnabled { controller.addUserScript(AutofillCenter.script) }
         if Speed.prefetchOnHover { controller.addUserScript(Speed.prefetchSwitch) }
         controller.addUserScript(Speed.hoverScript)     // connects to a link's site as you point at it
-        if RemoteRules.shared.isOn("videoCodecs"), let codecs = VideoCodecs.script { controller.addUserScript(codecs) }   // YouTube's formats for this Mac
-        if let quality = VideoCodecs.qualityScript { controller.addUserScript(quality) }   // YouTube in its sharpest stream
+        if RemoteRules.shared.isOn("videoCodecs"), let codecs = VideoCodecs.script { controller.addUserScript(codecs) }   // hardware-decoded YouTube
     }
 
     // MARK: Sites without https
@@ -369,8 +368,6 @@ final class ContentBlocker: ObservableObject {
 
     func isShieldsDown(_ host: String) -> Bool {
         let h = Self.normalize(host)
-        // PushQuick can lower Force Field for a site it breaks, until its rules are fixed.
-        if LivePack.shared.siteFix(for: h)?.off?.contains("forceField") == true { return true }
         return shieldsDown.contains { h == $0 || h.hasSuffix("." + $0) }
             || sessionShieldsDown.contains { h == $0 || h.hasSuffix("." + $0) }
     }
@@ -490,8 +487,7 @@ final class ContentBlocker: ObservableObject {
         let stale = lists.filter { $0.enabled && $0.sourceURL != nil && Date().timeIntervalSince($0.updatedAt) > 7 * 86_400 }
         for (i, list) in stale.prefix(10).enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 45) { [weak self] in
-                // Busy with another list: importFromWeb puts this one in line rather than skipping it.
-                guard let self, Prefs.bool(Prefs.autoUpdateLists) else { return }
+                guard let self, Prefs.bool(Prefs.autoUpdateLists), !self.isWorking else { return }
                 self.update(list)
             }
         }
@@ -938,9 +934,7 @@ enum UserScripts {
       };
       function start() {
         if (!document.body) return;
-        observer = new MutationObserver(schedule);
-        observer.observe(document.body, { childList: true, subtree: true });
-        addEventListener('scroll', function () { lastScroll = Date.now(); }, { passive: true, capture: true });
+        new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
         window.addEventListener('load', function () { setTimeout(window.__hushSweep, 1500); });
         schedule();
       }
@@ -972,17 +966,12 @@ enum UserScripts {
         });
       }
 
-      // At most one scan every 0.8 s, never while you're scrolling (a scan reads the whole page,
-      // and landing mid-scroll it cost a frame or two), never in a background tab, and at most 25
-      // per page: after that the page isn't watched at all (endless feeds cost nothing more).
-      var timer = null, observer = null, lastScroll = 0;
+      // At most one scan every 0.8 s, in idle time, never in a background tab, and at most 25
+      // per page (endless feeds stop costing anything after that).
+      var timer = null;
       function schedule() {
-        if (!active || timer || document.hidden) return;
-        if (sweeps >= 25) { if (observer) { observer.disconnect(); observer = null; } return; }
-        timer = setTimeout(function run() {
-          if (Date.now() - lastScroll < 500) { timer = setTimeout(run, 500); return; }
-          timer = null; sweeps++; idle(sweep);
-        }, 800);
+        if (!active || timer || document.hidden || sweeps >= 25) return;
+        timer = setTimeout(function () { timer = null; sweeps++; idle(sweep); }, 800);
       }
       document.addEventListener('visibilitychange', function () { if (!document.hidden) schedule(); });
     })();

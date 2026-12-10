@@ -37,10 +37,6 @@ struct WindowTabBar: View {
     /// Where the address bar's middle is (in the window), to centre the tabs under it.
     var centreX: CGFloat?
     @State private var hoveredID: UUID?
-    /// New tabs pop up out of the tab row, a soft blur sharpening as they grow; closed ones fade.
-    static let tabArrival = AnyTransition.asymmetric(
-        insertion: AnyTransition.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity).combined(with: AnyTransition(.blurReplace)),
-        removal: AnyTransition.opacity.animation(.easeOut(duration: 0.12)))
     static let pinnedWidth: CGFloat = 46
     private var spaceWidth: CGFloat { model.isPrivate || !showsSpaceAndNewTab ? 0 : 34 }
     private var newTabWidth: CGFloat { showsSpaceAndNewTab ? 44 : 0 }
@@ -90,7 +86,9 @@ struct WindowTabBar: View {
                         // The dragged tab follows the pointer exactly; the others slide out of its way.
                         .transaction { if dragging { $0.animation = nil } }
                         .zIndex(dragging ? 2 : tab.id == selectedID ? 1 : 0)
-                        .transition(Self.tabArrival)
+                        // New tabs grow in from the tab row; closed ones shrink away.
+                        .transition(.asymmetric(insertion: .scale(scale: 0.85, anchor: .bottom).combined(with: .opacity),
+                                                removal: .opacity.animation(.easeOut(duration: 0.12))))
                         .gesture(reorderGesture(for: tab, width: width))
                 }
                 if !layout.hidden.isEmpty {
@@ -127,7 +125,7 @@ struct WindowTabBar: View {
                 .gesture(WindowDragGesture())
                 .simultaneousGesture(TapGesture(count: 2).onEnded { TitleBarDoubleClick.perform(in: model.window) })
         )
-        .animation(.spring(response: 0.38, dampingFraction: 0.72), value: model.visibleTabs.map(\.id))
+        .animation(.spring(response: 0.28, dampingFraction: 0.88), value: model.visibleTabs.map(\.id))
     }
 
     /// Which tabs the row shows, and how wide. Pinned tabs always show. When the others can't all
@@ -376,7 +374,7 @@ private struct OverflowTabsButton: View {
             }
         } label: {
             Text("+\(tabs.count)")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 30, minHeight: 26)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -403,7 +401,6 @@ private struct NewTabButton: View {
                     .fill(Color.primary.opacity(hovering ? 0.08 : 0)))
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("New Tab")
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help("New Tab (⌘T)")
@@ -467,23 +464,5 @@ enum TrafficLights {
                 }
             }
         }
-    }
-}
-
-/// The toolbar in the website's colour, as Safari does: the page's theme colour (or its
-/// background), with light or dark text and icons to suit.
-enum SiteColor {
-    /// Close enough to be the same colour (pages nudging it slightly shouldn't redraw the window).
-    static func same(_ a: NSColor?, _ b: NSColor?) -> Bool {
-        guard let a, let b else { return a == nil && b == nil }
-        return abs(a.redComponent - b.redComponent) < 0.01 && abs(a.greenComponent - b.greenComponent) < 0.01
-            && abs(a.blueComponent - b.blueComponent) < 0.01
-    }
-
-    static func tint(_ color: NSColor) -> Chrome.Tint {
-        let lum = 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent
-        let dark = lum < 0.55
-        return Chrome.Tint(toolbar: (dark ? Color.white : Color.black).opacity(0.06),
-                           frame: Color(nsColor: color), scheme: dark ? .dark : .light)
     }
 }

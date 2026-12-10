@@ -24,6 +24,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     private var waitingStore: WKWebsiteDataStore?
     /// Whether this idle spell's instant-Back pages have been let go already (see sleepIdleTabs).
     var backCacheReleased = false
+    /// Whether this idle spell's light sleep has happened (see sleepIdleTabs).
+    var memoryReleased = false
     /// False for a restored tab that hasn't made its page view yet.
     var hasPageView: Bool { madeWebView != nil }
     /// Where this tab's cookies and sign-ins live (its profile's website data), without making
@@ -78,14 +80,12 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// What was blocked on this page: blocked site → requests (for the Hush Guard panel).
     @Published private(set) var blockedSites: [String: Int] = [:]
     /// Set when a page was stopped because it looks like a fake copy of a site you use.
-    @Published var lookalike: (match: Lookalike.Match, url: URL)? { didSet { if (lookalike == nil) != (oldValue == nil) { updateSiteColor() } } }
+    @Published var lookalike: (match: Lookalike.Match, url: URL)?
     /// This tab's video was popped out into Picture in Picture when you switched away.
     var autoPictureInPicture = false
 
     /// Heavy page warning: this page has used a lot of processor (and so energy) for a while.
     @Published var isHeavy = false
-    /// A "turn off your ad blocker" message on this page (see AdWall.swift).
-    @Published var adWall: AdWall.State = .none
     /// Frozen from the warning's "Pause Page" (until Resume, or the next page).
     @Published private(set) var isPagePaused = false
     /// Dismissed for this page.
@@ -128,14 +128,14 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     let isPrivate: Bool
 
     /// Set when the page's process crashed: the tab shows a friendly Reload screen.
-    @Published private(set) var crashed = false { didSet { if crashed != oldValue { updateSiteColor() } } }
+    @Published private(set) var crashed = false
 
     /// See webViewWebContentProcessDidTerminate.
     var crashedWhileHidden = false
 
     /// Why the last page couldn't load (no connection, no such server, a bad certificate…).
     /// Before, a failed load showed nothing at all.
-    @Published var loadError: (url: URL?, message: String, insecure: URL?)? { didSet { if (loadError == nil) != (oldValue == nil) { updateSiteColor() } } }
+    @Published var loadError: (url: URL?, message: String, insecure: URL?)?
     /// The last http:// address this tab was sent to (which HTTPS upgrade turns into https://):
     /// if the site turns out to have no https, the error page offers the insecure version.
     private var requestedHTTP: URL?
@@ -156,7 +156,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     /// Reader: whether the page has an article, and the article while Reader is showing.
     @Published private(set) var readerAvailable = false
-    @Published private(set) var reader: ReaderArticle? { didSet { if (reader == nil) != (oldValue == nil) { updateSiteColor() } } }
+    @Published private(set) var reader: ReaderArticle?
     /// Whether the page has a video that can float in Picture in Picture.
     @Published private(set) var canPictureInPicture = false
 
@@ -237,35 +237,6 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     private var observers: Set<AnyCancellable> = []
 
-    /// The page's own colour, for the toolbar (nil: none, such as a new tab or a start page).
-    private(set) var siteColor: NSColor?
-
-    /// A page changing its colour as it scrolls or animates: the toolbar follows at most ten
-    /// times a second (each change redraws the whole window's chrome).
-    private var siteColorQueued = false
-    private func updateSiteColorSoon() {
-        guard !siteColorQueued else { return }
-        siteColorQueued = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self else { return }
-            self.siteColorQueued = false
-            self.updateSiteColor()
-        }
-    }
-
-    func updateSiteColor() {
-        var color: NSColor?
-        // Ufolio's own pages over the site (crashed, couldn't load, Reader) keep Ufolio's colours.
-        if let url, url.scheme?.hasPrefix("http") == true, !isAsleep, hasPageView, !crashed, loadError == nil, reader == nil, lookalike == nil {   // (never makes a page view)
-            color = (webView.themeColor ?? webView.underPageBackgroundColor)?.usingColorSpace(.sRGB)
-            if let c = color, c.alphaComponent < 0.5 { color = nil }
-        }
-        if !SiteColor.same(color, siteColor) {
-            siteColor = color
-            model?.refreshChromeColor()
-        }
-    }
-
     static func makeConfiguration(privately: Bool = false, store: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         // Safari's speed settings: a page process kept ready, and recent sites' processes reused.
@@ -344,7 +315,6 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         Speed.Handler.shared.register(view.configuration.userContentController)
         AutofillCenter.shared.register(self)
         ElementZapper.shared.register(self)
-        AdWall.shared.register(self)
         (view as? HushWebView)?.onHideElements = { [weak self] in
             guard let self else { return }
             ElementZapper.shared.start(in: self)
@@ -398,12 +368,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
             }
             tab.model?.scheduleSessionSave()
             ExtensionEvents.changed(tab)
-            tab.updateSiteColor()   // leaving a site for a blank page or another site: its colour goes
         }
         bind(\.isLoading) { tab, value in if tab.isLoading != value { tab.isLoading = value } }
-        // The page's colour for the toolbar (as Safari does): its theme colour, else its background.
-        bind(\.themeColor) { tab, _ in tab.updateSiteColorSoon() }
-        bind(\.underPageBackgroundColor) { tab, _ in tab.updateSiteColorSoon() }
         // Progress arrives many times a second; only noticeable steps are passed on, so the tab
         // bar, address bar and toolbar aren't redrawn for every tiny change.
         bind(\.estimatedProgress) { tab, value in
@@ -436,17 +402,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     private(set) var previewTaken: Date?
     private var previewURL: URL?
 
-    /// The window this tab's page is showing in, or nil. A page can be in a window but hidden
-    /// (the last few tabs' pages are kept there, hidden, for quick switching): only the showing
-    /// one may put up alerts, prompts and sign-in sheets, or have its picture taken.
-    var shownWindow: NSWindow? {
-        guard hasPageView, !webView.isHiddenOrHasHiddenAncestor else { return nil }
-        return webView.window
-    }
-
     func capturePreview() {
         // Only with tab previews on (Settings › Appearance): it was taken on every tab switch anyway.
-        guard Prefs.bool(Prefs.tabPreviews), !isAsleep, url != nil, shownWindow != nil, webView.bounds.width > 50 else { return }
+        guard Prefs.bool(Prefs.tabPreviews), !isAsleep, url != nil, webView.window != nil, webView.bounds.width > 50 else { return }
         // Not again within 30 seconds for the same page: a fresh enough picture is already here.
         if let taken = previewTaken, Date().timeIntervalSince(taken) < 30, url == previewURL { return }
         previewURL = url
@@ -505,31 +463,6 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     /// Puts even the tab you're looking at to sleep (from the heavy page warning); clicking its
     /// picture wakes it.
     func forceSleep() { sleep(force: true) }
-
-    /// Whether something typed on the page hasn't been sent yet: a text box changed from how the
-    /// page drew it, or an editor (a comment, an email being written) with text in it. Sleeping
-    /// reloads the page, and rich editors don't get their text back.
-    static let typingCheck = """
-    for (const f of document.querySelectorAll('textarea:not([role=combobox]):not([aria-autocomplete])')) {
-      if (f.value.trim().length > 2 && f.value !== f.defaultValue) return true;
-    }
-    const a = document.activeElement;
-    if (a && a.isContentEditable && (a.innerText || '').trim().length > 0) return true;
-    // An editor that lost focus (you clicked elsewhere on the page) still holds your draft.
-    for (const e of document.querySelectorAll('[contenteditable=""][role=textbox], [contenteditable=true][role=textbox]')) {
-      if ((e.innerText || '').trim().length > 2) return true;
-    }
-    return false;
-    """
-
-    /// Sleeps the tab unless something typed on its page hasn't been sent yet (see typingCheck).
-    func sleepUnlessTyping() {
-        webView.callAsyncJavaScript(Self.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
-            guard let self, !self.isAsleep, self.model?.selectedTab !== self else { return }
-            if case .success(let typed as Bool) = result, typed { return }
-            self.sleep()
-        }
-    }
 
     func sleep(force: Bool = false) {
         guard !isAsleep, url != nil, force || (!isLoading && model?.selectedTab !== self) else { return }
@@ -607,21 +540,6 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
                 privately: isPrivate, store: webView.configuration.websiteDataStore)) }
             return
         }
-        rebuildPage()
-    }
-
-    /// A fresh, lighter copy of a page that has grown while it sat in the background: the same
-    /// place, history and zoom, in a new web process (the old one, and all it had built up, goes).
-    /// Never a page with something typed and not sent, one playing, or one you're looking at.
-    func refreshQuietly() {
-        webView.callAsyncJavaScript(Self.typingCheck, arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
-            guard let self, !self.isAsleep, !self.isLoading, !self.isPlayingAudio, self.model?.selectedTab !== self else { return }
-            if case .success(let typed as Bool) = result, typed { return }
-            self.rebuildPage()
-        }
-    }
-
-    private func rebuildPage() {
         let state = url != nil ? webView.interactionState : nil
         let address = url
         let zoom = webView.pageZoom   // kept for the rebuilt page
@@ -660,7 +578,6 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         sleepState = nil
         if let zoom = zoomBeforeSleep { webView.pageZoom = zoom; zoomBeforeSleep = nil }
         isAsleep = false
-        updateSiteColorSoon()   // (checked as it was set up, while still counted as asleep)
         lastActive = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, !self.isAsleep else { return }
@@ -905,10 +822,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         // counter used to keep showing the previous page's number).
         for (identifier, blockedURL) in Preloader.takeBlocked() { noteBlocked(identifier, url: blockedURL, in: view) }
         dropParked(&parkedForwardStack)   // a new page: Forward no longer leads anywhere
-        if let model, model.selectedTab === self {
-            let host = url.host?.lowercased().strippingWWW
-            model.notices.instant(host: host) { [weak model] in host.flatMap { h in model?.history.frequentSites().first { $0.host == h }?.title } }
-        }
+        if model?.selectedTab === self { model?.notices.instant() }
         // A new tab's empty start page isn't somewhere to go Back to (Back used to lead to it).
         if previous.url != nil { park(previous, on: &parkedBackStack) } else { close(parked: previous) }
         refreshNavigation()
@@ -1000,24 +914,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         }
     }
 
-    /// Its window has closed: the page ends now (no sound left playing without a window), but the
-    /// tab is kept like a sleeping one, history and all, so it would wake if the window came back.
-    func endForClosedWindow() {
-        guard hasPageView, !isAsleep else { return }
-        let state = webView.interactionState
-        let store = webView.configuration.websiteDataStore
-        let zoom = webView.pageZoom
-        tearDown()
-        madeWebView = nil
-        waitingStore = store
-        sleepState = state
-        zoomBeforeSleep = zoom
-        isAsleep = true
-    }
-
     func tearDown() {
         // A floating video goes first, so WebKit isn't left with a window for a page that's gone.
-        if !isAsleep, hasPageView, WebKitExtras.isPictureInPictureActive(webView) { WebKitExtras.togglePictureInPicture(webView) }
+        if !isAsleep, WebKitExtras.isPictureInPictureActive(webView) { WebKitExtras.togglePictureInPicture(webView) }
         // A paused page is unfrozen before it closes: its page process can be kept for a moment and
         // reused for the next visit to that site, which then loaded frozen (a YouTube video that
         // wouldn't play until Ufolio restarted).
@@ -1060,12 +959,7 @@ extension BrowserTab: WKNavigationDelegate {
         // ⌘-click opens the link in a new background tab.
         // Only web addresses: anything else goes through the checks below.
         // (A middle-click does the same, as in every other browser, instead of replacing this page.)
-        // Only a link clicked in this page: a tab opened from another one's right-click menu
-        // ("Open Link in New Tab") gets its first page with that click's button number, which read
-        // as a middle-click, so the page went to yet another background tab and you were left on
-        // a blank one.
         if action.navigationType == .linkActivated, action.modifierFlags.contains(.command) || action.buttonNumber == 2,
-           (action.sourceFrame as WKFrameInfo?)?.webView === webView, webView.backForwardList.currentItem != nil,
            let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
             model?.newTab(url: url, select: false)
             decisionHandler(.cancel, preferences)
@@ -1112,7 +1006,7 @@ extension BrowserTab: WKNavigationDelegate {
                 decisionHandler(.cancel, preferences)
                 if action.targetFrame?.isMainFrame ?? true, Date().timeIntervalSince(lastAppPrompt) > 1 {
                     lastAppPrompt = Date()
-                    TorrentTools.showMagnetCard(url, from: host, in: shownWindow)
+                    TorrentTools.showMagnetCard(url, from: host, in: webView.window)
                 }
                 return
             }
@@ -1163,17 +1057,6 @@ extension BrowserTab: WKNavigationDelegate {
                 lastCleaned = (clean, Date())
                 decisionHandler(.cancel, preferences)
                 webView.load(URLRequest(url: clean))
-                return
-            }
-            // PushQuick site fix: a site that turns Safari away is told it's another browser (and
-            // every other site gets Ufolio's own user agent back). The page is asked for again
-            // with the right one, before anything of it has loaded.
-            let agent = LivePack.shared.userAgent(for: url.host)
-            if (webView.customUserAgent ?? "").isEmpty ? agent != nil : webView.customUserAgent != agent,
-               action.request.httpMethod ?? "GET" == "GET" {
-                decisionHandler(.cancel, preferences)
-                webView.customUserAgent = agent
-                webView.load(action.request)
                 return
             }
             // Look-alike sites: stop before anything loads and explain.
@@ -1292,15 +1175,14 @@ extension BrowserTab: WKNavigationDelegate {
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let method = challenge.protectionSpace.authenticationMethod
         guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM].contains(method),
-              challenge.previousFailureCount < 3, let window = shownWindow else {
+              challenge.previousFailureCount < 3, let window = webView.window else {
             completionHandler(.performDefaultHandling, nil)
             return
         }
         let space = challenge.protectionSpace
         // One sign-in box per site and realm: a page asking several times at once used to stack
         // up identical boxes. Later requests wait and get the same answer.
-        // (Per window kind and profile: a Stealth window's answer was handed to a normal tab too.)
-        let key = "\(isPrivate ? "stealth" : profileID?.uuidString ?? "default")|\(space.host):\(space.port)|\(space.realm ?? "")"
+        let key = "\(space.host):\(space.port)|\(space.realm ?? "")"
         if Self.waitingSignIns[key] != nil { Self.waitingSignIns[key]?.append(completionHandler); return }
         Self.waitingSignIns[key] = []
         let finish: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void = { disposition, credential in
@@ -1370,7 +1252,7 @@ extension BrowserTab: WKNavigationDelegate {
     /// Asks before a page opens another app, the way Safari does.
     private func confirmOpeningApp(for url: URL) {
         // One question at a time, and no more than one every few seconds: a page can't bury you in them.
-        guard let app = NSWorkspace.shared.urlForApplication(toOpen: url), let window = shownWindow,
+        guard let app = NSWorkspace.shared.urlForApplication(toOpen: url), let window = webView.window,
               !DialogHost.isBusy(window), Date().timeIntervalSince(lastAppPrompt) > 3 else { return }
         lastAppPrompt = Date()
         let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
@@ -1399,7 +1281,6 @@ extension BrowserTab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if SpeedBenchmark.active { NotificationCenter.default.post(name: SpeedBenchmark.committed, object: self) }
-        if adWall != .none { adWall = .none }   // a new page: the last one's wall went with it
         commitCount &+= 1
         finishedCommit = nil
         // A page shown instantly from the back/forward cache never reports "finished", so its
@@ -1421,7 +1302,6 @@ extension BrowserTab: WKNavigationDelegate {
 
     /// What happens once a page has loaded (or been restored from the back/forward cache).
     @MainActor private func pageFinished() {
-        updateSiteColorSoon()
         finishedCommit = commitCount
         checkTorrentSite()
         // The guessed address worked: forget the guess (a later hiccup on that site mustn't turn
@@ -1589,7 +1469,7 @@ extension BrowserTab: WKUIDelegate {
     /// origin WebKit reports. After two, the user can silence the page.
     private func pageDialog(_ message: String, frame: WKFrameInfo, confirm: Bool,
                             completion: @escaping (Bool) -> Void) {
-        guard !dialogsSilenced, let window = shownWindow, !DialogHost.isBusy(window) else { completion(false); return }
+        guard !dialogsSilenced, let window = webView.window, !DialogHost.isBusy(window) else { completion(false); return }
         dialogsShown += 1
         let origin = frame.securityOrigin.host
         let choices: [HushDialog.Choice] = confirm
@@ -1621,7 +1501,7 @@ extension BrowserTab: WKUIDelegate {
     /// word, so sites that ask for a name or a link this way simply didn't work.
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
-        guard !dialogsSilenced, let window = shownWindow, window.attachedSheet == nil else { completionHandler(nil); return }
+        guard !dialogsSilenced, let window = webView.window, window.attachedSheet == nil else { completionHandler(nil); return }
         dialogsShown += 1
         let origin = frame.securityOrigin.host
         let alert = NSAlert()
@@ -1653,7 +1533,7 @@ extension BrowserTab: WKUIDelegate {
         case .microphone: kinds = [.microphone]
         default: kinds = [.camera, .microphone]
         }
-        SitePermissions.shared.request(kinds, host: origin.host, window: shownWindow, privately: isPrivate) {
+        SitePermissions.shared.request(kinds, host: origin.host, window: webView.window, privately: isPrivate) {
             decisionHandler($0 ? .grant : .deny)
         }
     }
@@ -1663,7 +1543,7 @@ extension BrowserTab: WKUIDelegate {
     @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
     func hush_requestLocation(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
                               decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        SitePermissions.shared.request([.location], host: origin.host, window: shownWindow, privately: isPrivate) {
+        SitePermissions.shared.request([.location], host: origin.host, window: webView.window, privately: isPrivate) {
             decisionHandler($0 ? .grant : .deny)
         }
     }
@@ -1671,7 +1551,7 @@ extension BrowserTab: WKUIDelegate {
     @objc(_webView:requestGeolocationPermissionForFrame:decisionHandler:)
     func hush_requestLocationLegacy(_ webView: WKWebView, frame: WKFrameInfo,
                                     decisionHandler: @escaping (Bool) -> Void) {
-        SitePermissions.shared.request([.location], host: frame.securityOrigin.host, window: shownWindow,
+        SitePermissions.shared.request([.location], host: frame.securityOrigin.host, window: webView.window,
                                        privately: isPrivate, completion: decisionHandler)
     }
 }

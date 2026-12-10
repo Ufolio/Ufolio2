@@ -38,7 +38,7 @@ enum OriginWarmup {
     /// Opens the connections a page on this site is about to need, through this web view (its
     /// profile, or a Stealth window's own). Stealth windows use only the built-in list.
     static func warm(_ url: URL?, in webView: WKWebView?, privately: Bool = false) {
-        guard enabled, Live.isOn("headStart", host: url?.host), let host = url?.host, let webView else { return }
+        guard enabled, let host = url?.host, let webView else { return }
         let site = Domains.site(host)
         var origins = known[site] ?? []
         if !privately { origins += (learned[site] ?? []).filter { !origins.contains($0) } }
@@ -264,12 +264,6 @@ enum PopularStart {
         case "IN": amazon = "www.amazon.in"
         default: amazon = "www.amazon.com"
         }
-        // PushQuick can change the list (hosts only, at most ten).
-        if let pushed = LivePack.shared.lists?.warmSites, !pushed.isEmpty {
-            return pushed.prefix(10).compactMap { host in
-                host.contains("/") || host.contains(":") ? nil : URL(string: "https://\(host)/")
-            }
-        }
         return ["www.google.com", "www.youtube.com", "chatgpt.com", amazon, "www.facebook.com", "www.reddit.com"]
             .compactMap { URL(string: "https://\($0)/") }
     }
@@ -314,7 +308,6 @@ final class CacheWarmer: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     static func warm(_ urls: [URL], store: WKWebsiteDataStore) {
-        guard Live.isOn("headStart") else { return }
         let wanted = urls.filter { url in
             guard let host = url.host else { return false }
             return !BuiltInRules.isBlocked(host) && !Preloader.hasSideEffects(url)
@@ -405,24 +398,4 @@ final class CacheWarmer: NSObject, WKNavigationDelegate, WKUIDelegate {
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) { completionHandler(false) }
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) { completionHandler(nil) }
-}
-
-/// Whether the Mac's connection is metered: Low Data Mode is on, or it's a phone's hotspot (or
-/// another connection macOS marks as expensive). Watched for the whole session, cheaply.
-enum Connection {
-    private static let lock = NSLock()
-    private static var metered = false
-    private static let monitor: NWPathMonitor = {
-        let monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { path in
-            let now = path.isExpensive || path.isConstrained
-            lock.withLock { metered = now }
-        }
-        monitor.start(queue: .global(qos: .utility))
-        return monitor
-    }()
-    static var isMetered: Bool {
-        _ = monitor   // starts watching on first use
-        return lock.withLock { metered }
-    }
 }

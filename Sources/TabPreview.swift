@@ -17,7 +17,7 @@ struct TabPreviewOnHover: ViewModifier {
                 hovering = inside
                 if !inside { TabPreviewPanel.hide(for: tab.id); return }
                 guard enabled, !isSelected else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + Live.number("tabPreviews.delaySeconds", 0.6, min: 0.2, max: 2)) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     // Not while a button is held (dragging tabs to reorder them).
                     guard hovering, !isSelected, tab.hasPreview, NSEvent.pressedMouseButtons == 0,
                           let window = tab.model?.window else { return }
@@ -37,11 +37,10 @@ enum TabPreviewPanel {
     private static var shownFor: UUID?
 
     static func show(_ tab: BrowserTab, edge: Edge, in window: NSWindow) {
-        guard Live.isOn("tabPreviews", host: tab.host) else { return }
         let panel = self.panel ?? make()
         self.panel = panel
         let host = NSHostingView(rootView: TabPreviewCard(tab: tab)
-            .popupGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous), blending: .behindWindow)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.12))))
         let size = host.fittingSize
         panel.contentView = host

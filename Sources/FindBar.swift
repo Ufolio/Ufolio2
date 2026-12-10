@@ -106,7 +106,7 @@ struct FindBar: View {
                     .onSubmit { find.search(in: webView, backwards: NSEvent.modifierFlags.contains(.shift)) }
                 if let matches = find.matches {
                     Text(matches == 0 ? "No matches" : "\(find.current.formatted()) of \(matches.formatted())")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(matches == 0 ? Color.orange : .secondary)
                         .monospacedDigit()
                 }

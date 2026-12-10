@@ -324,26 +324,10 @@ final class BookmarkStore: ObservableObject {
 
     /// The bookmarks a new Ufolio starts with.
     static let starters: [(title: String, url: URL)] = [
-        ("X", URL(string: "https://x.com")!),
+        ("Google", URL(string: "https://www.google.com")!),
         ("YouTube", URL(string: "https://www.youtube.com")!),
-        ("Google", URL(string: "https://www.google.com")!),
-        ("GitHub", URL(string: "https://github.com")!),
-        ("Amazon", URL(string: "https://www.amazon.co.uk")!),
-    ]
-
-    /// The starters a new install gets: PushQuick's when it has some, else the built-in ones.
-    static var currentStarters: [(title: String, url: URL)] {
-        let pushed = (LivePack.shared.lists?.starterBookmarks ?? []).prefix(12).compactMap { s -> (title: String, url: URL)? in
-            guard !s.title.isEmpty, s.title.count < 60, let url = URL(string: s.url), url.scheme == "https" else { return nil }
-            return (s.title, url)
-        }
-        return pushed.isEmpty ? starters : pushed
-    }
-
-    /// What earlier versions started with (so Sync still recognises them as untouched starters).
-    static let earlierStarters: [(title: String, url: URL)] = [
-        ("Google", URL(string: "https://www.google.com")!),
         ("Wikipedia", URL(string: "https://www.wikipedia.org")!),
+        ("GitHub", URL(string: "https://github.com")!),
     ]
 
     private func load() {
@@ -353,7 +337,7 @@ final class BookmarkStore: ObservableObject {
             items = AppPaths.load([Bookmark].self, from: fileURL) ?? []
         } else {
             // A few starters on first launch; easy to remove (right-click › Remove).
-            items = Self.currentStarters.map { Bookmark(title: $0.title, url: $0.url) }
+            items = Self.starters.map { Bookmark(title: $0.title, url: $0.url) }
             save()
         }
     }
@@ -524,7 +508,7 @@ private struct BookmarkChip: View {
             Divider()
             Button { model.bookmarks.remove(bookmark) } label: { Label("Remove", systemImage: "trash") }
         }
-        .glassPopover(isPresented: $renaming, arrowEdge: .bottom) {
+        .popover(isPresented: $renaming, arrowEdge: .bottom) {
             HStack {
                 TextField("Name", text: $newTitle)
                     .textFieldStyle(.roundedBorder)
@@ -566,11 +550,6 @@ struct Favicon: View {
     @State private var image: NSImage?
     @Environment(\.isPrivateWindow) private var isPrivateWindow
 
-    init(url: URL?, size: CGFloat, offline: Bool = false) {
-        self.url = url; self.size = size; self.offline = offline
-        _image = State(initialValue: FaviconCache.memoryImage(for: url))
-    }
-
     var body: some View {
         Group {
             if let image {
@@ -585,7 +564,6 @@ struct Favicon: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
         .task(id: url?.host) {
-            if let now = FaviconCache.memoryImage(for: url) { if image !== now { image = now }; return }
             image = await FaviconCache.shared.icon(for: url, saveToDisk: !isPrivateWindow, offline: offline)
         }
     }
@@ -605,7 +583,7 @@ private struct Monogram: View {
                                               Color(hue: hue, saturation: 0.6, brightness: 0.65)],
                                      startPoint: .top, endPoint: .bottom))
             Text(name.first.map { String($0).uppercased() } ?? "•")
-                .font(.system(size: size * 0.58, weight: .semibold))
+                .font(.system(size: size * 0.58, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
         }
     }
@@ -625,15 +603,7 @@ struct SiteIcon {
 actor FaviconCache {
     static let shared = FaviconCache()
     /// Bounded: a few hundred icons at most, and macOS can take the memory back when it needs it.
-    /// An icon already in memory, straight away (no waiting on the actor): a view made again
-    /// shows its icon from its first frame, instead of a coloured letter tile that then flicked
-    /// to the icon (squares flashing all over the window whenever rows were rebuilt).
-    nonisolated static func memoryImage(for url: URL?) -> NSImage? {
-        guard let host = url?.host else { return nil }
-        return shared.cache.object(forKey: host as NSString)?.icon.image
-    }
-
-    private nonisolated let cache: NSCache<NSString, IconBox> = {
+    private let cache: NSCache<NSString, IconBox> = {
         let c = NSCache<NSString, IconBox>()
         c.countLimit = 300
         c.totalCostLimit = 24_000_000

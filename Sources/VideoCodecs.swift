@@ -13,30 +13,17 @@ import WebKit
 ///
 /// It runs on YouTube's pages and YouTube videos embedded in other sites, nowhere else.
 enum VideoCodecs {
-    /// Settings › Performance › Video quality: "best" (the default) or "smooth".
-    static let qualityKey = "videoQuality"
-    /// Best quality: VP9 is offered even without hardware for it, so YouTube can send 1440p and
-    /// 4K (H.264 stops at 1080p). Not in Eco or Low Power Mode, which keep the lightest formats.
-    static var bestQuality: Bool {
-        UserDefaults.standard.string(forKey: qualityKey) != "smooth"
-            && UserDefaults.standard.string(forKey: Prefs.powerMode) != "eco"
-            && !ProcessInfo.processInfo.isLowPowerModeEnabled
-    }
-
-    /// The codec names to keep from YouTube on this Mac (empty when there's nothing to hide).
-    /// AV1 without hardware is always hidden: decoding it on the processor costs far more than VP9.
-    static var hidden: [String] {
+    /// The codec names to keep from YouTube on this Mac (empty when its hardware decodes them all).
+    static let hidden: [String] = {
         if ProcessInfo.processInfo.environment["UFOLIO_CODECS_OFF"] != nil { return [] }   // measuring only
         var names: [String] = []
-        if !bestQuality && !hardwareVP9 { names += ["vp9", "vp09"] }
-        if !hardwareAV1 { names += ["av01"] }
+        if !VTIsHardwareDecodeSupported(0x7670_3039) { names += ["vp9", "vp09"] }   // 'vp09'
+        if !VTIsHardwareDecodeSupported(0x6176_3031) { names += ["av01"] }          // 'av01'
         return names
-    }
-    private static let hardwareVP9 = VTIsHardwareDecodeSupported(0x7670_3039)   // 'vp09'
-    private static let hardwareAV1 = VTIsHardwareDecodeSupported(0x6176_3031)   // 'av01'
+    }()
 
-    /// For new pages: nil when there's nothing to hide (the script isn't added at all then).
-    static var script: WKUserScript? {
+    /// Nil when there's nothing to hide (the script isn't added to pages at all then).
+    static let script: WKUserScript? = {
         guard !hidden.isEmpty else { return nil }
         let pattern = hidden.joined(separator: "|")
         let source = """
@@ -82,51 +69,5 @@ enum VideoCodecs {
         })();
         """
         return WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page)
-    }
-
-    /// Best quality on YouTube: each video starts in the sharpest stream the player needs for
-    /// its size on screen (never below 1080p, where there is one), and steps up in full screen.
-    /// YouTube's own "Auto" often starts lower and climbs slowly. A quality you choose in
-    /// YouTube's menu is left alone. Nil when Video quality is set to Smoothest.
-    static var qualityScript: WKUserScript? {
-        guard bestQuality else { return nil }
-        let source = """
-        (function () {
-          if (!/(^|\\.)(youtube\\.com|youtube-nocookie\\.com)$/.test(location.hostname)) return;
-          var heights = { highres: 4320, hd2880: 2880, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720,
-                          large: 480, medium: 360, small: 240, tiny: 144 };
-          var lastVideo = '', lastNeed = 0, ours = '';
-          function apply(force) {
-            var p = document.getElementById('movie_player');
-            if (!p || typeof p.getAvailableQualityLevels !== 'function') return;
-            var data = p.getVideoData ? p.getVideoData() : null, id = data && data.video_id;
-            var levels = (p.getAvailableQualityLevels() || []).filter(function (q) { return heights[q]; });
-            if (!id || !levels.length) return;
-            var box = p.getBoundingClientRect();
-            var need = Math.max(1080, Math.round(box.height * (window.devicePixelRatio || 1)));
-            if (id === lastVideo && !force) return;
-            // Chosen by hand since we set it: leave it.
-            if (id === lastVideo && ours && p.getPlaybackQuality && p.getPlaybackQuality() !== ours) return;
-            if (id === lastVideo && need <= lastNeed) return;
-            lastVideo = id; lastNeed = need;
-            // The smallest stream that covers the player, or the biggest there is.
-            var pick = levels[0];
-            for (var i = 0; i < levels.length; i++) if (heights[levels[i]] >= need) pick = levels[i];
-            ours = pick;
-            try { p.setPlaybackQualityRange(pick, pick); } catch (e) {}
-            try { p.setPlaybackQuality && p.setPlaybackQuality(pick); } catch (e) {}
-          }
-          // Only when a video starts (and once more a moment later, as YouTube lists its streams
-          // just after): nothing runs while nothing plays.
-          document.addEventListener('playing', function (e) {
-            if (!e.target || e.target.tagName !== 'VIDEO') return;
-            apply(false);
-            setTimeout(function () { apply(false); }, 1200);
-          }, true);
-          document.addEventListener('fullscreenchange', function () { setTimeout(function () { apply(true); }, 400); });
-          document.addEventListener('webkitfullscreenchange', function () { setTimeout(function () { apply(true); }, 400); });
-        })();
-        """
-        return WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .page)
-    }
+    }()
 }

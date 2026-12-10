@@ -37,34 +37,7 @@ final class Updater: ObservableObject {
     private var latest: (version: String, asset: URL, digest: String?)?
     private var signatureURL: URL?
     private var pending: (version: String, newApp: URL, workDir: URL)?
-    /// The downloaded version waiting to be installed (still there while it looks for a newer one).
-    var waitingVersion: String? { pending?.version }
     private var timer: Timer?
-
-    // MARK: Waiting to install
-
-    /// How long a downloaded update waits for you to install it. Until then it installs only when
-    /// you say so (the notice under the toolbar, or Settings); after that, it installs itself the
-    /// next time Ufolio quits, so it's there when Ufolio opens again.
-    static let grace: TimeInterval = 7 * 86_400
-    private static let firstReadyKey = "updates.firstReady", readyOnKey = "updates.firstReadyOn"
-    /// The update notice was put away ("Later"), for this version, until Ufolio next opens.
-    @Published var noticeDismissed: String?
-
-    /// When an update was first ready while on this version (nil: none yet).
-    var firstReady: Date? {
-        guard UserDefaults.standard.string(forKey: Self.readyOnKey) == currentVersion else { return nil }
-        return UserDefaults.standard.object(forKey: Self.firstReadyKey) as? Date
-    }
-    /// After this, the update installs itself at the next restart.
-    var installDeadline: Date? { firstReady.map { $0.addingTimeInterval(Self.grace) } }
-    var pastDeadline: Bool { installDeadline.map { Date() >= $0 } ?? false }
-
-    private func noteReady() {
-        guard firstReady == nil else { return }   // the first one counts: a newer one doesn't restart the wait
-        UserDefaults.standard.set(Date(), forKey: Self.firstReadyKey)
-        UserDefaults.standard.set(currentVersion, forKey: Self.readyOnKey)
-    }
 
     var currentVersion: String {
         if let fake = Self.testEnv("UFOLIO_FAKE_VERSION") { return fake }
@@ -81,13 +54,11 @@ final class Updater: ObservableObject {
     /// through them as if the API were limiting this network.
     @MainActor
     func runTestsIfAsked() {
-        // UFOLIO_UPDATE_NOTICE=<version>: as if that version had downloaded (to see the notice).
-        if let fake = Self.testEnv("UFOLIO_UPDATE_NOTICE") { state = .ready(version: fake); noteReady(); return }
         guard Self.testEnv("UFOLIO_UPDATE_PROBE") != nil else { return }
         Task { @MainActor in
-            for channel in [Channel.stable, .beta] {
-                let found = try? await Self.fromWebsite(channel: channel)
-                FileHandle.standardError.write("probe \(channel == .beta ? "beta" : "regular"): \(found.map { "\($0.version) zip=\($0.asset?.absoluteString ?? "not ready") sig=\($0.signature != nil)" } ?? "nothing")\n".data(using: .utf8)!)
+            for beta in [false, true] {
+                let found = try? await Self.fromWebsite(beta: beta)
+                FileHandle.standardError.write("probe \(beta ? "beta" : "regular"): \(found.map { "\($0.version) zip=\($0.asset?.absoluteString ?? "not ready") sig=\($0.signature != nil)" } ?? "nothing")\n".data(using: .utf8)!)
             }
             apiPausedUntil = Date().addingTimeInterval(3600)   // as if the API had said no
             await check(userInitiated: true)
@@ -105,15 +76,16 @@ final class Updater: ObservableObject {
     }
 
     func start() {
+        // The Experimental channel and its developer area are gone: anyone who was on it stays
+        // on Beta (Experimental always had the beta switch on too).
+        for key in ["experimentalUpdates", "developerUnlocked"] { UserDefaults.standard.removeObject(forKey: key) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.installOnQuit()
         }
         Task { @MainActor in self.runTestsIfAsked() }
-        removeOldDownloads()
         if Prefs.bool(Prefs.autoCheckUpdates) {
-            // Past the week's wait: fetched straight away, to be installed when Ufolio quits.
-            DispatchQueue.main.asyncAfter(deadline: .now() + (pastDeadline ? 3 : 15)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
                 Task { @MainActor in await Updater.shared.check(userInitiated: false) }
             }
         }
@@ -123,7 +95,6 @@ final class Updater: ObservableObject {
             guard Prefs.bool(Prefs.autoCheckUpdates) else { return }
             Task { @MainActor in await Updater.shared.check(userInitiated: false) }
         }
-        timer?.tolerance = 600
     }
 
     // MARK: Checking
@@ -131,31 +102,17 @@ final class Updater: ObservableObject {
     @MainActor
     func check(userInitiated: Bool) async {
         switch state {
-        case .checking, .downloading: return
+        case .checking, .downloading, .ready: return
         default: break
         }
-        // A downloaded update waiting to be installed: still look for a newer one (one comes out
-        // most days on Beta, and it could otherwise wait a week behind an older one).
-        let waiting = pending?.version
         state = .checking
-        defer {
-            // Nothing newer (or the check failed): the one waiting is still ready to install.
-            if let waiting, let still = pending?.version {
-                switch state {
-                case .checking, .upToDate, .idle, .failed: state = .ready(version: still)
-                default: break
-                }
-                _ = waiting
-            }
-        }
         do {
             // HUSH_UPDATE_API lets a test point Hush at a local fake server; normal users never set it.
             let api = Self.apiBase
             // The beta channel (Settings, off by default) looks at every recent release, early
             // test builds included; otherwise only the latest finished release. Either way the
             // download has to pass exactly the same signature and fingerprint checks.
-            let channel = Self.channel
-            let beta = channel != .stable
+            let beta = Self.channel != .stable
             var found: Found?
             // GitHub's API allows 60 questions an hour per network; when it's said no, it isn't
             // asked again until it said it would answer (github.com itself answers meanwhile).
@@ -176,14 +133,14 @@ final class Updater: ObservableObject {
                     UserDefaults.standard.set(lastChecked, forKey: "updates.lastChecked")
                     if status == 404 { state = .upToDate; return } // nothing published yet
                     guard status == 200 else { throw UpdateError("GitHub didn’t answer properly (error \(status)).") }
-                    found = try Self.fromAPI(data, channel: channel)
+                    found = try Self.fromAPI(data, beta: beta)
                     if found == nil { state = .upToDate; return }
                 }
             }
             if found == nil {
                 // Limited by the API: the same answer from github.com's own pages.
                 guard api == "https://api.github.com" else { throw UpdateError("GitHub didn’t answer properly.") }
-                guard let fallback = try await Self.fromWebsite(channel: channel) else {
+                guard let fallback = try await Self.fromWebsite(beta: beta) else {
                     throw UpdateError("GitHub is limiting update checks from your network right now. Ufolio will try again later.")
                 }
                 lastChecked = Date()
@@ -192,11 +149,7 @@ final class Updater: ObservableObject {
             }
             guard let found else { state = .upToDate; return }
             let version = found.version
-            // Leaving Experimental: its builds count as newer than the channel's, so the channel's
-            // latest is offered anyway, as the way back.
-            let leaving = Self.isExperimental(currentVersion) && channel != .experimental && version != currentVersion
-            guard leaving || Self.isNewer(version, than: currentVersion) else { state = .upToDate; return }
-            if let waiting, !Self.isNewer(version, than: waiting) { state = .ready(version: waiting); return }
+            guard Self.isNewer(version, than: currentVersion) else { state = .upToDate; return }
             // A version that didn't start and was rolled back is skipped until a newer one is out.
             if UserDefaults.standard.string(forKey: Rollback.skipKey) == version {
                 state = .upToDate
@@ -238,15 +191,14 @@ final class Updater: ObservableObject {
     private var apiPausedUntil = Date.distantPast
 
     /// From the API's answer: the newest release, with its files' addresses and fingerprint.
-    private static func fromAPI(_ data: Data, channel: Channel) throws -> Found? {
-        let beta = channel != .stable
+    private static func fromAPI(_ data: Data, beta: Bool) throws -> Found? {
         let decoded = try JSONSerialization.jsonObject(with: data)
         func versionOf(_ release: [String: Any]) -> String? {
             (release["tag_name"] as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
         }
         let candidates: [[String: Any]] = beta
             ? ((decoded as? [[String: Any]]) ?? []).filter { ($0["draft"] as? Bool) != true }
-                .filter { channel == .experimental || !isExperimental(versionOf($0) ?? "") }
+                .filter { !isExperimental(versionOf($0) ?? "") }
             : (decoded as? [String: Any]).map { [$0] } ?? []
         guard let json = candidates.max(by: { a, b in
                   guard let va = versionOf(a), let vb = versionOf(b) else { return versionOf(a) == nil }
@@ -275,8 +227,7 @@ final class Updater: ObservableObject {
     /// where /releases/latest points (or, for betas, the newest tag in the releases feed). The
     /// files' addresses follow GitHub's fixed pattern; the download still has to pass the same
     /// signature check. (No fingerprint here: the signature is what proves it genuine.)
-    private static func fromWebsite(channel: Channel) async throws -> Found? {
-        let beta = channel != .stable
+    private static func fromWebsite(beta: Bool) async throws -> Found? {
         let site = "https://github.com/\(repo)"
         var version: String?
         if beta {
@@ -289,7 +240,7 @@ final class Updater: ObservableObject {
             let tags = pattern.matches(in: feed, range: NSRange(feed.startIndex..., in: feed)).compactMap {
                 Range($0.range(at: 1), in: feed).map { String(feed[$0]) }
             }
-            version = tags.filter { isVersion($0) && (channel == .experimental || !isExperimental($0)) }.max { isNewer($1, than: $0) }
+            version = tags.filter { isVersion($0) && !isExperimental($0) }.max { isNewer($1, than: $0) }
         } else {
             var request = URLRequest(url: URL(string: "\(site)/releases/latest")!, timeoutInterval: 20)
             request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -321,50 +272,32 @@ final class Updater: ObservableObject {
         return Found(version: version, asset: nil, signature: nil, digest: nil, notes: nil, page: page)
     }
 
-    /// An experimental build ("0.62.0-exp.1"): only offered on the Experimental channel.
+    /// An experimental build ("0.53.0-exp.1"), from when there was an Experimental channel:
+    /// never offered.
     static func isExperimental(_ version: String) -> Bool { version.contains("-exp") }
 
     /// Which builds this copy is offered: stored as the `betaUpdates` switch older versions used,
     /// so a copy keeps its channel across the update.
     enum Channel: String, CaseIterable, Identifiable {
-        case stable, beta, experimental
+        case stable, beta
         var id: String { rawValue }
         var title: String {
             switch self {
             case .stable: return "Stable"
             case .beta: return "Beta"
-            case .experimental: return "Experimental"
             }
         }
         var detail: String {
             switch self {
             case .stable: return "Finished releases only. Recommended for everyday browsing."
             case .beta: return "New versions early, before everyone else. They may have rough edges, and if one won’t start, Ufolio offers to go back."
-            case .experimental: return "Ideas still being tried out, like the new look. Expect rough edges. Switch back to Beta or Stable at any time."
             }
         }
     }
 
     static var channel: Channel {
-        get {
-            if experimentsUnlocked, UserDefaults.standard.bool(forKey: Prefs.experimentalUpdates) { return .experimental }
-            return Prefs.bool(Prefs.betaUpdates) ? .beta : .stable
-        }
-        set {
-            // Experimental keeps the beta switch on too, so older versions treat it as Beta.
-            UserDefaults.standard.set(newValue != .stable, forKey: Prefs.betaUpdates)
-            UserDefaults.standard.set(newValue == .experimental, forKey: Prefs.experimentalUpdates)
-        }
-    }
-
-    /// Set by the Start page logo's five clicks: Settings opens scrolled to the developer area.
-    static let showDeveloperKey = "settings.showDeveloper"
-
-    /// The Experimental channel stays hidden until the Ufolio logo on the Start page is clicked
-    /// five times (or this copy is already an experimental build).
-    static var experimentsUnlocked: Bool {
-        get { UserDefaults.standard.bool(forKey: Prefs.experimentsUnlocked) || isExperimental(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
-        set { UserDefaults.standard.set(newValue, forKey: Prefs.experimentsUnlocked) }
+        get { Prefs.bool(Prefs.betaUpdates) ? .beta : .stable }
+        set { UserDefaults.standard.set(newValue == .beta, forKey: Prefs.betaUpdates) }
     }
 
     /// "0.51.4" or "0.52.0-beta.4", and nothing else.
@@ -454,14 +387,11 @@ final class Updater: ObservableObject {
             try await Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", newApp.path])
             try? FileManager.default.removeItem(at: zip)
 
-            if let old = pending, old.workDir != workDir { try? FileManager.default.removeItem(at: old.workDir) }   // replaced by a newer one
             pending = (latest.version, newApp, workDir)
             state = .ready(version: latest.version)
-            noteReady()
         } catch {
             try? FileManager.default.removeItem(at: workDir)
-            // The one already downloaded (if any) is still there to install.
-            if let pending { state = .ready(version: pending.version) } else { state = .failed(error.localizedDescription) }
+            state = .failed(error.localizedDescription)
         }
     }
 
@@ -477,27 +407,8 @@ final class Updater: ObservableObject {
     }
 
     private func installOnQuit() {
-        guard let waiting = pending else { return }
-        guard pastDeadline || Self.testEnv("UFOLIO_UPDATE_DUE") != nil else {
-            // Not installing: its download (an unpacked copy of Ufolio, about 100 MB) goes, rather
-            // than one more being left in the temporary folder each time Ufolio quits.
-            try? FileManager.default.removeItem(at: waiting.workDir)
-            return
-        }
+        guard pending != nil else { return }
         launchSwap(relaunch: false)
-    }
-
-    /// Downloads left from earlier runs (Ufolio quit or crashed with one waiting). An hour old at
-    /// least, so an install that's still finishing is left alone.
-    private func removeOldDownloads() {
-        DispatchQueue.global(qos: .utility).async {
-            let fm = FileManager.default, temp = fm.temporaryDirectory
-            guard let items = try? fm.contentsOfDirectory(at: temp, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
-            for item in items where item.lastPathComponent.hasPrefix("hush-update-") {
-                let changed = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                if Date().timeIntervalSince(changed) > 3600 { try? fm.removeItem(at: item) }
-            }
-        }
     }
 
     private var currentBundle: URL { Bundle.main.bundleURL }

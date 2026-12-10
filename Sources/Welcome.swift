@@ -77,15 +77,15 @@ struct DefaultBrowserBanner: View {
                 .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(Live.text("banner.default.title", "Make Ufolio your default browser?"))
+                Text("Make Ufolio your default browser?")
                     .font(.system(size: 13, weight: .semibold))
-                Text(Live.text("banner.default.detail", "Ufolio blocks ads and trackers, keeps your history on this Mac, and is light on battery."))
+                Text("Ufolio blocks ads and trackers, keeps your history on this Mac, and is light on battery.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 12)
-            Button(Live.text("banner.default.button", "Make Ufolio Default")) {
+            Button("Make Ufolio Default") {
                 DefaultBrowser.makeDefault { isDefault in if isDefault { onClose() } }
             }
             .controlSize(.regular)

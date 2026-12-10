@@ -36,7 +36,8 @@ struct LibrarySidebar: View {
         .background {
             if active {
                 // The same lighter glass as the window (over the page, so the page shows through).
-                GreenGlass(blending: .withinWindow)
+                VisualEffect(material: .underWindowBackground)
+                if AlienTheme.isActive(theme) { AlienTheme.glass }   // the Area 51 theme's green glass
             }
         }
     }
@@ -297,7 +298,6 @@ private struct BookmarksList: View {
                     .frame(width: 26, height: 24)
                     .background(Capsule().fill(Color.primary.opacity(0.07)))
             }
-            .accessibilityLabel("More Bookmark Actions")
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("New folder, import and export")
         }

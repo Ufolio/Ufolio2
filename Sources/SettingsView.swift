@@ -112,18 +112,15 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        Group {
-            HStack(spacing: 0) {
-                sidebar
-                    .frame(width: 250)
-                    // Frosted, like the browser's own sidebar.
-                    .background(GreenGlass())
-                Rectangle().fill(SettingsColors.divider).frame(width: 1)
-                detail
-            }
-            .overlay(GlassReflection().allowsHitTesting(false))
-            
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 250)
+                // Frosted, like the browser's own sidebar.
+                .background(VisualEffect(material: .sidebar, blending: .behindWindow))
+            Rectangle().fill(SettingsColors.divider).frame(width: 1)
+            detail
         }
+        .overlay(GlassReflection().allowsHitTesting(false))
         .ignoresSafeArea()
         .frame(width: 960, height: 720)
         .tint(tint)
@@ -168,7 +165,7 @@ struct SettingsView: View {
                         let tabs = group.tabs.filter(visibleTabs.contains)
                         if !tabs.isEmpty {
                             if query.isEmpty, !group.title.isEmpty {
-                                Text(Live.ui(group.title))
+                                Text(group.title)
                                     .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(SettingsColors.text3)
                                     .padding(.leading, 10)
@@ -227,7 +224,7 @@ struct SettingsView: View {
             // section's name in small type over a solid strip with a hairline, as on Apple's pages.
             ZStack {
                 VisualEffect(material: .headerView, blending: .withinWindow).opacity(scrolled ? 1 : 0)
-                Text(Live.ui(tab.title))
+                Text(tab.title)
                     .font(.system(size: 13, weight: .semibold))
                     .tracking(-0.1)
                     .opacity(scrolled ? 1 : 0)
@@ -242,7 +239,7 @@ struct SettingsView: View {
         }
         // The whole window is frosted glass: your desktop shows softly through it.
         .background {
-            GreenGlass()
+            VisualEffect(material: .underWindowBackground, blending: .behindWindow)
         }
         .onChange(of: tab) { _, _ in scrolled = false }
     }
@@ -278,7 +275,7 @@ private struct SidebarRow: View {
         Button(action: action) {
             HStack(spacing: 11) {
                 IconTile(symbol: tab.symbol, colors: tab.colors, size: 26)
-                Text(Live.ui(tab.title))
+                Text(tab.title)
                     .font(.system(size: 13.5, weight: chosen ? .semibold : .medium))
                     .tracking(-0.15)
                     .foregroundStyle(chosen ? Color.accentColor : Color.primary)
@@ -582,7 +579,7 @@ struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(Live.ui(text))
+        Text(text)
             .font(.system(size: 17, weight: .bold))
             .tracking(-0.45)
             .foregroundStyle(.primary)
@@ -639,7 +636,7 @@ struct SettingsHeader: View {
                 .tracking(-0.2)
                 .foregroundStyle(Color.accentColor)
                 .padding(.bottom, 4)
-            Text(Live.ui(tab.title))
+            Text(tab.title)
                 .font(.system(size: 38, weight: .bold))
                 .tracking(-1.5)
                 .padding(.bottom, 8)
@@ -705,8 +702,8 @@ struct DescribedToggle: View {
                     IconTile(symbol: icon.0, colors: icon.1, size: 26)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Live.ui(title))
-                    Text(Live.ui(detail)).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
+                    Text(title)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -719,7 +716,7 @@ struct Footnote: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(Live.ui(text)).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
+        Text(text).font(.system(size: 12)).foregroundStyle(SettingsColors.text2)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -960,9 +957,7 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.startFrequent) private var startFrequent = true
     @AppStorage(Prefs.startRecentlyClosed) private var startClosed = true
     @AppStorage(Prefs.startShowAdult) private var startAdult = false
-    @AppStorage(Prefs.startWidgets) private var startWidgets = true
     @AppStorage(Prefs.showBookmarkBar) private var bookmarkBar = true
-    @AppStorage(Prefs.siteColorToolbar) private var siteColor = true
     @AppStorage(Prefs.tabPreviews) private var tabPreviews = true
     @AppStorage(Prefs.autoPictureInPicture) private var autoPiP = true
     @AppStorage(Prefs.autoPictureInPictureAway) private var autoPiPAway = true
@@ -971,8 +966,6 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.defaultZoom) private var zoom = 1.0
     @AppStorage(Prefs.launchSound) private var launchSound = true
     @AppStorage(Prefs.theme) private var alienTheme = "classic"
-    @AppStorage(Prefs.frostedWindow) private var frostedWindow = !Prefs.isIntel
-    @AppStorage(Prefs.windowTint) private var windowTint = "natural"
     @AppStorage(Prefs.funEffects) private var funEffects = true
     @AppStorage(Prefs.showNotices) private var showNotices = true
 
@@ -1002,29 +995,7 @@ struct AppearanceSettings: View {
                 DescribedToggle(title: "Area 51 alien theme",
                                 detail: "Radioactive-green accents, green-tinted glass, a green aurora on the start page and a green saucer, in light and dark mode.",
                                 isOn: Binding(get: { alienTheme == "area51" }, set: { alienTheme = $0 ? "area51" : "classic" }))
-                DescribedToggle(title: "Frosted window",
-                                detail: "Your desktop shows softly through the window. Off, the window is a solid colour."
-                                    + (Prefs.isIntel ? " On an Intel Mac, turning this on can make scrolling and animations less smooth." : ""),
-                                isOn: $frostedWindow)
-                LabeledContent("Window colour") {
-                    HStack(spacing: 9) {
-                        ForEach(WindowTint.allCases) { tint in
-                            Button { windowTint = tint.rawValue } label: {
-                                Circle().fill(tint.swatch)
-                                    .frame(width: 18, height: 18)
-                                    .overlay(Circle().strokeBorder(.white.opacity(0.25)))
-                                    .padding(3)
-                                    .overlay(Circle().strokeBorder(Color.primary.opacity(windowTint == tint.rawValue ? 0.7 : 0), lineWidth: 2))
-                            }
-                            .buttonStyle(.plain)
-                            .help(tint.name)
-                            .accessibilityLabel(tint.name)
-                            .accessibilityAddTraits(windowTint == tint.rawValue ? .isSelected : [])
-                        }
-                    }
-                }
             } header: { SectionTitle("Theme") }
-
 
             Section {
                 HStack(spacing: 18) {
@@ -1051,12 +1022,6 @@ struct AppearanceSettings: View {
             }
 
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Wallpaper")
-                    WallpaperGrid()
-                }
-                .padding(.vertical, 4)
-                Toggle("Show widgets (clock, calendar and weather)", isOn: $startWidgets)
                 Toggle("Show greeting", isOn: $greeting)
                 Toggle("Show Recently Closed Tabs", isOn: $startClosed)
                 Toggle("Show Favourites", isOn: $startBookmarks)
@@ -1066,11 +1031,6 @@ struct AppearanceSettings: View {
 
             Section {
                 Toggle("Show bookmarks bar", isOn: $bookmarkBar)
-                // Tabs down the side always use Ufolio's own look: shown off, and can't be switched on.
-                Toggle("Colour the toolbar to match the website",
-                       isOn: Binding(get: { siteColor && tabLayout != TabLayout.side.rawValue }, set: { siteColor = $0 }))
-                    .disabled(tabLayout == TabLayout.side.rawValue)
-                    .onChange(of: siteColor) { _, _ in for m in BrowserModel.all.allObjects { m.refreshChromeColor() } }
                 Toggle("Show a preview when you hover a tab", isOn: $tabPreviews)
                 Toggle("Pop playing videos out into Picture in Picture when you switch tabs", isOn: $autoPiP)
                 Toggle("…and when you switch to another app or minimise the window", isOn: $autoPiPAway)
@@ -1175,7 +1135,7 @@ private struct ThemeCard: View {
                 .background(bar)
                 Spacer()
                 Text("Ufolio")
-                    .font(.system(size: 11, weight: .thin))
+                    .font(.system(size: 11, weight: .thin, design: .rounded))
                     .foregroundStyle(dark ? Color.white.opacity(0.85) : Color.black.opacity(0.7))
                 Spacer()
             }
@@ -1829,27 +1789,10 @@ private struct UpdateSettings: View {
     @AppStorage(Prefs.autoInstallUpdates) private var autoInstall = true
     // Watched so the channel picker redraws when it changes.
     @AppStorage(Prefs.betaUpdates) private var betaUpdates = false
-    @AppStorage(Prefs.experimentalUpdates) private var experimentalUpdates = false
-    @AppStorage(Prefs.experimentsUnlocked) private var experimentsUnlocked = false
-    @State private var confirmExperimental = false
 
-    /// Stable and Beta as cards; Experimental is switched on in the developer area below.
-    private var channels: [Updater.Channel] { [.stable, .beta] }
-
-    /// The developer area's switch: on asks first (with a warning), off goes back to Beta.
-    private var experimentalBinding: Binding<Bool> {
-        Binding(get: { _ = experimentalUpdates; return Updater.channel == .experimental },
-                set: { on in
-                    if on {
-                        confirmExperimental = true
-                    } else {
-                        withAnimation(FluidSwitch.spring) { Updater.channel = .beta }
-                        Task { await Updater.shared.check(userInitiated: false) }
-                    }
-                })
-    }
+    private var channels: [Updater.Channel] { Updater.Channel.allCases }
     private var channelBinding: Binding<Updater.Channel> {
-        Binding(get: { _ = betaUpdates; _ = experimentalUpdates; return Updater.channel },
+        Binding(get: { _ = betaUpdates; return Updater.channel },
                 set: { wanted in
                     guard wanted != Updater.channel else { return }
                     Updater.channel = wanted
@@ -1858,7 +1801,6 @@ private struct UpdateSettings: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
         Form {
             Section {
                 SettingsHeader(tab: .updates, subtitle: "Keep Ufolio up to date with the latest features and fixes.")
@@ -1909,7 +1851,7 @@ private struct UpdateSettings: View {
             Section {
                 Toggle("Check for updates automatically", isOn: $autoCheck)
                 DescribedToggle(title: "Download and install updates automatically",
-                                detail: "New versions download in the background and a notice offers to restart. If you wait a week, the update installs itself the next time Ufolio restarts.",
+                                detail: "New versions download in the background and install the next time you quit Ufolio.",
                                 isOn: $autoInstall)
                     .disabled(!autoCheck)
             } header: { SectionTitle("Automatic updates") }
@@ -1933,35 +1875,9 @@ private struct UpdateSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            // The developer area: only once unlocked (five clicks on the Start page's logo).
-            if experimentsUnlocked || Updater.experimentsUnlocked {
-                Section {
-                    DescribedToggle(title: "Experimental builds",
-                                    detail: "Try out new ideas before they’re finished. Turn this off to go back to Beta.",
-                                    isOn: experimentalBinding)
-                } header: { SectionTitle("Developer") }
-                .id("developer")
-            }
+
         }
         .formStyle(SafariFormStyle())
-        // Opened from the Start page's logo: straight down to the developer area.
-        .onAppear {
-            guard UserDefaults.standard.bool(forKey: Updater.showDeveloperKey) else { return }
-            UserDefaults.standard.removeObject(forKey: Updater.showDeveloperKey)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                withAnimation(.easeInOut(duration: 0.6)) { proxy.scrollTo("developer", anchor: .bottom) }
-            }
-        }
-        }
-        .alert("Turn on experimental builds?", isPresented: $confirmExperimental) {
-            Button("Turn On") {
-                withAnimation(FluidSwitch.spring) { Updater.channel = .experimental }
-                Task { await Updater.shared.check(userInitiated: false) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Experimental builds are early versions for trying new ideas. They may be unstable, change a lot from one version to the next, and have bugs that could lose your tabs or settings. Ufolio will update to the newest experimental build. You can switch back to Beta at any time.")
-        }
     }
 
     private var isShowingRelease: Bool {
@@ -2407,7 +2323,7 @@ private struct AddCardSheet: View {
         }
         .padding(28)
         .frame(width: 420)
-        .background(GreenGlass().ignoresSafeArea())
+        .background(VisualEffect(material: .underWindowBackground, blending: .behindWindow).ignoresSafeArea())
         .animation(SettingsMotion.hover, value: error)
     }
 
@@ -2751,21 +2667,18 @@ private struct ChannelCard: View {
         switch channel {
         case .stable: return "checkmark.seal.fill"
         case .beta: return "flask.fill"
-        case .experimental: return "sparkles"
         }
     }
     private var tint: Color {
         switch channel {
         case .stable: return .green
         case .beta: return .orange
-        case .experimental: return .purple
         }
     }
     private var line: String {
         switch channel {
         case .stable: return "Finished releases"
         case .beta: return "New features first"
-        case .experimental: return "Ideas in progress"
         }
     }
 

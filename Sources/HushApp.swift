@@ -44,7 +44,7 @@ struct HushApp: App {
         Window("History", id: "history") {
             HistoryWindowView()
         }
-        .windowResizability(.contentSize)   // the History center stays the size it opens at
+        .defaultSize(width: 1000, height: 700)
 
         // Settings is Hush's own window (SettingsWindow), which opens much faster than SwiftUI's.
 
@@ -83,7 +83,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: "Quit")
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         }
-        BrowserModel.appQuitting = true
         // Settings › Performance › Clear page cache when Ufolio quits: finish that first.
         guard Prefs.bool(Prefs.clearCacheOnQuit) else { return .terminateNow }
         PerformanceCenter.clearPageCache { sender.reply(toApplicationShouldTerminate: true) }
@@ -132,8 +131,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ContentBlocker.shared.startListUpdates()
         YouTubeAds.startUpdates()
         RemoteRules.shared.startUpdates()   // Force Field's rules pack from GitHub
-        LivePack.shared.startUpdates()      // wording and switches from GitHub (see LivePack.swift)
-        if BackdropStore.usesWallpaper { WallpaperPack.shared.startUpdates() }   // new NASA wallpapers
         AutoPictureInPicture.watchLeavingApp()   // a playing video floats while you're in another app
         ExtensionEvents.launch()
         PerformanceCenter.shared.start()
@@ -167,14 +164,6 @@ struct HushCommands: Commands {
 
     var body: some Commands {
         // SwiftUI refuses to quit while one of its sheets is open, so Quit closes them first.
-        // Help: where questions and reports go, and what's new (macOS's own item only said
-        // "Help isn't available").
-        CommandGroup(replacing: .help) {
-            Button("Ufolio Help and Feedback") {
-                NSWorkspace.shared.open(URL(string: "https://github.com/\(Updater.repo)/issues")!)
-            }
-            Button("Release Notes") { NSWorkspace.shared.open(URL(string: "https://ufoliobrowser.com/releases/")!) }
-        }
         CommandGroup(replacing: .appTermination) {
             Button("Quit Ufolio Browser") { QuitHelper.quit() }
                 .keyboardShortcut("q")
@@ -208,14 +197,6 @@ struct HushCommands: Commands {
                 browser?.paletteOpen.toggle()
             }
             .keyboardShortcut(Shortcuts.get(.commandPalette))
-            Button("Search Tabs…") {
-                WindowOpener.ensureWindow()
-                guard let browser else { return }
-                browser.palette.tabsOnly = true
-                if browser.paletteOpen { browser.paletteOpen = false; DispatchQueue.main.async { browser.palette.tabsOnly = true; browser.paletteOpen = true } }
-                else { browser.paletteOpen = true }
-            }
-            .keyboardShortcut(Shortcuts.get(.searchTabs))
         }
 
         Group {
@@ -421,12 +402,6 @@ enum WindowOpener {
             BrowserModel.frontmost?.window?.makeKeyAndOrderFront(nil)
             return
         }
-        // Only minimised ones: the Dock brings one back, as in every Mac app.
-        if let minimised = BrowserModel.all.allObjects.compactMap(\.window).first(where: \.isMiniaturized) {
-            minimised.deminiaturize(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
         // SwiftUI lists the single window in the Window menu; choosing it reopens that window.
         let items = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
         if let item = items.first(where: { $0.title == "Ufolio Browser" && $0.action != nil }), let menu = item.menu {
@@ -483,8 +458,7 @@ enum SettingsWindow {
 
     /// Lets go of the window (when memory is short), unless it's open.
     static func releaseNow() {
-        // (Minimised counts as open: it used to be emptied in the Dock, and a second one opened.)
-        guard let w = window, !w.isVisible, !w.isMiniaturized else { return }
+        guard let w = window, !w.isVisible else { return }
         w.contentViewController = nil
         window = nil
         // The old window's close-watcher goes too (a new one is made with the next window).

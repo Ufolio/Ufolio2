@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.65.0
+
+- BACK TO BASICS: Ufolio returns to its fast, smooth roots, focused on blocking ads
+- Smoother scrolling and a lighter feel throughout
+- Bug fixes and performance improvements
+
 ## 0.64.0-beta.2
 - START PAGE BUTTON: now Liquid Glass, glowing and flexing under your pointer
 - Bug fixes and performance improvements

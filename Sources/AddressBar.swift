@@ -53,27 +53,12 @@ struct AddressBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            // The padlock (or globe): click for Site Settings. One view whatever it shows: swapping
-            // it for another while its tooltip was due could bring Ufolio down (see TabStrip).
-            Button { if siteHost != nil { showSiteSettings.toggle() } } label: {
-                Image(systemName: leadingSymbol)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(showSiteSettings ? Color.accentColor : .secondary)
-                    .frame(width: 14, height: 18)
-                    // Loading: a thin ring filling round the padlock, in place of a line racing
-                    // across the top of the page. Gone once the page is in.
-                    .overlay { LoadingRing(tab: tab) }
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(siteHost != nil)
-            .help(siteHost == nil ? "" : (leadingSymbol == "lock.open" ? "Parts of this page aren’t sent securely. "
-                   : leadingSymbol == "lock.fill" ? "Secure connection. " : "") + "Click for Site Settings")
-            .accessibilityLabel((leadingSymbol == "lock.open" ? "Not fully secure" : leadingSymbol == "lock.fill" ? "Secure connection" : "Website") + ", Site Settings")
-            .accessibilityHidden(siteHost == nil)
-            .butterPopover(isPresented: $showSiteSettings) {
-                if let host = siteHost { SiteSettingsPanel(host: host, privately: model.isPrivate) }
-            }
+            Image(systemName: leadingSymbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 14)
+                .help(leadingSymbol == "lock.open" ? "Parts of this page aren’t sent securely"
+                      : leadingSymbol == "lock.fill" ? "Secure connection" : "")
 
             AddressTextField(
                 register: { [weak model] field in model?.addressField = field },
@@ -107,10 +92,6 @@ struct AddressBar: View {
                 onEndEditing: {
                     text = displayText
                     suggestions.dismiss()
-                },
-                onPasteAndGo: { pasted in
-                    suggestions.dismiss()
-                    onGo(pasted)
                 }
             )
 
@@ -127,7 +108,6 @@ struct AddressBar: View {
                 }
                 .buttonStyle(.plain)
                 .help(isBookmarked ? "Remove Bookmark (⌘D)" : "Bookmark This Page (⌘D)")
-                .accessibilityLabel(isBookmarked ? "Remove Bookmark" : "Bookmark This Page")
                 .opacity(hovering || isBookmarked ? 1 : 0)
                 // Force Field for this site: what it stopped, and its switch (click for the panel).
                 if tab.url?.scheme?.hasPrefix("http") == true { ShieldsButton(tab: tab) }
@@ -163,20 +143,11 @@ struct AddressBar: View {
         // Switching tabs must show the new tab's address (or nothing, for a new tab).
         // (Even while typing: half-typed text used to follow you to the other tab, where Return
         // then opened it.)
-        .onChange(of: isEditing) { _, editing in if editing { showSiteSettings = false } }
         .onChange(of: tab.id) { _, _ in
-            showSiteSettings = false
             text = display(model.selectedTab?.url, hovering: hovering)
             suggestions.dismiss()
         }
         .onChange(of: showFullAddress) { _, _ in if !isEditing { text = display(model.selectedTab?.url, hovering: hovering) } }
-    }
-
-    @State private var showSiteSettings = false
-    /// The site, when there's one to have settings for (not while typing, not a blank tab).
-    private var siteHost: String? {
-        guard !isEditing, let url = tab.url, url.scheme?.hasPrefix("http") == true, let host = url.host, !host.isEmpty else { return nil }
-        return host
     }
 
     private var leadingSymbol: String {
@@ -203,8 +174,6 @@ struct AddressTextField: NSViewRepresentable {
     /// Return true to leave the field (give focus back to the page).
     let onCancel: () -> Bool
     let onEndEditing: () -> Void
-    /// Paste and Go: straight to what was pasted (never a suggestion that happened to be selected).
-    var onPasteAndGo: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -219,15 +188,7 @@ struct AddressTextField: NSViewRepresentable {
         field.cell?.wraps = false
         field.placeholderString = placeholder
         field.delegate = context.coordinator
-        field.identifier = BrowserModel.addressFieldID
         register(field)
-        field.onPasteAndGo = { [weak field, weak coordinator = context.coordinator] text in
-            guard let field, let coordinator else { return }
-            field.stringValue = text
-            coordinator.parent.text = text
-            if let go = coordinator.parent.onPasteAndGo { go(text) } else { coordinator.parent.onSubmit() }
-            field.window?.makeFirstResponder(nil)
-        }
         field.onFocus = { [weak field, weak coordinator = context.coordinator] in
             guard let field, let coordinator else { return }
             coordinator.beginEditing(field)
@@ -302,48 +263,6 @@ struct AddressTextField: NSViewRepresentable {
 
 final class FocusTextField: NSTextField {
     var onFocus: (() -> Void)?
-    /// Paste and Go: opens what's on the clipboard straight away.
-    var onPasteAndGo: ((String) -> Void)?
-
-    /// What's on the clipboard, as one line (nil: nothing to paste).
-    private var clipboardText: String? {
-        // Only the start of a big clipboard: splitting megabytes of copied text on every
-        // right-click held the main thread, and no address or search is that long.
-        let text = NSPasteboard.general.string(forType: .string).map { String($0.prefix(2048)) }?
-            .components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
-            .trimmingCharacters(in: .whitespaces)
-        return text?.isEmpty == false ? text : nil
-    }
-
-    /// "Paste and Go" for an address, "Paste and Search" for anything else (as in Safari).
-    private func pasteAndGoItem() -> NSMenuItem? {
-        guard let text = clipboardText else { return nil }
-        let item = NSMenuItem(title: URLResolver.looksLikeAddress(text) ? "Paste and Go" : "Paste and Search",
-                              action: #selector(pasteAndGo(_:)), keyEquivalent: "")
-        item.target = self
-        return item
-    }
-
-    @objc private func pasteAndGo(_ sender: Any?) {
-        guard let text = clipboardText else { return }
-        onPasteAndGo?(text)
-    }
-
-    // Right-click while typing: the usual menu, with Paste and Go under Paste.
-    @objc func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
-        guard let item = pasteAndGoItem() else { return menu }
-        let paste = menu.items.firstIndex { $0.action == #selector(NSText.paste(_:)) }
-        menu.insertItem(item, at: paste.map { $0 + 1 } ?? 0)
-        return menu
-    }
-
-    // Right-click on the address bar when it isn't being typed in.
-    override func menu(for event: NSEvent) -> NSMenu? {
-        guard currentEditor() == nil else { return super.menu(for: event) }
-        let menu = NSMenu()
-        if let item = pasteAndGoItem() { menu.addItem(item) }
-        return menu.items.isEmpty ? super.menu(for: event) : menu
-    }
     /// While true, the whole address stays selected, whatever else redraws or updates the
     /// field. It ends when you type, press a key or click inside the field again.
     var keepAllSelected = false
@@ -518,27 +437,3 @@ enum URLResolver {
         }
     }
 }
-
-/// How far the page has loaded: a ring round the padlock, filling clockwise from the top over a
-/// faint track, fading away once it's done.
-private struct LoadingRing: View {
-    @ObservedObject var tab: BrowserTab
-
-    var body: some View {
-        let shown = tab.isLoading && tab.url != nil
-        ZStack {
-            Circle().stroke(Color.primary.opacity(0.1), lineWidth: 1.5)
-            Circle()
-                .trim(from: 0, to: max(0.06, min(1, tab.progress)))
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.smooth(duration: 0.3), value: tab.progress)
-        }
-        .frame(width: 19, height: 19)
-        .opacity(shown ? 1 : 0)
-        .animation(.easeOut(duration: 0.35), value: shown)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-

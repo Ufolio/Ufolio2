@@ -7,14 +7,14 @@ struct HeavyPageBar: View {
 
     var body: some View {
         if tab.isPagePaused {
-            bar(symbol: "pause.circle.fill", text: Live.text("bar.heavy.paused", "This page is paused, so it isn’t using any energy.")) {
-                Button(Live.text("bar.heavy.resume", "Resume")) { tab.pausePage(false) }
+            bar(symbol: "pause.circle.fill", text: "This page is paused, so it isn’t using any energy.") {
+                Button("Resume") { tab.pausePage(false) }
             }
         } else if tab.isHeavy {
-            bar(symbol: "bolt.fill", text: Live.text("bar.heavy.detail", "This page is using a lot of energy.")) {
-                Button(Live.text("bar.heavy.pause", "Pause Page")) { tab.pausePage(true) }
+            bar(symbol: "bolt.fill", text: "This page is using a lot of energy.") {
+                Button("Pause Page") { tab.pausePage(true) }
                 Button("Reload") { tab.isHeavy = false; tab.reload() }
-                Button(Live.text("bar.heavy.sleep", "Put to Sleep")) { tab.isHeavy = false; tab.forceSleep() }
+                Button("Put to Sleep") { tab.isHeavy = false; tab.forceSleep() }
                 Button { tab.isHeavy = false; tab.heavyDismissed = true } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                     .buttonStyle(.plain).accessibilityLabel("Dismiss")
             }

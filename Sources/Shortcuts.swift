@@ -11,7 +11,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     case zoomIn, zoomOut, actualSize
     case splitView, reader, pictureInPicture, translate, muteTab, compactMode
     case bookmark, bookmarksBar, history, sidebar
-    case commandPalette, searchTabs, nextSpace, previousSpace
+    case commandPalette, nextSpace, previousSpace
 
     var id: String { rawValue }
 
@@ -48,7 +48,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .history: return "Show All History"
         case .sidebar: return "Show Bookmarks & History Sidebar"
         case .commandPalette: return "Command Palette"
-        case .searchTabs: return "Search Tabs"
         case .nextSpace: return "Next Orbit"
         case .previousSpace: return "Previous Orbit"
         }
@@ -63,7 +62,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .zoomIn, .zoomOut, .actualSize: return "Zoom"
         case .splitView, .reader, .pictureInPicture, .translate, .muteTab, .compactMode: return "Views and media"
         case .bookmark, .bookmarksBar, .history, .sidebar: return "Bookmarks and history"
-        case .commandPalette, .searchTabs, .nextSpace, .previousSpace: return "Command Palette and Orbits"
+        case .commandPalette, .nextSpace, .previousSpace: return "Command Palette and Orbits"
         }
     }
 
@@ -100,7 +99,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .history: return KeyCombo("y")
         case .sidebar: return KeyCombo("l", [.command, .shift])
         case .commandPalette: return KeyCombo("k")
-        case .searchTabs: return KeyCombo("a", [.command, .shift])
         case .nextSpace: return KeyCombo("]", [.command, .control])
         case .previousSpace: return KeyCombo("[", [.command, .control])
         }
@@ -348,7 +346,7 @@ private struct ShortcutField: View {
                 } else {
                     Text(combo?.display ?? "None")
                         .foregroundStyle(combo == nil ? .secondary : .primary)
-                        .font(.system(size: 12.5).weight(.medium))
+                        .font(.system(size: 12.5, design: .rounded).weight(.medium))
                 }
                 if changed && !recording {
                     Circle().fill(Color.accentColor).frame(width: 5, height: 5).help("Changed from \(action.defaultShortcut.display)")

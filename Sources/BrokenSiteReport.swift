@@ -27,7 +27,7 @@ enum BrokenSiteReport {
         // In a normal window: a Stealth one has no GitHub sign-in (and keeps nothing).
         let model = BrowserModel.frontmostNormal ?? tab.model
         _ = model?.newTab(url: url, select: true)
-        model?.window?.bringForward()
+        model?.window?.makeKeyAndOrderFront(nil)
     }
 
     static func body(for tab: BrowserTab, site: String) -> String {

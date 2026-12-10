@@ -41,7 +41,11 @@ struct FluidSwitch: View {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule().fill(isOn ? Color.accentColor : Color.primary.opacity(0.13))
                 Capsule().strokeBorder(Color.primary.opacity(isOn ? 0 : 0.06), lineWidth: 0.5)
-                Knob(pressed: configuration.isPressed, width: knob + (configuration.isPressed ? 6 : 0), height: knob)
+                Capsule()
+                    .fill(Color.white)
+                    .frame(width: knob + (configuration.isPressed ? 6 : 0), height: knob)
+                    .shadow(color: .black.opacity(0.08), radius: 0.5, y: 0.5)
+                    .shadow(color: .black.opacity(0.14), radius: 3, y: 1.5)
                     .padding(inset)
             }
             .frame(width: size.width, height: size.height)
@@ -100,7 +104,7 @@ struct FluidPicker<Value: Hashable>: View {
         .animation(FluidSwitch.spring, value: open)
         .animation(.easeOut(duration: 0.15), value: selection)
         .fixedSize()
-        .glassPopover(isPresented: $open, arrowEdge: .bottom) {
+        .popover(isPresented: $open, arrowEdge: .bottom) {
             FluidPickerList(options: options, selection: selection) { picked in
                 withAnimation(.easeOut(duration: 0.15)) { selection = picked }
                 // A moment to see the tick move, then the panel goes.
@@ -234,35 +238,6 @@ struct SettingsFieldStyle: TextFieldStyle {
                 .contentShape(Capsule())
                 .onTapGesture { focused = true }
                 .animation(SettingsMotion.hover, value: focused)
-        }
-    }
-}
-
-
-/// The switch's knob. On macOS 26, Liquid Glass: pressed, it swells into a clear lens with the
-/// track glowing through it, then settles back to solid white as it lets go. Before 26, the
-/// white knob, stretching a little as it's pressed.
-private struct Knob: View {
-    let pressed: Bool
-    let width: CGFloat
-    let height: CGFloat
-
-    var body: some View {
-        if #available(macOS 26.0, *) {
-            Capsule()
-                .fill(Color.white.opacity(pressed ? 0.12 : 1))
-                .frame(width: width, height: height)
-                .glassEffect(.clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(pressed ? 0.55 : 0), lineWidth: 0.75))
-                .shadow(color: .black.opacity(pressed ? 0.1 : 0.16), radius: pressed ? 5 : 2.5, y: 1.5)
-                .scaleEffect(pressed ? 1.35 : 1)
-                .animation(.spring(response: 0.28, dampingFraction: 0.62), value: pressed)
-        } else {
-            Capsule()
-                .fill(Color.white)
-                .frame(width: width, height: height)
-                .shadow(color: .black.opacity(0.08), radius: 0.5, y: 0.5)
-                .shadow(color: .black.opacity(0.14), radius: 3, y: 1.5)
         }
     }
 }

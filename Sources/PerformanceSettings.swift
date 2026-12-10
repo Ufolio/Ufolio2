@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings › Performance: power modes, energy, memory and your footprint.
 struct PerformanceSettings: View {
     @AppStorage(Prefs.powerMode) private var mode = PowerMode.automatic.rawValue
-    @AppStorage(Prefs.tabSleepMinutes) private var tabSleep = 0.0
+    @AppStorage(Prefs.tabSleepMinutes) private var tabSleep = 60.0
     @AppStorage(Prefs.freeMemoryAutomatically) private var freeMemory = true
     @AppStorage(Prefs.memorySaver) private var memorySaver = true
     @AppStorage(Prefs.autoPowerMode) private var autoPowerMode = true
@@ -11,7 +11,6 @@ struct PerformanceSettings: View {
     @AppStorage(Prefs.pauseBackgroundMedia) private var pauseMedia = false
     @AppStorage(Prefs.clearCacheOnQuit) private var clearCacheOnQuit = true
     @AppStorage(Prefs.preloadPages) private var preloadPages = true
-    @AppStorage(VideoCodecs.qualityKey) private var videoQuality = "best"
     @ObservedObject private var center = PerformanceCenter.shared
     @State private var usage = PerformanceCenter.Usage()
     private let tick = Timer.publish(every: 5, tolerance: 2, on: .main, in: .default).autoconnect()
@@ -51,25 +50,15 @@ struct PerformanceSettings: View {
             } header: { SectionTitle("Energy") }
 
             Section {
-                Picker("YouTube video quality", selection: $videoQuality) {
-                    Text("Best (up to 4K)").tag("best")
-                    Text("Smoothest (lightest on your Mac)").tag("smooth")
-                }
-                .onChange(of: videoQuality) { _, _ in ContentBlocker.shared.refresh() }
-            } header: { SectionTitle("Video") } footer: {
-                Footnote("Best plays every video in the sharpest stream for its size on screen. Smoothest keeps to the formats your Mac's graphics chip decodes, which is lighter on older Macs but stops at 1080p. Eco and Low Power Mode always use Smoothest. Reload a video to switch.")
-            }
-
-            Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(PerformanceCenter.format(usage.total))
-                            .font(.system(size: 26, weight: .semibold))
+                            .font(.system(size: 26, weight: .semibold, design: .rounded))
                             .contentTransition(.numericText())
                         Text(usageLine).font(.system(size: 12)).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Free Up Memory") {
-                            center.freeUpMemory()
+                        Button("Sleep Background Tabs") {
+                            center.sleepBackgroundTabs(idleFor: 0)
                             remeasureSoon()
                         }
                         .disabled(usage.tabs.allSatisfy { $0.isAsleep || $0.isSelected })
@@ -88,12 +77,12 @@ struct PerformanceSettings: View {
                     }
                 }
                 SettingsSwitch(title: "Memory Saver",
-                               detail: "With lots of tabs open, keeps Ufolio under its memory limit by putting the tabs you haven’t used for a while to sleep. Your 10 most recent tabs always stay ready, so switching to them is instant.",
+                               detail: "Keeps Ufolio under its memory limit by putting the tabs you used least recently to sleep.",
                                symbol: "memorychip", colors: PowerMode.eco.colors, isOn: $memorySaver)
                 if memorySaver {
                     LabeledContent("Memory limit") {
                         FluidPicker(selection: $memoryLimitGB, options:
-                            [(0.0, "Automatic (\(PerformanceCenter.format(PerformanceCenter.baseAutomaticLimit)))")]
+                            [(0.0, "Automatic (\(PerformanceCenter.format(max(1_073_741_824, PerformanceCenter.installedMemory / 4))))")]
                             + [1.0, 2.0, 3.0, 4.0, 6.0, 8.0].map { ($0, "\(Int($0)) GB") })
                     }
                 }
@@ -182,6 +171,9 @@ struct PerformanceSettings: View {
 
     private var memoryFootnote: String {
         var text = "Sleeping tabs free their memory and wake instantly with the page as you left it. Tabs playing sound or video never sleep."
+        if center.isPowerSaving && tabSleep > 15 {
+            text += " In \(center.effectiveMode.label), tabs sleep after 15 minutes."
+        }
         return text
     }
 
@@ -213,8 +205,8 @@ private struct SettingsSwitch: View {
         HStack(spacing: 12) {
             IconTile(symbol: symbol, colors: colors, size: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Live.ui(title))
-                Text(Live.ui(detail)).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(title)
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 16)
@@ -274,7 +266,7 @@ private struct MemoryRow: View {
                     Text(item.title).font(.system(size: 12)).lineLimit(1)
                     Spacer()
                     Text(PerformanceCenter.format(item.bytes))
-                        .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+                        .font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).monospacedDigit()
                 }
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -289,32 +281,6 @@ private struct MemoryRow: View {
                 .controlSize(.small)
                 .disabled(item.isSelected)
                 .accessibilityLabel(item.isSelected ? "The tab you’re looking at stays awake." : "Free this tab’s memory. It wakes when you go back to it.")
-        }
-    }
-}
-
-/// A leaf in the toolbar while Battery Saver or Eco is on (chosen, or Automatic on battery):
-/// background pages are slowed and nothing loads ahead. Click for Performance.
-struct PowerSaverToolbarButton: View {
-    @ObservedObject private var center = PerformanceCenter.shared
-    @State private var hovering = false
-
-    var body: some View {
-        if center.isPowerSaving {
-            let title = center.isEco ? "Eco is on" : "Battery Saver is on"
-            Button { SettingsOpener.open(tab: .performance) } label: {
-                Image(systemName: "leaf.fill")
-                    .font(ToolbarIcon.font)
-                    .foregroundStyle(Color(red: 0.25, green: 0.72, blue: 0.38).opacity(hovering ? 1 : 0.85))
-                    .toolbarButtonShape(hovering: hovering)
-                    .onHover { hovering = $0 }
-            }
-            .buttonStyle(.plain)
-            // No tooltip: the leaf goes when power saving ends, and a tooltip due on a view that's
-            // gone can bring Ufolio down (see TabStrip).
-            .accessibilityLabel(title)
-            .accessibilityHint("Pages in the background are slowed to save power. Opens Performance settings.")
-            .transition(.scale.combined(with: .opacity))
         }
     }
 }

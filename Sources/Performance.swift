@@ -155,13 +155,7 @@ final class PerformanceCenter: ObservableObject {
     private func relieveMemory(critical: Bool, from trigger: String) {
         lastRelief = Date()
         // Pictures kept in memory can always be fetched again, and so can cached page processes.
-        // Site icons only when critical: they're small (24 MB at most), and clearing them at every
-        // warning brought back letter tiles flashing in place of icons.
-        Task { if critical { await FaviconCache.shared.purgeMemory() }; await RemoteImages.shared.purgeMemory() }
-        // An early warning is the Mac tidying up, not short: only the pictures above go. What makes
-        // Ufolio quick (pages kept for Back, pages loaded ahead, warm processes) stays until the
-        // Mac is critically short.
-        guard critical else { return }
+        Task { await FaviconCache.shared.purgeMemory(); await RemoteImages.shared.purgeMemory() }
         Speed.releaseCachedProcesses()
         Preloader.discard()
         for model in BrowserModel.all.allObjects {
@@ -170,15 +164,12 @@ final class PerformanceCenter: ObservableObject {
         MainActor.assumeIsolated {
             CacheWarmer.stop()                   // no pages loaded ahead while memory is short
             SettingsWindow.releaseNow()          // rebuilt next time you open Settings
-            BackdropStore.shared.releaseIfHidden() // the start page's picture, decoded again when one opens
         }
         #if UFOLIO_TESTS
         FileHandle.standardError.write("pressure: \(trigger) \(critical ? "critical" : "warning"), auto-free \(Prefs.bool(Prefs.freeMemoryAutomatically))\n".data(using: .utf8)!)
         #endif
-        // Tabs sleep only when the Mac is critically short (or Memory Saver is on): putting them to
-        // sleep at the first warning meant switching back to one showed a grey page reloading.
-        guard Prefs.bool(Prefs.freeMemoryAutomatically), critical else { return }
-        sleepBackgroundTabs(idleFor: 300, keepRecent: 6)   // the Mac itself critically short: still your last 6 stay
+        guard Prefs.bool(Prefs.freeMemoryAutomatically) else { return }
+        sleepBackgroundTabs(idleFor: critical ? 0 : 120, keepRecent: 3)   // short on memory: only your last few stay awake
     }
 
     private func refresh() {
@@ -210,12 +201,15 @@ final class PerformanceCenter: ObservableObject {
 
     // MARK: Tab Sleep
 
-    /// Minutes before an inactive tab sleeps (0 = never). Your choice holds in every power mode:
-    /// tabs being there, ready, matters more than the little a sleeping tab saves.
-    var sleepMinutes: Double { max(0, Prefs.double(Prefs.tabSleepMinutes)) }
+    /// Minutes before an inactive tab sleeps (0 = never). Battery Saver and Eco sleep tabs sooner.
+    var sleepMinutes: Double {
+        let chosen = Prefs.double(Prefs.tabSleepMinutes)
+        guard chosen > 0 else { return 0 }
+        return isPowerSaving ? min(chosen, 15) : chosen
+    }
 
     /// Puts background tabs to sleep, skipping ones playing media or using the camera or microphone.
-    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = BrowserModel.keptAwake) {
+    func sleepBackgroundTabs(idleFor seconds: TimeInterval, keepRecent: Int = 10) {
         for model in BrowserModel.all.allObjects {
             model.sleepBackgroundTabs(idleFor: seconds, keepRecent: keepRecent)
         }
@@ -291,17 +285,7 @@ final class PerformanceCenter: ObservableObject {
     static var baseMemoryLimit: UInt64 {
         let chosen = Prefs.double(Prefs.memoryLimitGB)
         if chosen > 0 { return UInt64(chosen * 1_073_741_824) }
-        // Plenty: tabs ready and quick matter more than a small memory figure (2 GB at least,
-        // 60% of the Mac's memory: about 9.6 GB on a 16 GB Mac; tunable through the live pack).
-        return baseAutomaticLimit
-    }
-    static var baseAutomaticLimit: UInt64 {
-        let percent = UInt64(Live.number("memory.limitPercent", 60, min: 20, max: 80))
-        return max(2 * 1_073_741_824, PerformanceCenter.installedMemory * percent / 100)
-    }
-    /// The most Ufolio may use while a heavy page, video or call needs it: 70% of the Mac's memory.
-    static var boostCeiling: UInt64 {
-        PerformanceCenter.installedMemory * UInt64(Live.number("memory.boostPercent", 70, min: 30, max: 85)) / 100
+        return max(1_073_741_824, PerformanceCenter.installedMemory / 4)
     }
 
     /// The limit right now: higher while Power Mode is on.
@@ -310,7 +294,7 @@ final class PerformanceCenter: ObservableObject {
     // MARK: Power Mode
 
     /// A tab using more than this is "heavy" (a big web app, a map, a 4K video…).
-    static var heavyTabBytes: UInt64 { UInt64(Live.number("heavyPage.megabytes", 250, min: 100, max: 2_000)) * 1_048_576 }
+    static let heavyTabBytes: UInt64 = 250 * 1_048_576
     /// How long after the heavy work stops before Ufolio drops back to its usual limit.
     private static let powerCooldown: TimeInterval = 180
     private var lastNeededPower = Date.distantPast
@@ -341,8 +325,8 @@ final class PerformanceCenter: ObservableObject {
             return
         }
         let base = Self.baseMemoryLimit
-        // Up to 60% more, but never more than the boost ceiling (and never below the usual).
-        let boosted = max(base, min(base + base * 3 / 5, Self.boostCeiling))
+        // Up to 60% more, but never more than 45% of the Mac's memory (and never below the usual).
+        let boosted = max(base, min(base + base * 3 / 5, PerformanceCenter.installedMemory * 45 / 100))
         let next = PowerBoost(reason: reason ?? powerBoost?.reason ?? "A heavy page", limit: boosted)
         if next != powerBoost { powerBoost = next }
     }
@@ -413,52 +397,8 @@ final class PerformanceCenter: ObservableObject {
     /// Tabs using 250 MB or more at the last measure (every 30 seconds): they sleep sooner when idle.
     private(set) var heavyTabIDs: Set<UUID> = []
 
-    /// Free Up Memory: what quitting and reopening Ufolio would free, with every tab kept where it
-    /// is. Every tab but the one in front (and anything playing or on a call) sleeps, and caches go.
-    func freeUpMemory() {
-        relieveMemory(critical: true, from: "free up")
-        sleepBackgroundTabs(idleFor: 0, keepRecent: 0)
-    }
-
-    /// Each page's size soon after it loaded, to tell when one has grown a lot since.
-    private var baselines: [UUID: (url: URL, bytes: UInt64)] = [:]
-
-    /// Pages left alone in the background that have grown far past their size when loaded (a web
-    /// app running for hours, a feed scrolled a long way) get a fresh copy of themselves, one at a
-    /// time and only while you're away from the Mac: what reopening Ufolio does, without closing.
-    private func refreshGrownTabs(_ usage: Usage) {
-        guard Live.number("memory.refreshGrownTabs", 1, min: 0, max: 1) > 0 else { baselines = [:]; return }
-        let away = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: UInt32.max)!)
-        let now = Date()
-        let floor: UInt64 = 150 * 1_048_576
-        var seen = Set<UUID>()
-        var target: BrowserTab?
-        for entry in usage.tabs {
-            guard let tab = entry.tab, !entry.isAsleep, let url = tab.url else { continue }
-            seen.insert(entry.id)
-            guard !tab.isLoading else { continue }
-            guard let base = baselines[entry.id], base.url == url else {
-                baselines[entry.id] = (url, entry.bytes)
-                continue
-            }
-            let start = max(base.bytes, floor)
-            guard target == nil, entry.bytes >= max(start * 2, start + 400 * 1_048_576),
-                  away > 180, !entry.isSelected, now.timeIntervalSince(tab.lastActive) > 600,
-                  !tab.isPlayingAudio, !WebKitExtras.isPictureInPictureActive(tab.webView),
-                  tab.webView.cameraCaptureState == .none, tab.webView.microphoneCaptureState == .none,
-                  !(tab.model?.splitPair?.contains(tab.id) ?? false) else { continue }
-            target = tab
-        }
-        baselines = baselines.filter { seen.contains($0.key) }
-        if let target {
-            baselines[target.id] = nil   // measured afresh once the new copy has loaded
-            target.refreshQuietly()
-        }
-    }
-
     func keepWithinMemoryLimit() {
         let usage = measure()
-        refreshGrownTabs(usage)
         heavyTabIDs = Set(usage.tabs.filter { entry in
             entry.bytes >= Self.heavyTabBytes && !entry.isAsleep && !(entry.tab.map(isProtectedHeavy) ?? true)
         }.map(\.id))
@@ -496,8 +436,7 @@ final class PerformanceCenter: ObservableObject {
             now.timeIntervalSince(c.tab.lastActive) * (Double(c.bytes) / 1_048_576 + 50)
         }
         for candidate in candidates.sorted(by: { cost($0) > cost($1) }) where over > 0 {
-            // Not a tab with something typed and not sent: that one is checked first and left awake.
-            candidate.tab.sleepUnlessTyping()
+            candidate.tab.sleep()
             over -= Int64(candidate.bytes)
         }
     }

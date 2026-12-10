@@ -10,7 +10,7 @@ struct BurnerMailButton: View {
 
     var body: some View {
         Button { showing.toggle() } label: {
-            Image(systemName: mail.unread > 0 ? "envelope.badge.fill" : "envelope.fill")
+            Image(systemName: mail.unread > 0 ? "envelope.badge" : "envelope")
                 .font(ToolbarIcon.font)
                 .foregroundStyle(hovering || showing ? ToolbarIcon.activeColor : ToolbarIcon.color)
                 .symbolRenderingMode(.hierarchical)
@@ -22,7 +22,7 @@ struct BurnerMailButton: View {
         .help(mail.account == nil ? "Cloak: a throwaway address for sign-ups"
               : mail.unread > 0 ? "Cloak: \(mail.unread) new" : "Cloak: \(mail.account!.address)")
         .accessibilityLabel(mail.unread > 0 ? "Cloak, \(mail.unread) new" : "Cloak")
-        .glassPopover(isPresented: $showing, arrowEdge: .bottom) {
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
             BurnerMailPanel(model: model)
         }
         .fluidTestOpens("burner", $showing)
@@ -45,7 +45,6 @@ struct BurnerMailPanel: View {
         _expanded = State(initialValue: startExpanded)
     }
     @State private var fillFailed = false
-    @State private var wantedName = ""
     @State private var confirmBurn = false
 
     var body: some View {
@@ -108,13 +107,8 @@ struct BurnerMailPanel: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            TextField("Name (optional)", text: $wantedName)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { Task { await mail.create(name: wantedName) } }
-                .help("Start the address with a name you choose, like shopping or newsletters")
-                .accessibilityLabel("Address name, optional")
             Button {
-                Task { await mail.create(name: wantedName) }
+                Task { await mail.create() }
             } label: {
                 HStack(spacing: 7) {
                     if mail.phase == .working { ProgressView().controlSize(.small) }
@@ -140,7 +134,7 @@ struct BurnerMailPanel: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 Text(account.address)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium, design: .rounded))
                     .textSelection(.enabled)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -157,16 +151,16 @@ struct BurnerMailPanel: View {
             HStack(spacing: 6) {
                 pill(fillFailed ? "No email field" : "Fill on Page", symbol: fillFailed ? "exclamationmark.circle" : "text.cursor") {
                     Task {
-                        copy(account.address)   // also ready to paste elsewhere
                         let filled = await mail.fill(in: model.selectedTab)
                         if !filled {
+                            copy(account.address)
                             fillFailed = true
                             try? await Task.sleep(nanoseconds: 1_800_000_000)
                             fillFailed = false
                         }
                     }
                 }
-                .help("Put the address in the email field on this page (and copy it)")
+                .help("Put the address in the email field on this page")
                 pill("New Address", symbol: "arrow.clockwise") { Task { await mail.create() } }
                     .help("Burn this address and make a new one")
                     .disabled(mail.phase == .working)
@@ -331,7 +325,7 @@ private struct MessageRow: View {
                     ZStack {
                         Circle().fill(Self.color(for: message.fromAddress).gradient)
                         Text(String(message.sender.prefix(1)).uppercased())
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.white)
                     }
                     .frame(width: 30, height: 30)
                     VStack(alignment: .leading, spacing: 2) {

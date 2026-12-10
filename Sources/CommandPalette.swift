@@ -121,44 +121,6 @@ final class PaletteModel: ObservableObject {
         DispatchQueue.main.async { withExtendedLifetime(self) { item.run() } }
     }
 
-    /// Search Tabs (⇧⌘A): every open tab, in every window and Orbit (a Stealth window: its own),
-    /// best match first; with nothing typed, all of them, this window's first.
-    private func tabSearch(_ q: String, in browser: BrowserModel) -> [PaletteItem] {
-        let models = browser.isPrivate ? [browser]
-            : [browser] + BrowserModel.all.allObjects.filter { $0 !== browser && !$0.isPrivate && !$0.windowClosed && $0.window != nil }
-        let spaces = SpaceStore.shared
-        var found: [(score: Int, order: Int, item: PaletteItem)] = []
-        var order = 0
-        let lowered = q.lowercased()
-        // (Not huge data: addresses, which made every keystroke slow.)
-        func inAddress(_ tab: BrowserTab) -> Bool {
-            guard q.count >= 3, let text = tab.url?.absoluteString, text.utf8.count < 4096 else { return false }
-            return text.lowercased().contains(lowered)
-        }
-        for model in models {
-            for tab in model.tabs {
-                order += 1
-                let s = max(PaletteSearch.score(q, tab.displayTitle), PaletteSearch.score(q, tab.url?.host ?? ""),
-                            inAddress(tab) ? 40 : 0)
-                guard s > 0 else { continue }
-                var where_: [String] = []
-                if let host = tab.url?.host?.strippingWWW { where_.append(host) }
-                if model !== browser { where_.append("other window") }
-                if spaces.spaces.count > 1, !model.isPrivate, let name = spaces.space(tab.spaceID)?.name { where_.append(name) }
-                if tab === model.selectedTab && model === browser { where_.append("this tab") }
-                found.append((s, order, PaletteItem(id: "tab-\(tab.id)", kind: .tab, title: tab.displayTitle,
-                                                    subtitle: where_.joined(separator: " · "),
-                                                    symbol: "square.on.square", siteURL: tab.url) { [weak model, weak tab] in
-                    guard let model, let tab else { return }
-                    if let space = tab.spaceID, space != model.spaceID { model.switchSpace(to: space) }
-                    model.selectedID = tab.id
-                    model.window?.bringForward()
-                }))
-            }
-        }
-        return found.sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }.prefix(60).map(\.item)
-    }
-
     private func refresh() {
         guard let browser else { items = []; return }
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -174,8 +136,6 @@ final class PaletteModel: ObservableObject {
                 browser?.open(url)
             }))
         }
-
-        if browser.palette.tabsOnly { items = tabSearch(q, in: browser); selection = 0; return }
 
         // Open tabs, in every Space.
         let spaces = SpaceStore.shared
@@ -327,10 +287,7 @@ final class PaletteModel: ObservableObject {
             },
             .init(title: "Mute Tab", symbol: "speaker.slash", keywords: "sound audio unmute", shortcut: .muteTab) { m, _ in m.selectedTab?.toggleMute() },
             .init(title: "Sleep Other Tabs", symbol: "moon.zzz", keywords: "memory ram free up", available: { $0.visibleTabs.count > 1 }) { m, _ in
-                m.sleepBackgroundTabs(idleFor: 0, keepRecent: 0)   // every other tab: what you asked for
-            },
-            .init(title: "Free Up Memory", symbol: "memorychip", keywords: "ram flush clean reset speed") { _, _ in
-                PerformanceCenter.shared.freeUpMemory()
+                m.sleepBackgroundTabs(idleFor: 0)
             },
             .init(title: "Reload Page", symbol: "arrow.clockwise", keywords: "refresh", shortcut: .reload) { m, _ in m.selectedTab?.reload() },
             .init(title: "Back", symbol: "chevron.left", shortcut: .back) { m, _ in m.selectedTab?.goBack() },
@@ -487,7 +444,7 @@ private struct CommandPalette: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(.secondary)
-                TextField(model.palette.tabsOnly ? "Search open tabs" : "Search tabs, commands, bookmarks and history", text: $palette.query)
+                TextField("Search tabs, commands, bookmarks and history", text: $palette.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 17))
                     .focused($focused)
@@ -497,7 +454,7 @@ private struct CommandPalette: View {
                     .onKeyPress(.escape) { model.paletteOpen = false; return .handled }
                     // ⇧Tab goes back up (it went down, as Tab does).
                     .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { press in palette.move(press.modifiers.contains(.shift) || press.key.character == "\u{19}" ? -1 : 1); return .handled }
-                Text("esc").font(.system(size: 10.5, weight: .semibold))
+                Text("esc").font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.15)))
@@ -574,7 +531,7 @@ private struct PaletteRow: View {
             }
             Spacer(minLength: 8)
             if let shortcut = item.shortcut {
-                Text(shortcut).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                Text(shortcut).font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary)
             }
             if selected {
                 Image(systemName: "return").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)

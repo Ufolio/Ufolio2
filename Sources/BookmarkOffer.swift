@@ -35,7 +35,7 @@ final class BookmarkOffer: ObservableObject {
 
     /// Called when a page finishes loading. `previousHost` is the site the tab showed before.
     func record(_ url: URL, previousHost: String?) {
-        guard isEnabled, Live.isOn("bookmarkOffer"), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+        guard isEnabled, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host?.lowercased().strippingWWW, !host.isEmpty else { return }
         let now = Date()
         let arrived = previousHost?.lowercased().strippingWWW != host
@@ -145,25 +145,25 @@ struct BookmarkOfferBar: View {
                     IconTile(symbol: "star.fill",
                              colors: [Color(red: 1.0, green: 0.78, blue: 0.25), Color(red: 0.96, green: 0.55, blue: 0.12)], size: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Live.text("bar.favourite.title", "You visit \(site) a lot", ["site": site]))
+                        Text("You visit \(site) a lot")
                             .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1)
-                        Text(Live.text("bar.favourite.detail", "Add it to your Favourites so it’s always one click away."))
+                        Text("Add it to your Favourites so it’s always one click away.")
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 12)
-                    Menu(Live.text("bar.favourite.notNow", "Not Now")) {
-                        Button(Live.text("bar.favourite.nextWeek", "Ask Me Again Next Week")) { withAnimation { offer.notNow() } }
-                        Button(Live.text("bar.favourite.never", "Never for This Site")) { withAnimation { offer.never() } }
+                    Menu("Not Now") {
+                        Button("Ask Me Again Next Week") { withAnimation { offer.notNow() } }
+                        Button("Never for This Site") { withAnimation { offer.never() } }
                     } primaryAction: {
                         withAnimation { offer.notNow() }
                     }
                     .fixedSize()
                     // No Return shortcut: this bar sits over web pages, and pressing Return in any
                     // site's form would have added the favourite.
-                    Button(Live.text("bar.favourite.add", "Add to Favourites")) { withAnimation { offer.add(from: tab) } }
+                    Button("Add to Favourites") { withAnimation { offer.add(from: tab) } }
                         .buttonStyle(.borderedProminent)
                 }
                 .padding(.horizontal, 16)

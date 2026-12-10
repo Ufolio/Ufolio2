@@ -127,9 +127,9 @@ struct UpdateGateBanner: View {
                         .font(.system(size: 22))
                         .foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Live.text("updateGate.title", "This version of Ufolio needs updating"))
+                        Text("This version of Ufolio needs updating")
                             .font(.system(size: 13, weight: .semibold))
-                        Text(gate.updateProblem ?? Live.text("updateGate.detail", "Update by \(UpdateGate.deadlineText(until)) to keep using Ufolio. It takes a moment, and your tabs come back.", ["date": UpdateGate.deadlineText(until)]))
+                        Text(gate.updateProblem ?? "Update by \(UpdateGate.deadlineText(until)) to keep using Ufolio. It takes a moment, and your tabs come back.")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -138,7 +138,7 @@ struct UpdateGateBanner: View {
                     if gate.updating {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button(Live.text("updateGate.button", "Update Now")) { Task { await gate.updateNow() } }
+                        Button("Update Now") { Task { await gate.updateNow() } }
                             .controlSize(.regular)
                     }
                 }
@@ -166,9 +166,9 @@ struct UpdateGateOverlay: View {
                     VStack(spacing: 14) {
                         Image(nsImage: NSApp.applicationIconImage)
                             .resizable().frame(width: 72, height: 72)
-                        Text(Live.text("updateGate.blockedTitle", "Time to update Ufolio"))
+                        Text("Time to update Ufolio")
                             .font(.system(size: 20, weight: .semibold))
-                        Text(Live.text("updateGate.blockedDetail", "This version is too old to keep using safely. Update to carry on: it only takes a moment, and your tabs come back."))
+                        Text("This version is too old to keep using safely. Update to carry on: it only takes a moment, and your tabs come back.")
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)

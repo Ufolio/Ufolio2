@@ -43,8 +43,6 @@ final class BurnerMail: ObservableObject {
     @Published private(set) var messages: [Message] = []
     @Published private(set) var bodies: [String: Body] = [:]
     @Published private(set) var phase: Phase = .idle
-    /// Whether the inbox has been read once since Ufolio started (mail already there isn't new).
-    private var checkedOnce = false
     /// Emails not opened yet (shown on the toolbar button).
     var unread: Int { messages.filter { !$0.seen }.count }
 
@@ -81,8 +79,7 @@ final class BurnerMail: ObservableObject {
     // MARK: - What the panel asks for
 
     /// A new address (burning the current one first, if there is one).
-    /// `name`: a name you chose for the address (a few numbers are added so it isn't taken).
-    func create(name: String = "") async {
+    func create() async {
         guard phase != .working else { return }
         phase = .working
         if account != nil { await deleteRemote() }
@@ -96,8 +93,7 @@ final class BurnerMail: ObservableObject {
             var made: AccountReply?
             for attempt in 0..<4 {
                 do {
-                    let local = Self.cleanName(name).map { $0 + String(Int.random(in: 100...999)) } ?? Self.randomName()
-                    made = try await request("accounts", method: "POST", body: ["address": local + "@" + domain, "password": password])
+                    made = try await request("accounts", method: "POST", body: ["address": Self.randomName() + "@" + domain, "password": password])
                     break
                 } catch let error as BurnerError where error.refused && attempt < 3 {
                     continue
@@ -168,12 +164,6 @@ final class BurnerMail: ObservableObject {
                 Message(id: m.id, fromName: m.from.name ?? "", fromAddress: m.from.address, subject: m.subject?.nilIfEmpty ?? "(No subject)",
                         intro: m.intro ?? "", date: Self.date(m.createdAt), seen: m.seen || (messages.first { $0.id == m.id }?.seen ?? false))
             }.sorted { $0.date > $1.date }
-            // Mail that's arrived since the last check (not what was there when Ufolio started):
-            // a notice in the window you're using, so you needn't keep the inbox open.
-            if checkedOnce, let newest = fresh.first(where: { m in !m.seen && !messages.contains { $0.id == m.id } }) {
-                BrowserModel.frontmostNormal?.notices.cloakMail(from: newest.sender, subject: newest.subject)
-            }
-            checkedOnce = true
             if fresh != messages { messages = fresh }
             if case .failed = phase { phase = .ready }
         } catch let error as BurnerError where error.gone {
@@ -309,13 +299,6 @@ final class BurnerMail: ObservableObject {
         return "\(first.randomElement()!)\(second.randomElement()!)\(Int.random(in: 100...9999))\(letter)"
     }
 
-    /// A name you typed, as an address can take it: lower-case letters and numbers, at most 20
-    /// (no dots: mail.tm drops them). Nil when nothing usable is left.
-    static func cleanName(_ name: String) -> String? {
-        let kept = String(name.lowercased().unicodeScalars.filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) }.map(Character.init).prefix(20))
-        return kept.count >= 3 ? kept : nil
-    }
-
     static func randomPassword() -> String {
         let chars = Array("abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
         var bytes = [UInt8](repeating: 0, count: 24)
@@ -360,26 +343,11 @@ final class BurnerMail: ObservableObject {
         return links.first { url in words.contains { url.absoluteString.lowercased().contains($0) } }
     }
 
-    /// The email's words, without its markup. Done by hand: macOS's HTML reader runs WebKit, which
-    /// fetched the email's pictures (tracking pixels telling the sender it was opened) and held
-    /// the main thread while it did.
     static func plainText(fromHTML html: String) -> String {
-        guard !html.isEmpty else { return "" }
-        var text = String(html.prefix(400_000))
-        func replace(_ pattern: String, _ with: String) {
-            text = text.replacingOccurrences(of: pattern, with: with, options: [.regularExpression, .caseInsensitive])
-        }
-        replace("<(script|style|head)[^>]*>[\\s\\S]*?</\\1\\s*>", " ")
-        replace("<!--[\\s\\S]*?-->", " ")
-        replace("<(br|/p|/div|/tr|/li|/h[1-6])[^>]*>", "\n")
-        // A link's address stays next to its words: the confirmation link is looked for in the text.
-        replace("<a\\s[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>", " $1 ")
-        replace("<[^>]+>", " ")
-        for (entity, char) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")] {
-            text = text.replacingOccurrences(of: entity, with: char, options: .caseInsensitive)
-        }
-        replace("[ \\t]+", " ")
-        replace("\\s*\n\\s*", "\n")
+        guard !html.isEmpty, let data = html.data(using: .utf8),
+              let text = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.html,
+                                                                      .characterEncoding: String.Encoding.utf8.rawValue],
+                                                 documentAttributes: nil).string else { return "" }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

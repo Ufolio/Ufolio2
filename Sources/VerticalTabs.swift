@@ -46,25 +46,17 @@ struct SideTabBar: View {
 
     /// The window buttons sit here (Hush lines them up), then the page controls.
     private var topRow: some View {
-        // The buttons sit straight on the column, on the window buttons' line, with a soft circle
-        // when pointed at. (In a glass capsule they ran into the column's rounded corner.)
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             Color.clear.frame(width: 70, height: 1)
             Spacer(minLength: 0)
             if !compact {
-                // A narrow column drops Reload, then Back and Forward, rather than spill past its edge.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 0) { SidebarButton(model: model); SelectedTab(model: model) { NavButtons(tab: $0) } }
-                    HStack(spacing: 0) { SidebarButton(model: model); SelectedTab(model: model) { NavButtons(tab: $0, reload: false) } }
+                GlassCluster {
                     SidebarButton(model: model)
+                    SelectedTab(model: model) { NavButtons(tab: $0) }
                 }
-                // First call on the row's space: sharing it with the spacer, it was offered too
-                // little and dropped Reload even in a wide column.
-                .layoutPriority(1)
             }
         }
-        .environment(\.toolbarHoverCircles, true)
-        .padding(.trailing, 6)
+        .padding(.trailing, 8)
         .frame(height: Chrome.titleRowHeight - 16)
         // Only the empty space moves the window. With the drag on the whole row, every click on
         // the sidebar and back/forward buttons had to get past the window drag first, which made
@@ -129,7 +121,7 @@ struct SideTabBar: View {
 
 /// The Orbit's name beside its button. Watches the Orbits themselves, so renaming one shows
 /// here straight away (it used to keep the old name until something else redrew the column).
-struct SpaceName: View {
+private struct SpaceName: View {
     let spaceID: UUID?
     @ObservedObject private var store = SpaceStore.shared
 
@@ -182,16 +174,13 @@ private struct SideTabList: View {
                             return NSItemProvider(object: id.uuidString as NSString)
                         }
                         .onDrop(of: [.text], delegate: SideTabDrop(target: id, model: model, dragging: $dragging))
-                        // New tabs slide in from the left, growing and sharpening as they land.
-                        .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .scale(scale: 0.85, anchor: .leading))
-                                                    .combined(with: .opacity).combined(with: AnyTransition(.blurReplace)),
-                                                removal: .opacity))
+                        .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
                         .id(id)
                 }
             }
             .padding(.horizontal, 6)
             .padding(.bottom, 12)
-            .animation(.spring(response: 0.38, dampingFraction: 0.74), value: tabs.map(\.id))
+            .animation(.spring(response: 0.28, dampingFraction: 0.88), value: tabs.map(\.id))
         }
         // The current tab is scrolled into view when it changes (switching by keyboard or the
         // palette to a tab further down used to leave it out of sight).
@@ -213,7 +202,7 @@ private struct SideTabList: View {
 }
 
 /// Reorders as you drag one tab over another.
-struct SideTabDrop: DropDelegate {
+private struct SideTabDrop: DropDelegate {
     let target: UUID
     weak var model: BrowserModel?
     @Binding var dragging: UUID?
@@ -319,7 +308,7 @@ private struct SideTabRow: View {
 
 /// Tiles in as many equal columns as fit (each at least `minimum` wide), row after row: what an
 /// adaptive LazyVGrid does, without the lazy grid holding on to tiles that are gone.
-struct TileGrid: Layout {
+private struct TileGrid: Layout {
     let minimum: CGFloat
     let spacing: CGFloat
 

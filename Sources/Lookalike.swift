@@ -31,8 +31,6 @@ enum Lookalike {
         }
         DispatchQueue.global(qos: .utility).async {
             for login in PasswordVault.logins() { sites.insert(Domains.site(login.host)) }
-            // And the sites PushQuick protects for everyone (banks, PayPal, Apple…).
-            for site in LivePack.shared.lists?.protectedSites ?? [] where site.count < 100 { sites.insert(Domains.site(site.lowercased())) }
             sites.remove("")
             let entries = sites.map { site -> Known in
                 let skeleton = skeleton(site)
