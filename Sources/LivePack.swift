@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ufolio's live pack: wording and on/off switches that can change without a new version.
+/// PushQuick (Ufolio's live pack): wording and on/off switches that can change without a new version.
 ///
 /// `rules/live.json` on main holds:
 /// - `version`: raised with every change (Ufolio only ever takes a newer pack).

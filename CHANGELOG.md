@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.66.1
+
+- PushQuick: the latest version, with new Update Ready wording
+- Bug fixes and performance improvements
+
 ## 0.66.0
 
 - SYNC: now encrypted with a pairing code you enter once on each Mac
