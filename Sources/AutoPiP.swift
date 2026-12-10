@@ -27,7 +27,7 @@ enum AutoPictureInPicture {
     /// Worth checking: the setting's on, the site isn't excluded, and the page has a video that
     /// can float (a quick question to WebKit, no page script yet).
     static func wanted(for tab: BrowserTab) -> Bool {
-        Prefs.bool(Prefs.autoPictureInPicture) && !isOff(for: tab.host)
+        Prefs.bool(Prefs.autoPictureInPicture) && Live.isOn("autoPiP") && !isOff(for: tab.host)
             && WebKitExtras.canPictureInPicture(tab.webView) && !WebKitExtras.isPictureInPictureActive(tab.webView)
     }
 

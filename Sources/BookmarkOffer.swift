@@ -35,7 +35,7 @@ final class BookmarkOffer: ObservableObject {
 
     /// Called when a page finishes loading. `previousHost` is the site the tab showed before.
     func record(_ url: URL, previousHost: String?) {
-        guard isEnabled, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+        guard isEnabled, Live.isOn("bookmarkOffer"), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host?.lowercased().strippingWWW, !host.isEmpty else { return }
         let now = Date()
         let arrived = previousHost?.lowercased().strippingWWW != host

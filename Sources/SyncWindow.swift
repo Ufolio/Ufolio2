@@ -87,7 +87,11 @@ private struct SyncManage: View {
                             .buttonStyle(.link).font(.system(size: 12.5))
                         }
                     }
-                    SyncNowButton()
+                    if sync.status == .needsCode {
+                        PairingEntry(sync: sync)
+                    } else {
+                        SyncNowButton()
+                    }
 
                     section("Your Macs") {
                         VStack(spacing: 6) {
@@ -104,6 +108,9 @@ private struct SyncManage: View {
                     }
                     section("What syncs") {
                         VStack(spacing: 6) { ForEach(UfolioSync.Kind.allCases) { SyncToggleCard(kind: $0) } }
+                    }
+                    if sync.status != .needsCode, let code = SyncLock.code {
+                        section("Pairing code") { PairingCodeCard(code: code) }
                     }
                     Button("Stop Syncing…") { confirmStop = true }
                         .buttonStyle(.borderless)
@@ -184,6 +191,7 @@ struct SyncStatusLine: View {
             switch sync.status {
             case .off: Text("Off").foregroundStyle(.secondary)
             case .needsICloud: Label("Turn on iCloud Drive to sync", systemImage: "exclamationmark.icloud").foregroundStyle(.orange)
+            case .needsCode: Label("Enter your pairing code to sync", systemImage: "key.fill").foregroundStyle(.orange)
             case .syncing: Text("Syncing…").foregroundStyle(.secondary)
             case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             case .upToDate:
@@ -220,7 +228,7 @@ struct SyncToolbarButton: View {
                     .toolbarButtonShape(hovering: hovering, pressed: showing)
                     .overlay(alignment: .topTrailing) {
                         if case .failed = sync.status { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -5, y: 5) }
-                        else if sync.status == .needsICloud { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -5, y: 5) }
+                        else if sync.status == .needsICloud || sync.status == .needsCode { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -5, y: 5) }
                     }
                     .onHover { hovering = $0 }
             }
@@ -270,6 +278,10 @@ private struct SyncPopover: View {
                 .help("Sync Now")
             }
             .padding(14)
+            if sync.status == .needsCode {
+                Button("Enter Pairing Code…") { SyncWindow.show(); close() }
+                    .buttonStyle(.borderless).font(.system(size: 12)).padding(.horizontal, 14).padding(.bottom, 10)
+            }
             if sync.status == .needsICloud {
                 // Off: a way to fix it, not just the news.
                 Button("Open iCloud Settings…") {
@@ -427,6 +439,79 @@ struct SyncNowButton: View {
             phase = .done
             try? await Task.sleep(nanoseconds: 1_600_000_000)
             phase = .idle
+        }
+    }
+}
+
+/// This Mac's pairing code, to type on your other Macs: hidden until you ask to see it.
+private struct PairingCodeCard: View {
+    let code: String
+    @State private var shown = false
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Image(systemName: "lock.fill").font(.system(size: 17)).foregroundStyle(Color.accentColor).frame(width: 30)
+                Text(shown ? code : "••••-••••-••••-••••")
+                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                    .textSelection(.enabled)
+                Spacer()
+                Button(shown ? "Hide" : "Show") { shown.toggle() }.buttonStyle(.borderless)
+                Button(copied ? "Copied" : "Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(code, forType: .string)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+                }
+                .buttonStyle(.borderless)
+            }
+            Text("Everything Ufolio syncs is encrypted with this code before it reaches iCloud, so only your Macs can read it. Type it on your other Macs to sync with them.")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+    }
+}
+
+/// Your other Macs already sync, encrypted: this Mac needs their pairing code once.
+private struct PairingEntry: View {
+    @ObservedObject var sync: UfolioSync
+    @State private var typed = ""
+    @State private var wrong = false
+    @State private var checking = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("Your other Macs encrypt what they sync. Type the pairing code shown on one of them, in Ufolio Sync, to join them.")
+                .font(.system(size: 12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                TextField("XXXX-XXXX-XXXX-XXXX", text: $typed)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 14, design: .monospaced))
+                    .frame(width: 220)
+                    .onSubmit(pair)
+                    .onChange(of: typed) { wrong = false }
+                Button(checking ? "Checking…" : "Pair", action: pair)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(checking || SyncLock.normalized(typed) == nil)
+            }
+            if wrong {
+                Text("That code doesn’t match. Check it on your other Mac.")
+                    .font(.system(size: 11.5)).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func pair() {
+        guard !checking, SyncLock.normalized(typed) != nil else { return }
+        checking = true
+        Task { @MainActor in
+            let ok = await sync.pair(with: typed)
+            checking = false
+            wrong = !ok
         }
     }
 }

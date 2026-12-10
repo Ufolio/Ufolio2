@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.66.0
+
+- SYNC: now encrypted with a pairing code you enter once on each Mac
+- PushQuick: wording and fixes reach you without waiting for a new version
+- Bug fixes and performance improvements
+
 ## 0.65.0
 
 - BACK TO BASICS: Ufolio returns to its fast, smooth roots, focused on blocking ads

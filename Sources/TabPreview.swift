@@ -37,6 +37,7 @@ enum TabPreviewPanel {
     private static var shownFor: UUID?
 
     static func show(_ tab: BrowserTab, edge: Edge, in window: NSWindow) {
+        guard Live.isOn("tabPreviews") else { return }
         let panel = self.panel ?? make()
         self.panel = panel
         let host = NSHostingView(rootView: TabPreviewCard(tab: tab)

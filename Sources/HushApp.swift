@@ -131,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ContentBlocker.shared.startListUpdates()
         YouTubeAds.startUpdates()
         RemoteRules.shared.startUpdates()   // Force Field's rules pack from GitHub
+        LivePack.shared.startUpdates()      // wording and switches from GitHub (see LivePack.swift)
         AutoPictureInPicture.watchLeavingApp()   // a playing video floats while you're in another app
         ExtensionEvents.launch()
         PerformanceCenter.shared.start()

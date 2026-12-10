@@ -33,7 +33,9 @@ final class NoticeCenter: ObservableObject {
     func forceField(blocked: Int, site: String) {
         guard blocked >= 15, !site.isEmpty, Self.allowed, !Self.forceFieldSites.contains(site) else { return }
         Self.forceFieldSites.insert(site)
-        post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: "Force Field", detail: "\(blocked.formatted()) ads and trackers stopped on this page"))
+        post(Notice(symbol: "shield.lefthalf.filled", colors: Self.green, title: Live.text("notice.forceField.title", "Force Field"),
+                    detail: Live.text("notice.forceField.detail", "\(blocked.formatted()) ads and trackers stopped on this page",
+                                      ["count": blocked.formatted()])))
     }
 
     /// Arriving at YouTube with Force Field on: an honest word that YouTube's ads can't always be
@@ -42,8 +44,9 @@ final class NoticeCenter: ObservableObject {
     func youTube() {
         // (Turning Browser Alerts off in Settings used to leave this one coming back every visit.)
         guard Prefs.bool(Prefs.showNotices) else { return }
-        post(Notice(symbol: "exclamationmark.shield.fill", colors: Self.amber, title: "Force Field on YouTube",
-                    detail: "Ufolio can’t guarantee that Force Field blocks every ad on YouTube. This isn’t something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too.",
+        post(Notice(symbol: "exclamationmark.shield.fill", colors: Self.amber,
+                    title: Live.text("notice.youtube.title", "Force Field on YouTube"),
+                    detail: Live.text("notice.youtube.detail", "Ufolio can’t guarantee that Force Field blocks every ad on YouTube. This isn’t something Ufolio does wrong: YouTube often rolls out aggressive changes that ad blockers in other browsers struggle with too."),
                     long: true))
     }
 
