@@ -973,6 +973,7 @@ struct AppearanceSettings: View {
     @AppStorage(Prefs.theme) private var alienTheme = "classic"
     @AppStorage(Prefs.frostedWindow) private var frostedWindow = !Prefs.isIntel
     @AppStorage(Prefs.windowTint) private var windowTint = "natural"
+    @AppStorage(Prefs.badges) private var badges = true
     @AppStorage(Prefs.funEffects) private var funEffects = true
     @AppStorage(Prefs.showNotices) private var showNotices = true
 
@@ -1006,6 +1007,9 @@ struct AppearanceSettings: View {
                                 detail: "Your desktop shows softly through the window. Off, the window is a solid colour."
                                     + (Prefs.isIntel ? " On an Intel Mac, turning this on can make scrolling and animations less smooth." : ""),
                                 isOn: $frostedWindow)
+                DescribedToggle(title: "Alien badges",
+                                detail: "Win badges and rise through the ranks for visiting X, GitHub and Reddit day after day. Counted only on this Mac.",
+                                isOn: $badges)
                 LabeledContent("Window colour") {
                     HStack(spacing: 9) {
                         ForEach(WindowTint.allCases) { tint in
@@ -1843,7 +1847,7 @@ private struct UpdateSettings: View {
                     if on {
                         confirmExperimental = true
                     } else {
-                        withAnimation(FluidSwitch.spring) { Updater.channel = .beta }
+                        withAnimation(LegacyFluidSwitch.spring) { Updater.channel = .beta }
                         Task { await Updater.shared.check(userInitiated: false) }
                     }
                 })
@@ -1919,7 +1923,7 @@ private struct UpdateSettings: View {
                 HStack(spacing: 10) {
                     ForEach(channels) { channel in
                         ChannelCard(channel: channel, chosen: channelBinding.wrappedValue == channel) {
-                            withAnimation(FluidSwitch.spring) { channelBinding.wrappedValue = channel }
+                            withAnimation(LegacyFluidSwitch.spring) { channelBinding.wrappedValue = channel }
                         }
                     }
                 }
@@ -1955,7 +1959,7 @@ private struct UpdateSettings: View {
         }
         .alert("Turn on experimental builds?", isPresented: $confirmExperimental) {
             Button("Turn On") {
-                withAnimation(FluidSwitch.spring) { Updater.channel = .experimental }
+                withAnimation(LegacyFluidSwitch.spring) { Updater.channel = .experimental }
                 Task { await Updater.shared.check(userInitiated: false) }
             }
             Button("Cancel", role: .cancel) {}

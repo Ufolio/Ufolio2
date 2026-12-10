@@ -936,18 +936,18 @@ private struct MonthGrid: View {
                         if n == day || pointed {
                             Circle().fill(Self.red)
                                 .overlay(Circle().strokeBorder(.white, lineWidth: max(1.2, 1.1 * scale)).opacity(pointed ? 1 : 0))
-                                .frame(width: 17 * scale, height: 17 * scale)
+                                .frame(width: 19 * scale, height: 19 * scale)
                                 .scaleEffect(n == day && !appeared ? 0.2 : 1)
                                 .opacity(n == day && !appeared ? 0 : 1)
                                 .transition(.scale(scale: 0.4).combined(with: .opacity))
                         }
                         if n >= 1 {
                             Text("\(n)")
-                                .font(.system(size: 12.5 * scale, weight: n == day || pointed ? .bold : .medium))
+                                .font(.system(size: 13.5 * scale, weight: n == day || pointed ? .bold : .medium))
                                 .foregroundStyle(.white.opacity(n == day || pointed ? 1 : n < day ? 0.55 : 0.88))
                         }
                     }
-                    .frame(height: 16 * scale)
+                    .frame(height: 17.5 * scale)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .onHover { inside in

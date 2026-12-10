@@ -11,12 +11,15 @@ struct FluidSwitchStyle: ToggleStyle {
     var size = CGSize(width: 38, height: 22)
 
     func makeBody(configuration: Configuration) -> some View {
-        FluidSwitch(isOn: configuration.$isOn, size: size)
-            .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+        // The Mac's own switch (Liquid Glass on macOS 26).
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(size.height < 20 ? .mini : .small)
     }
 }
 
-struct FluidSwitch: View {
+struct LegacyFluidSwitch: View {
     @Binding var isOn: Bool
     var size = CGSize(width: 38, height: 22)
     @Environment(\.isEnabled) private var enabled
@@ -56,7 +59,7 @@ struct FluidSwitch: View {
 /// panel closes. Replaces macOS's pop-up button in Settings, each of which was an AppKit view of
 /// its own that the page had to build, lay out and track the pointer for. Shapes and text only;
 /// the panel exists only while open.
-struct FluidPicker<Value: Hashable>: View {
+struct LegacyFluidPicker<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, label: String)]
     @State private var open = false
@@ -97,7 +100,7 @@ struct FluidPicker<Value: Hashable>: View {
         .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
         .animation(.snappy(duration: 0.18), value: hovering)
-        .animation(FluidSwitch.spring, value: open)
+        .animation(LegacyFluidSwitch.spring, value: open)
         .animation(.easeOut(duration: 0.15), value: selection)
         .fixedSize()
         .glassPopover(isPresented: $open, arrowEdge: .bottom) {
@@ -264,5 +267,35 @@ private struct Knob: View {
                 .shadow(color: .black.opacity(0.08), radius: 0.5, y: 0.5)
                 .shadow(color: .black.opacity(0.14), radius: 3, y: 1.5)
         }
+    }
+}
+
+
+/// A switch on its own: the Mac's own.
+struct FluidSwitch: View {
+    @Binding var isOn: Bool
+    var size = CGSize(width: 38, height: 22)
+    var body: some View {
+        Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(size.height < 20 ? .mini : .small)
+    }
+}
+
+/// A choice from a list: the Mac's own pop-up menu.
+struct FluidPicker<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [(value: Value, label: String)]
+
+    init(selection: Binding<Value>, options: [(Value, String)]) {
+        _selection = selection
+        self.options = options.map { (value: $0.0, label: $0.1) }
+    }
+
+    var body: some View {
+        Picker("", selection: $selection) {
+            ForEach(options, id: \.value) { option in Text(option.label).tag(option.value) }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
     }
 }

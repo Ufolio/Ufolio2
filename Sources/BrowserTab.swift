@@ -1421,6 +1421,10 @@ extension BrowserTab: WKNavigationDelegate {
 
     /// What happens once a page has loaded (or been restored from the back/forward cache).
     @MainActor private func pageFinished() {
+        // Alien badges: a qualifying site opened in the tab you're looking at.
+        if let model, model.selectedTab === self, let badge = Badges.shared.visited(url?.host, privately: isPrivate) {
+            model.notices.badge(badge)
+        }
         updateSiteColorSoon()
         finishedCommit = commitCount
         checkTorrentSite()

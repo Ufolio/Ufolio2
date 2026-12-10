@@ -53,6 +53,7 @@ enum Prefs {
     /// The window's background frosted (the desktop blurred through it) or solid green.
     static let frostedWindow = "frostedWindow"
     static let windowTint = "windowTint"
+    static let badges = "badges"
     /// Built for an Intel Mac, where frosting the window makes scrolling noticeably heavier.
     static var isIntel: Bool {
         #if arch(x86_64)
@@ -165,6 +166,7 @@ enum Prefs {
         startGreeting: true,
         festivities: true,
         frostedWindow: !Prefs.isIntel,   // off on Intel Macs: smoother scrolling
+        badges: true,
         windowTint: "natural",   // as a Mac's own windows
         startBookmarks: true,
         startFrequent: true,

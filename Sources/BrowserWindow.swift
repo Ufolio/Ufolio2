@@ -165,6 +165,7 @@ struct BrowserWindow: View {
                 }
                 .transition(.opacity)
             }
+            BadgeWelcomeHost()
             if showWelcome {
                 SetupGuide {
                     showWelcome = false

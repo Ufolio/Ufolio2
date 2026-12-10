@@ -123,9 +123,14 @@ final class NoticeCenter: ObservableObject {
                         ?? Live.text("notice.headStart.link", "This page was preloaded before you clicked, so it opened faster.")))
     }
 
+    /// A badge notice (see Badges): shown a moment after the page opens, so it never covers Head Start's.
+    func badge(_ notice: Notice) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.post(notice) }
+    }
+
     private func post(_ notice: Notice) {
         Self.lastShown = Date()
-        withAnimation(FluidSwitch.spring) { current = notice }
+        withAnimation(LegacyFluidSwitch.spring) { current = notice }
         hide?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.dismiss() }
         hide = work
